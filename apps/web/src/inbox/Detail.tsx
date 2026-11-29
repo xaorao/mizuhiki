@@ -27,7 +27,7 @@ import { api } from "@/lib/api";
 import { SITE_URL } from "@/lib/site";
 import { TYPE_LABEL, openRow, purposeFor, type InboxRow, type Opened } from "./model";
 import { AddReaderSheet } from "@/passes/AddReaderSheet";
-import { readSummaries } from "@/rooms/engine";
+import { nameOf, readSummaries } from "@/rooms/engine";
 import type { Box, OpenState, SenderCheck } from "./useInbox";
 import { TYPE_TONE, amountLabel, shortAddr, when, whoLabel } from "./Inbox";
 import { ComposeSheet, type ComposeMode } from "./ComposeSheet";
@@ -136,6 +136,19 @@ function SenderPanel({
       </div>
     );
   }
+  if (check === "unknown")
+    return (
+      <div className={s.who}>
+        <Icon name="clock" size={18} />
+        <div>
+          <b>Not checked yet: {name}</b>
+          <span>
+            QoreChain&apos;s nodes could not confirm the signer&apos;s key just now. Treat it as anonymous until you
+            open it again.
+          </span>
+        </div>
+      </div>
+    );
   return (
     <div className={[s.who, s.whoBad].join(" ")}>
       <Icon name="alert" size={18} />
@@ -247,9 +260,7 @@ export function FormAnswer({
         const t = await token();
         const { forms } = await api.get<{ forms: { id: string; slug: string }[] }>("/owner/forms", { token: t });
         const f = forms.find((x) => x.id === answer.formId);
-        const name = acct.account
-          ? (await api.get<{ name: string | null }>(`/names/of/${acct.account.owner.address}`)).name
-          : null;
+        const name = acct.account ? await nameOf(acct.account.owner.address) : null;
         if (!f || !name) throw new Error("missing");
         const served = await api.get<{ record: { body: FormDef } }>(`/forms/${name}/${f.slug}`);
         setDef(served.record.body);

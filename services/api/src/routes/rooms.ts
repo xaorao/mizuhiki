@@ -13,7 +13,24 @@ import { and, asc, eq, gt, gte, inArray, isNull, lte, or, sql } from "drizzle-or
 import { z } from "zod";
 import { parseBatchHeader } from "@qorechain/qoreseal";
 import { parseAddress } from "@qorechain/qoresign";
-import { membershipHash, roomContext, roomIdBytes32, PERMISSIONS, sha256Hex as hashBytes, utf8 } from "@mizuhiki/core";
+import {
+  InviteRecordSchema,
+  JoinRequestSchema,
+  SuggestionSchema,
+  membershipHash,
+  roomContext,
+  roomIdBytes32,
+  PERMISSIONS,
+  sha256Hex as hashBytes,
+  utf8,
+  verifyLinkSignature,
+  verifyRecord,
+  type InviteRecord,
+  type JoinProof,
+  type JoinRequest,
+  type Signed,
+  type Suggestion,
+} from "@mizuhiki/core";
 import { readRoom, roleOnChain, ROOM_ROLE } from "@mizuhiki/chain";
 import {
   blobHolds,
@@ -29,7 +46,8 @@ import {
 } from "@mizuhiki/db";
 import type { Ctx } from "../server";
 import { sessionAddress } from "../lib/auth";
-import { fail, isAddress, isHash } from "../lib/http";
+import { pqKeyOf } from "../lib/chainreads";
+import { fail, isAddress, isHash, CHAIN_READ_LIMIT } from "../lib/http";
 import { hold, release, releaseAll } from "../lib/holds";
 import { MAX_CHUNKS } from "./drop";
 
@@ -109,7 +127,7 @@ export const roomRoutes =
     };
 
     // ---- create -------------------------------------------------------------------------
-    app.post("/rooms", async (req, reply) => {
+    app.post("/rooms", { config: CHAIN_READ_LIMIT }, async (req, reply) => {
       const me = await sessionAddress(db, req);
       if (!me)
         return fail(
@@ -383,6 +401,29 @@ export const roomRoutes =
         .limit(limit);
       return { batches: rows, more: rows.length === limit };
     }
+
+    /**
+     * A record of kind "room" signed by `signer`, checked against their ML-DSA-87 key on chain. The server checks the
+     * join proofs too, so a broken one is refused at once; admins' devices check them again (roomjoin.ts), because the
+     * server's word is never what lets anyone in.
+     */
+    const signedBy = async <T>(rec: unknown, signer: string): Promise<T | null> => {
+      const r = rec as Signed<T>;
+      if (r.signer !== signer) return null;
+      const key = await pqKeyOf(signer);
+      if (!key.publicKey || !key.possessionProven) return null;
+      try {
+        return verifyRecord(r, { kind: "room", signer, pqPublicKey: key.publicKey });
+      } catch {
+        return null;
+      }
+    };
+    const SignedShape = z.object({
+      kind: z.literal("room"),
+      signer: z.string(),
+      body: z.unknown(),
+      signature: z.unknown(),
+    });
 
     async function requestsView(id: string, me: string) {
       const m = await memberRow(id, me);
@@ -661,7 +702,7 @@ export const roomRoutes =
     });
 
     // ---- membership changes (epoch rotation) -------------------------------------------
-    app.post("/rooms/:id/epochs", async (req, reply) => {
+    app.post("/rooms/:id/epochs", { config: CHAIN_READ_LIMIT }, async (req, reply) => {
       const me = await sessionAddress(db, req);
       if (!me) return fail(reply, 401, "SIGNED_OUT", "Unlock Mizuhiki on this device first.", "nothing-stored");
       const { id } = req.params as { id: string };
@@ -826,7 +867,7 @@ export const roomRoutes =
     });
 
     // ---- roles, permissions, ownership --------------------------------------------------
-    app.post("/rooms/:id/role", async (req, reply) => {
+    app.post("/rooms/:id/role", { config: CHAIN_READ_LIMIT }, async (req, reply) => {
       const me = await sessionAddress(db, req);
       if (!me) return fail(reply, 401, "SIGNED_OUT", "Unlock Mizuhiki on this device first.");
       const { id } = req.params as { id: string };
@@ -872,7 +913,7 @@ export const roomRoutes =
       return { ok: true };
     });
 
-    app.post("/rooms/:id/transfer", async (req, reply) => {
+    app.post("/rooms/:id/transfer", { config: CHAIN_READ_LIMIT }, async (req, reply) => {
       const me = await sessionAddress(db, req);
       if (!me) return fail(reply, 401, "SIGNED_OUT", "Unlock Mizuhiki on this device first.");
       const { id } = req.params as { id: string };
@@ -958,7 +999,7 @@ export const roomRoutes =
       return { ok: true };
     });
 
-    app.post("/rooms/:id/close", async (req, reply) => {
+    app.post("/rooms/:id/close", { config: CHAIN_READ_LIMIT }, async (req, reply) => {
       const me = await sessionAddress(db, req);
       if (!me) return fail(reply, 401, "SIGNED_OUT", "Unlock Mizuhiki on this device first.");
       const { id } = req.params as { id: string };
@@ -1001,9 +1042,25 @@ export const roomRoutes =
           primary: z.boolean(),
           expiresAt: z.iso.datetime().nullable(),
           maxUses: z.number().int().min(1).max(100_000).nullable(),
+          record: SignedShape,
         })
         .safeParse(req.body);
       if (!b.success) return fail(reply, 400, "BAD_REQUEST", "The link details were incomplete.", "nothing-stored");
+      const rec = InviteRecordSchema.safeParse(await signedBy<InviteRecord>(b.data.record, me));
+      if (
+        !rec.success ||
+        rec.data.roomId !== id ||
+        rec.data.invite !== b.data.id ||
+        rec.data.createdBy !== me ||
+        rec.data.expiresAt !== b.data.expiresAt
+      )
+        return fail(
+          reply,
+          400,
+          "BAD_RECORD",
+          "The link is not signed by your account. Nothing was stored.",
+          "nothing-stored",
+        );
       const r = await roomRow(id);
       const m = r && (await memberRow(id, me));
       if (!r || r.closed) return fail(reply, 404, "NOT_FOUND", "This room no longer exists.", "nothing-stored");
@@ -1027,6 +1084,7 @@ export const roomRoutes =
           primary: b.data.primary,
           expiresAt: b.data.expiresAt ? new Date(b.data.expiresAt) : null,
           maxUses: b.data.maxUses,
+          record: b.data.record,
         });
       });
       return reply.code(201).send({ id: b.data.id });
@@ -1113,13 +1171,47 @@ export const roomRoutes =
         const me = await sessionAddress(db, req);
         if (!me) return fail(reply, 401, "SIGNED_OUT", "Unlock Mizuhiki on this device first. You have not joined.");
         const { inv } = req.params as { inv: string };
-        const b = z.object({ secret: z.string().regex(HASH) }).safeParse(req.body);
+        const b = z
+          .object({
+            secret: z.string().regex(HASH),
+            request: SignedShape,
+            linkSignature: z.string().regex(/^[0-9a-f]{9254}$/),
+          })
+          .safeParse(req.body);
         if (!b.success || !INVITE_ID.test(inv)) return fail(reply, 400, "BAD_REQUEST", "This invite link is damaged.");
         const [row] = await db.select().from(roomInvites).where(eq(roomInvites.id, inv));
         if (!row || sha256Hex(b.data.secret) !== row.secretHash)
           return fail(reply, 404, "NOT_FOUND", "This invite link does not exist or is damaged.");
         const r = await roomRow(row.roomId);
         if (!r || r.closed) return fail(reply, 410, "CLOSED", "This room was deleted.");
+        const record = InviteRecordSchema.safeParse((row.record as Signed<unknown> | null)?.body);
+        if (!row.record || !record.success)
+          return fail(
+            reply,
+            410,
+            "INVITE_OLD",
+            "This link was made before links could prove who made them. Ask for a new one. You have not joined.",
+          );
+        const asked = JoinRequestSchema.safeParse(await signedBy<JoinRequest>(b.data.request, me));
+        if (
+          !asked.success ||
+          asked.data.address !== me ||
+          asked.data.roomId !== row.roomId ||
+          asked.data.invite !== inv ||
+          !verifyLinkSignature(record.data.linkKey, asked.data, b.data.linkSignature)
+        )
+          return fail(
+            reply,
+            400,
+            "BAD_REQUEST",
+            "This request is not signed by your account and the link. You have not joined.",
+          );
+        const proof: JoinProof = {
+          kind: "link",
+          invite: row.record as Signed<InviteRecord>,
+          request: b.data.request as Signed<JoinRequest>,
+          linkSignature: b.data.linkSignature,
+        };
         const state = inviteState(row);
         if (state !== "ok")
           return fail(
@@ -1156,10 +1248,10 @@ export const roomRoutes =
             .where(eq(roomInvites.id, inv));
           await tx
             .insert(roomRequests)
-            .values({ roomId: r.id, address: me, inviteId: inv })
+            .values({ roomId: r.id, address: me, inviteId: inv, proof })
             .onConflictDoUpdate({
               target: [roomRequests.roomId, roomRequests.address],
-              set: { status: "pending", inviteId: inv, at: new Date() },
+              set: { status: "pending", inviteId: inv, proof, at: new Date() },
             });
         });
         const admins = (await activeOf(r.id)).filter((a) => a.role === "admin" || a.role === "owner");
@@ -1176,27 +1268,35 @@ export const roomRoutes =
       const me = await sessionAddress(db, req);
       if (!me) return fail(reply, 401, "SIGNED_OUT", "Unlock Mizuhiki on this device first.");
       const { id } = req.params as { id: string };
-      const b = z.object({ addresses: z.array(z.string().refine(isAddress)).min(1).max(50) }).safeParse(req.body);
+      const b = z.object({ suggestions: z.array(SignedShape).min(1).max(50) }).safeParse(req.body);
       if (!b.success)
         return fail(reply, 400, "BAD_REQUEST", "That request was incomplete. Reload the page and try again.");
       const r = await roomRow(id);
       const m = r && (await memberRow(id, me));
       if (!r || r.closed || !canAdd(m)) return fail(reply, 403, "NO_PERMISSION", "You cannot add people to this room.");
-      const withCards = await db
-        .select({ a: cards.address })
-        .from(cards)
-        .where(inArray(cards.address, b.data.addresses));
-      if (withCards.length !== new Set(b.data.addresses).size)
+      const suggested: { address: string; proof: JoinProof }[] = [];
+      for (const rec of b.data.suggestions) {
+        const s = SuggestionSchema.safeParse(await signedBy<Suggestion>(rec, me));
+        if (!s.success || s.data.by !== me || s.data.roomId !== id)
+          return fail(reply, 400, "BAD_REQUEST", "These suggestions are not signed by your account. Nothing changed.");
+        suggested.push({
+          address: s.data.address,
+          proof: { kind: "suggested", suggestion: rec as Signed<Suggestion> },
+        });
+      }
+      const addresses = suggested.map((x) => x.address);
+      const withCards = await db.select({ a: cards.address }).from(cards).where(inArray(cards.address, addresses));
+      if (withCards.length !== new Set(addresses).size)
         return fail(reply, 400, "NO_ACCOUNT", "Everyone in a room needs a Mizuhiki account with a sealing key.");
-      for (const a of b.data.addresses) {
+      for (const { address: a, proof } of suggested) {
         const cur = await memberRow(id, a);
         if (cur?.status === "active" || cur?.status === "blocked") continue;
         await db
           .insert(roomRequests)
-          .values({ roomId: id, address: a, inviteId: `add:${me}` })
+          .values({ roomId: id, address: a, inviteId: `add:${me}`, proof })
           .onConflictDoUpdate({
             target: [roomRequests.roomId, roomRequests.address],
-            set: { status: "pending", inviteId: `add:${me}`, at: new Date() },
+            set: { status: "pending", inviteId: `add:${me}`, proof, at: new Date() },
           });
       }
       const admins = (await activeOf(id)).filter((a) => a.role === "admin" || a.role === "owner");

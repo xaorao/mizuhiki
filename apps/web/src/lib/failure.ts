@@ -15,12 +15,21 @@ export const PAY_UNKNOWN_TEXT =
   "The payment did not finish here. Look at your wallet's history before paying again: if no new payment is there, no money moved.";
 
 const RAW = ["TypeError", "RangeError", "SyntaxError", "ReferenceError", "AbortError", "DOMException"];
+/** Errors this app throws with a person-facing message, whose names would otherwise look like a library's. */
+const OURS = new Set(["RoomError"]);
 
 export function failureText(e: unknown, fallback: string): string {
+  // A device that is offline is the real cause of whatever failed, so it is said first, before any other wording.
+  const offline = typeof navigator !== "undefined" && "onLine" in navigator && !navigator.onLine;
+  if (offline) return OFFLINE_TEXT;
   if (e instanceof ApiFailure || e instanceof MizuhikiError || isChainError(e)) return e.message;
-  if (isUnreachable(e) || (typeof navigator !== "undefined" && "onLine" in navigator && !navigator.onLine))
-    return OFFLINE_TEXT;
-  if (e instanceof Error && e.message && !RAW.includes(e.name) && !/^[A-Z][a-zA-Z]+Error$/.test(e.name))
+  if (isUnreachable(e)) return OFFLINE_TEXT;
+  // Our own errors carry words meant for people; a library's (TypeError, QoreSignError, ZodError...) do not.
+  if (
+    e instanceof Error &&
+    e.message &&
+    (OURS.has(e.name) || (!RAW.includes(e.name) && !/^[A-Z][a-zA-Z]+Error$/.test(e.name)))
+  )
     return e.message;
   return fallback;
 }

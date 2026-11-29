@@ -14,11 +14,13 @@ import {
   CapsuleAcceptSchema,
   CapsuleInviteSchema,
   CapsulePlanSchema,
+  GuardianSetSchema,
   MODE_INDEX,
   planHash,
   planProblems,
   verifyRecord,
   type CapsulePlan,
+  type GuardianSet,
   type Signed,
 } from "@mizuhiki/core";
 import { chainNow, readCapsule } from "@mizuhiki/chain";
@@ -26,7 +28,7 @@ import { blobs, cards, capsuleGuardians, capsuleReleases, capsules } from "@mizu
 import type { Ctx } from "../server";
 import { sessionAddress } from "../lib/auth";
 import { pqKeyOf } from "../lib/chainreads";
-import { fail } from "../lib/http";
+import { fail, CHAIN_READ_LIMIT } from "../lib/http";
 import { hold, release, setHoldExpiry } from "../lib/holds";
 import { MAX_CHUNKS } from "./drop";
 
@@ -95,6 +97,7 @@ export const capsuleRoutes =
           state: c.state,
           draftEnvelope: c.draftEnvelope,
           plan: c.plan,
+          guardianSet: c.guardianSet,
           armedTx: c.armedTx,
           createdAt: c.createdAt,
           updatedAt: c.updatedAt,
@@ -217,6 +220,23 @@ export const capsuleRoutes =
       return reply.code(201).send({ ok: true });
     });
 
+    /**
+     * The owner's next signed guardian set (core peoplesets.ts) for a confirm or a removal: signed by the owner, for
+     * this capsule, exactly one version after the one kept, and naming `g` (confirm) or not (removal). Owners' devices
+     * check the set again before sealing; this only refuses a broken one early.
+     */
+    const nextSet = async (id: string, me: string, body: unknown, g: string, has: boolean) => {
+      const b = z.object({ set: SignedShape }).safeParse(body);
+      if (!b.success) return null;
+      const set = GuardianSetSchema.safeParse(await verified<GuardianSet>(b.data.set, me));
+      if (!set.success || set.data.capsule !== id || set.data.owner !== me) return null;
+      const [c] = await db.select({ guardianSet: capsules.guardianSet }).from(capsules).where(eq(capsules.id, id));
+      const kept = GuardianSetSchema.safeParse((c?.guardianSet as Signed<unknown> | null)?.body);
+      if (set.data.version !== (kept.success ? kept.data.version : 0) + 1) return null;
+      if (set.data.guardians.some((x) => x.address === g) !== has) return null;
+      return b.data.set;
+    };
+
     app.post("/owner/capsules/:id/guardians/:g/confirm", async (req, reply) => {
       const me = await sessionAddress(db, req);
       if (!me) return fail(reply, 401, "SIGNED_OUT", "Unlock Mizuhiki on this device first.");
@@ -226,11 +246,19 @@ export const capsuleRoutes =
         .select()
         .from(capsuleGuardians)
         .where(and(eq(capsuleGuardians.capsuleId, id), eq(capsuleGuardians.guardian, g)));
-      if (row?.status !== "accepted") return fail(reply, 409, "NOT_ACCEPTED", "They have not accepted yet.");
-      await db
-        .update(capsuleGuardians)
-        .set({ status: "confirmed", updatedAt: new Date() })
-        .where(and(eq(capsuleGuardians.capsuleId, id), eq(capsuleGuardians.guardian, g)));
+      // "confirmed" too: a guardian not in the owner's signed set (from before sets existed) is confirmed again.
+      if (row?.status !== "accepted" && row?.status !== "confirmed")
+        return fail(reply, 409, "NOT_ACCEPTED", "They have not accepted yet.");
+      const set = await nextSet(id, me, req.body, g, true);
+      if (!set)
+        return fail(reply, 400, "BAD_SET", "Your guardian list was not signed for this change. Nothing changed.");
+      await db.transaction(async (tx) => {
+        await tx
+          .update(capsuleGuardians)
+          .set({ status: "confirmed", updatedAt: new Date() })
+          .where(and(eq(capsuleGuardians.capsuleId, id), eq(capsuleGuardians.guardian, g)));
+        await tx.update(capsules).set({ guardianSet: set, updatedAt: new Date() }).where(eq(capsules.id, id));
+      });
       return { ok: true };
     });
 
@@ -239,16 +267,22 @@ export const capsuleRoutes =
       if (!me) return fail(reply, 401, "SIGNED_OUT", "Unlock Mizuhiki on this device first.");
       const { id, g } = req.params as { id: string; g: string };
       if (!(await own(id, me))) return fail(reply, 404, "NOT_FOUND", "No such capsule.");
-      await db
-        .update(capsuleGuardians)
-        .set({ status: "removed", updatedAt: new Date() })
-        .where(and(eq(capsuleGuardians.capsuleId, id), eq(capsuleGuardians.guardian, g)));
+      const set = await nextSet(id, me, req.body, g, false);
+      if (!set)
+        return fail(reply, 400, "BAD_SET", "Your guardian list was not signed for this change. Nothing changed.");
+      await db.transaction(async (tx) => {
+        await tx
+          .update(capsuleGuardians)
+          .set({ status: "removed", updatedAt: new Date() })
+          .where(and(eq(capsuleGuardians.capsuleId, id), eq(capsuleGuardians.guardian, g)));
+        await tx.update(capsules).set({ guardianSet: set, updatedAt: new Date() }).where(eq(capsules.id, id));
+      });
       // Removal is not announced to the removed person (spec 5.14); their pieces stop fitting once the owner re-arms.
       return { ok: true };
     });
 
     /** The signed plan, after `create` or `setGuardians` on chain: checked against the chain before it is kept. */
-    app.put("/owner/capsules/:id/plan", async (req, reply) => {
+    app.put("/owner/capsules/:id/plan", { config: CHAIN_READ_LIMIT }, async (req, reply) => {
       const me = await sessionAddress(db, req);
       if (!me)
         return fail(
@@ -372,7 +406,7 @@ export const capsuleRoutes =
       return { ok: true };
     });
 
-    app.post("/owner/capsules/:id/cancelled", async (req, reply) => {
+    app.post("/owner/capsules/:id/cancelled", { config: CHAIN_READ_LIMIT }, async (req, reply) => {
       const me = await sessionAddress(db, req);
       if (!me) return fail(reply, 401, "SIGNED_OUT", "Unlock Mizuhiki on this device first.");
       const { id } = req.params as { id: string };
@@ -491,7 +525,7 @@ export const capsuleRoutes =
     });
 
     /** A guardian's pieces, re-sealed on their device to each recipient, accepted only while the chain says Released and the window is open. */
-    app.post("/capsules/:id/release", async (req, reply) => {
+    app.post("/capsules/:id/release", { config: CHAIN_READ_LIMIT }, async (req, reply) => {
       const me = await sessionAddress(db, req);
       if (!me)
         return fail(

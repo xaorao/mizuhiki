@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import { randomBytes } from "node:crypto";
 import { test, expect } from "./fixtures";
-import { DENOMS, getTx, pqKeyViaEvm } from "@mizuhiki/chain";
+import { DENOMS, getTx, pqKeyOnChain } from "@mizuhiki/chain";
 import {
   Purpose,
   fromBase64Url,
@@ -99,7 +99,7 @@ test("invoices: create, send to @name, payer opens by link and pays, owner sees 
     envelope: string;
     sig: Signed<{ id: string; envelope: string }>;
   };
-  const pq = await pqKeyViaEvm(owner.address);
+  const pq = await pqKeyOnChain(owner.address);
   expect(
     verifyRecord(served.sig, { kind: "invoice", signer: owner.address, pqPublicKey: pq.publicKey ?? new Uint8Array() }),
   ).toEqual({ id, envelope: served.envelope });

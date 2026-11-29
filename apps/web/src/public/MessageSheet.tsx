@@ -39,7 +39,7 @@ import {
 } from "@mizuhiki/core";
 import { useAccount } from "@/account/AccountProvider";
 import { api, mediaUrl } from "@/lib/api";
-import { SEND_STEP_LABEL, SendFailure, sendSealed, type SendResult, type SendStep } from "@/lib/send";
+import { SEND_STEP_LABEL, SendFailure, keyCheckLine, sendSealed, type SendResult, type SendStep } from "@/lib/send";
 import s from "./public.module.css";
 import { failureText } from "@/lib/failure";
 
@@ -492,7 +492,7 @@ export function MessageSheet({
             onClose();
           }}
           onCopy={() => {
-            const t = `Mizuhiki seal receipt\nTo: @${owner.name}\nWhat: ${what}\nSender: ${result.signedBy ? `signed by ${result.signedBy}` : "anonymous"}\nEnvelope: ${result.hash}\nStored until: ${result.expiresAt}`;
+            const t = `Mizuhiki seal receipt\nTo: @${owner.name}\nWhat: ${what}\nSender: ${result.signedBy ? `signed by ${result.signedBy}` : "anonymous"}${keyCheckLine(result.keyCheck) ? `\nKeys checked: ${keyCheckLine(result.keyCheck) ?? ""}` : ""}\nEnvelope: ${result.hash}\nStored until: ${result.expiresAt}`;
             void navigator.clipboard.writeText(t).then(
               () => toast.show("Receipt copied"),
               () => toast.show("Copy is not allowed here", { tone: "error" }),
@@ -513,6 +513,7 @@ export function MessageSheet({
                 { term: "Readers", value: `${owner.displayName} @${owner.name}` },
                 { term: "Sender", value: result.signedBy ? "Signed with your key" : "Anonymous" },
                 ...(result.late ? [{ term: "Arrived", value: "After the deadline, marked late" }] : []),
+                ...((c) => (c ? [{ term: "Keys checked", value: c }] : []))(keyCheckLine(result.keyCheck)),
                 { term: "On chain", value: "Nothing" },
                 {
                   term: "Kept until",

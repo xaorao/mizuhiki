@@ -20,7 +20,9 @@ import {
   type RecipientCard,
 } from "@mizuhiki/core";
 import { DENOMS } from "./config";
-import { getTx } from "./rest";
+import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
+import { MsgSend } from "cosmjs-types/cosmos/bank/v1beta1/tx";
+import { committedTx } from "./nodes";
 import { resolveOwner } from "./recipients";
 import { hexToBytes } from "viem";
 
@@ -40,26 +42,30 @@ export class DeliveryRefused extends Error {
   }
 }
 
-/** The amount of `token` sent to `seller` with memo `mzk:ord:<ref>` in one transaction, and when, read from chain. */
+/**
+ * The amount of `token` sent to `seller` with memo `mzk:ord:<ref>` in one transaction, and when. Read from both
+ * QoreChain nodes, the committed bytes hashed to the id and decoded here (committedTx), so neither one node nor our
+ * server decides that an order was paid.
+ */
 export async function paidOnChain(
   txHash: string,
   seller: string,
   token: "QOR" | "fUSD",
   ref: string,
 ): Promise<{ sum: bigint; at: Date | null }> {
-  const t = await getTx(txHash.toUpperCase());
-  if (!t || t.code !== 0 || t.tx?.body?.memo?.trim() !== `mzk:ord:${ref}`) return { sum: 0n, at: null };
+  const t = await committedTx(txHash);
+  if (!t || t.code !== 0) return { sum: 0n, at: null };
+  const body = TxBody.decode(TxRaw.decode(t.bytes).bodyBytes);
+  if (body.memo.trim() !== `mzk:ord:${ref}`) return { sum: 0n, at: null };
   const denom = DENOMS[token].denom;
   let sum = 0n;
-  for (const m of (t.tx.body.messages ?? []) as {
-    "@type"?: string;
-    to_address?: string;
-    amount?: { denom: string; amount: string }[];
-  }[]) {
-    if (m["@type"] !== "/cosmos.bank.v1beta1.MsgSend" || m.to_address !== seller) continue;
-    for (const c of m.amount ?? []) if (c.denom === denom) sum += BigInt(c.amount);
+  for (const m of body.messages) {
+    if (m.typeUrl !== "/cosmos.bank.v1beta1.MsgSend") continue;
+    const send = MsgSend.decode(m.value);
+    if (send.toAddress !== seller) continue;
+    for (const c of send.amount) if (c.denom === denom) sum += BigInt(c.amount);
   }
-  return { sum, at: new Date(t.timestamp) };
+  return { sum, at: t.time };
 }
 
 /** How long an unpaid order may keep the price it was given (the server's hold). */

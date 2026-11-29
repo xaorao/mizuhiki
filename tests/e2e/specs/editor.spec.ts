@@ -9,7 +9,7 @@ import { deflateSync } from "node:zlib";
 import type { Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { verifyRecord, type Manifest, type Signed } from "@mizuhiki/core";
-import { pqKeyViaEvm } from "@mizuhiki/chain";
+import { pqKeyOnChain } from "@mizuhiki/chain";
 import { API, ensureOwner, restoreInBrowser } from "./owner";
 import { PSQL } from "./pg";
 
@@ -158,7 +158,7 @@ test("editor: add, edit, reorder, hide, archive, restore, undo, design, publish"
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByText(/Published to/)).toBeVisible();
   const res = (await (await fetch(`${API}/pages/${NAME}`)).json()) as { record: Signed<Manifest> };
-  const pq = await pqKeyViaEvm(owner.address);
+  const pq = await pqKeyOnChain(owner.address);
   const body = verifyRecord(res.record, {
     kind: "manifest",
     signer: owner.address,
@@ -211,7 +211,7 @@ test("two tabs of one account: a page published in one tab is not lost when the 
 
   // Source of truth: the published page, signature checked, carries both tabs' links.
   const res = (await (await fetch(`${API}/pages/mzk-e2e-two-tabs`)).json()) as { record: Signed<Manifest> };
-  const pq = await pqKeyViaEvm(owner.address);
+  const pq = await pqKeyOnChain(owner.address);
   const body = verifyRecord(res.record, {
     kind: "manifest",
     signer: owner.address,

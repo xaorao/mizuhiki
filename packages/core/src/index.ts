@@ -21,3 +21,5 @@ export * from "./passes";
 export * from "./recovery";
 export * from "./capsules";
 export * from "./filerequests";
+export * from "./roomjoin";
+export * from "./peoplesets";

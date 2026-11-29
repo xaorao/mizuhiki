@@ -466,6 +466,14 @@ export function ChatView({ roomId, isNew }: { roomId: string; isNew: boolean }) 
               : " · An admin will review"}
           </button>
         ) : null}
+        {room.hiddenRequests > 0 && active && (mine?.role === "admin" || mine?.role === "owner") ? (
+          <p className={s.chore} role="status">
+            <Icon name="shield" size={16} />
+            {room.hiddenRequests === 1
+              ? "1 request to join could not be checked on QoreChain, so it is not shown. Nobody was let in."
+              : `${String(room.hiddenRequests)} requests to join could not be checked on QoreChain, so they are not shown. Nobody was let in.`}
+          </p>
+        ) : null}
 
         <div className={s.timeline} ref={scroller} onScroll={onScroll} data-nosave={info?.restrictSaving || undefined}>
           {room.loading && !derived ? (
@@ -530,11 +538,13 @@ export function ChatView({ roomId, isNew }: { roomId: string; isNew: boolean }) 
                     <Icon name="lock" size={14} />
                     {it.line.problem === "no-key"
                       ? "A message sealed with a key this device does not have (sent before you joined, or after you left)."
-                      : it.line.problem === "bad-signature"
-                        ? "A message whose signature did not check out against QoreChain. It is hidden."
-                        : it.line.problem === "not-member"
-                          ? "A message from someone who was not in the room at that time. It is hidden."
-                          : "A message that could not be opened. It may be damaged."}
+                      : it.line.problem === "unchecked"
+                        ? "A message this device could not check against QoreChain just now. It will be checked again."
+                        : it.line.problem === "bad-signature"
+                          ? "A message whose signature did not check out against QoreChain. It is hidden."
+                          : it.line.problem === "not-member"
+                            ? "A message from someone who was not in the room at that time. It is hidden."
+                            : "A message that could not be opened. It may be damaged."}
                   </p>
                 ) : (
                   <Bubble

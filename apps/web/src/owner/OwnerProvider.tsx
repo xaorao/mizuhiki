@@ -43,7 +43,8 @@ interface OwnerCtx {
   save: SaveState;
   publish: () => Promise<void>;
   /** Re-sign the live page with the live passes' keys (spec 5.12). */
-  publishPassKeys: () => Promise<void>;
+  /** Republish the page with the current pass keys; the new page version, or null if no page is published. */
+  publishPassKeys: () => Promise<number | null>;
   /** Move the live page to another of the account's names (Settings › Names). */
   renamePage: (name: string) => Promise<void>;
   publishing: boolean;
@@ -65,7 +66,7 @@ export function OwnerProvider({ account, children }: { account: Account; childre
     setPublishedState(m);
   }, []);
   // One publish at a time: a second call waits for the first, then numbers itself after it.
-  const publishing$ = useRef<Promise<void> | null>(null);
+  const publishing$ = useRef<Promise<unknown> | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -320,9 +321,9 @@ export function OwnerProvider({ account, children }: { account: Account; childre
   /** Re-sign the live page with the current pass keys only; unpublished page edits stay in the draft. */
   /** Re-sign the live page with the current pass keys (and, from Settings › Names, a new name) only. */
   const publishKeysOnce = useCallback(
-    async (rename?: string) => {
+    async (rename?: string): Promise<number | null> => {
       const live = publishedRef.current;
-      if (!live) return;
+      if (!live) return null;
       const t = await token();
       const d = latest.current;
       const body: Manifest = parseManifest({
@@ -356,24 +357,28 @@ export function OwnerProvider({ account, children }: { account: Account; childre
         latest.current = next;
         await saveDraft(account, t, next);
       }
+      return body.version;
     },
     [account, token, setPublished, livePeriodKeys],
   );
 
   // Page publishes and pass-key publishes run one at a time, in order.
-  const serial = useCallback(async (job: () => Promise<void>) => {
+  const serial = useCallback(async <T,>(job: () => Promise<T>): Promise<T> => {
     const before = publishing$.current;
     const run = (before ?? Promise.resolve()).catch(() => undefined).then(job);
     publishing$.current = run;
     try {
-      await run;
+      return await run;
     } finally {
       if (publishing$.current === run) publishing$.current = null;
     }
   }, []);
   const publish = useCallback(() => serial(publishOnce), [serial, publishOnce]);
   const publishPassKeys = useCallback(() => serial(() => publishKeysOnce()), [serial, publishKeysOnce]);
-  const renamePage = useCallback((name: string) => serial(() => publishKeysOnce(name)), [serial, publishKeysOnce]);
+  const renamePage = useCallback(
+    (name: string) => serial(() => publishKeysOnce(name)).then(() => undefined),
+    [serial, publishKeysOnce],
+  );
 
   const value = useMemo<OwnerCtx>(
     () => ({

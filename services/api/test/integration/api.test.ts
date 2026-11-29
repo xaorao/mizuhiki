@@ -15,7 +15,10 @@ import {
   sealItem,
   signRecord,
   solvePow,
+  linkSigner,
+  signWithLink,
   toBase64Url,
+  toHex,
   utf8,
   verifyRecord,
   type FormDef,
@@ -390,36 +393,7 @@ describe("blobs and media", () => {
   });
 });
 
-describe("chain relay", () => {
-  it("relays allowlisted reads and refuses everything else", async () => {
-    const ok = await app.inject({ url: `/chain/cosmos/bank/v1beta1/balances/${owner.address}/by_denom?denom=uqor` });
-    expect(ok.statusCode).toBe(200);
-    expect(ok.json<{ balance: { denom: string } }>().balance.denom).toBe("uqor");
-    expect((await app.inject({ url: "/chain/cosmos/staking/v1beta1/validators" })).statusCode).toBe(404);
-    expect((await app.inject({ url: `/chain/cosmos/bank/v1beta1/balances/${owner.address}?evil=1` })).statusCode).toBe(
-      400,
-    );
-    expect((await app.inject({ method: "POST", url: "/chain/cosmos/gov/v1/proposals", payload: {} })).statusCode).toBe(
-      404,
-    );
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: "/chain/cosmos/tx/v1beta1/txs",
-          payload: { tx_bytes: "AA", mode: "BROADCAST_MODE_ASYNC" },
-        })
-      ).statusCode,
-    ).toBe(400);
-    expect(
-      (await app.inject({ method: "POST", url: "/chain/cosmos/tx/v1beta1/simulate", payload: {} })).statusCode,
-    ).toBe(400);
-  });
-  it("answers a not-yet-committed transaction as pending, not as an error", async () => {
-    const r = await app.inject({ url: `/chain/cosmos/tx/v1beta1/txs/${"A".repeat(64)}` });
-    expect(r.statusCode).toBe(200);
-    expect(r.json()).toEqual({ tx_response: null, pending: true });
-  });
+describe("helpers", () => {
   it("reports the bio and form helpers on only with credentials", async () => {
     const on = Boolean(process.env.ANTHROPIC_API_KEY ?? process.env.ANTHROPIC_AUTH_TOKEN);
     expect((await app.inject({ url: "/ai/status" })).json()).toEqual({ bio: on, form: on });
@@ -1177,20 +1151,52 @@ describe("rooms", () => {
     ).toBe(true);
   }, 120_000);
 
-  it("invite links: wrong secret refused, right secret queues a request, revoked links stop", async () => {
+  it("invite links: signed by inviter, joiner and link; anything forged or unsigned is refused", async () => {
     const card = await put(utf8("sealed card stand-in"), ownerToken);
     const secret = sha256Hex(utf8("invite secret"));
     const inv = `inv${Date.now().toString(36)}abc`;
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: `/rooms/${id}/invites`,
-          headers: auth(ownerToken),
-          payload: { id: inv, secretHash: sha256Hex(utf8(secret)), card, primary: true, expiresAt: null, maxUses: 1 },
-        })
-      ).statusCode,
-    ).toBe(201);
+    const seed = new Uint8Array(32).fill(7);
+    const recordBody = {
+      type: "invite-link",
+      roomId: id,
+      invite: inv,
+      linkKey: toHex(linkSigner(seed).publicKey),
+      createdBy: owner.address,
+      expiresAt: null,
+    } as const;
+    const record = signRecord({
+      kind: "room",
+      body: recordBody,
+      signer: owner.address,
+      classical: owner.classical,
+      pq: owner.pq,
+    });
+    const invite = (extra: object) =>
+      app.inject({
+        method: "POST",
+        url: `/rooms/${id}/invites`,
+        headers: auth(ownerToken),
+        payload: {
+          id: inv,
+          secretHash: sha256Hex(utf8(secret)),
+          card,
+          primary: true,
+          expiresAt: null,
+          maxUses: 1,
+          ...extra,
+        },
+      });
+    // A link with no record, or a record signed by someone else, is not stored.
+    expect((await invite({})).statusCode).toBe(400);
+    const notMine = signRecord({
+      kind: "room",
+      body: { ...recordBody, createdBy: stranger.address },
+      signer: stranger.address,
+      classical: stranger.classical,
+      pq: stranger.pq,
+    });
+    expect((await invite({ record: notMine })).statusCode).toBe(400);
+    expect((await invite({ record })).statusCode).toBe(201);
     const outsider = await ensurePersona("api-room-outsider");
     const outsiderToken = await signIn(outsider);
     await app.inject({ method: "PUT", url: "/cards", headers: auth(outsiderToken), payload: { card: outsider.card } });
@@ -1207,22 +1213,52 @@ describe("rooms", () => {
           payload: { secret: "c".repeat(64) },
         })
       ).statusCode,
-    ).toBe(404);
-    expect(
-      (
-        await app.inject({
-          method: "POST",
-          url: `/invites/${inv}/join`,
-          headers: auth(outsiderToken),
-          payload: { secret },
-        })
-      ).json<{ status: string }>().status,
-    ).toBe("pending");
-    expect(
-      (await app.inject({ url: `/rooms/${id}/requests`, headers: auth(ownerToken) }))
-        .json<{ requests: { address: string }[] }>()
-        .requests.map((q) => q.address),
-    ).toEqual([outsider.address]);
+    ).toBe(400);
+    const body = {
+      type: "join-request",
+      roomId: id,
+      invite: inv,
+      address: outsider.address,
+      at: new Date().toISOString(),
+    } as const;
+    const request = signRecord({
+      kind: "room",
+      body,
+      signer: outsider.address,
+      classical: outsider.classical,
+      pq: outsider.pq,
+    });
+    const join = (payload: object) =>
+      app.inject({ method: "POST", url: `/invites/${inv}/join`, headers: auth(outsiderToken), payload });
+    // The right secret alone; a link signature from another seed; a request signed with someone else's keys: refused.
+    expect((await join({ secret })).statusCode).toBe(400);
+    const otherLink = signWithLink(new Uint8Array(32).fill(8), body);
+    expect((await join({ secret, request, linkSignature: otherLink })).statusCode).toBe(400);
+    // Signed with the stranger's keys, then relabelled as the outsider's: the signature no longer matches the signer.
+    const forged = {
+      ...signRecord({
+        kind: "room",
+        body: { ...body, address: stranger.address },
+        signer: stranger.address,
+        classical: stranger.classical,
+        pq: stranger.pq,
+      }),
+      body,
+      signer: outsider.address,
+    };
+    expect((await join({ secret, request: forged, linkSignature: signWithLink(seed, body) })).statusCode).toBe(400);
+    // A full proof with the wrong secret: the link does not exist as far as this request can tell.
+    expect((await join({ secret: "c".repeat(64), request, linkSignature: signWithLink(seed, body) })).statusCode).toBe(
+      404,
+    );
+    // The real thing: the joiner's own signature and the link key's.
+    const joined = await join({ secret, request, linkSignature: signWithLink(seed, body) });
+    expect(joined.json<{ status: string }>().status).toBe("pending");
+    const queued = (await app.inject({ url: `/rooms/${id}/requests`, headers: auth(ownerToken) })).json<{
+      requests: { address: string; proof: { kind: string } | null }[];
+    }>().requests;
+    expect(queued.map((q) => q.address)).toEqual([outsider.address]);
+    expect(queued[0]?.proof?.kind).toBe("link"); // what admins' devices check again before letting anyone in
     expect((await app.inject({ url: `/invites/${inv}` })).json<{ state: string }>().state).toBe("used-up");
     await app.inject({
       method: "PATCH",

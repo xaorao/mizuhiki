@@ -9,7 +9,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, Icon, Musubi, Oops, Skeleton, StatusChip, Wordmark } from "@mizuhiki/ui";
 import { verifyRecord, type Block, type Signed } from "@mizuhiki/core";
-import { DENOMS, explorerTx, pqKeyViaEvm } from "@mizuhiki/chain";
+import { DENOMS, explorerTx, isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
 import { api, ApiFailure } from "@/lib/api";
 import { PaySheet } from "@/public/PaySheet";
 import { InvoiceView } from "./InvoiceView";
@@ -50,7 +50,7 @@ export function InvoicePublic({ id }: { id: string }) {
       try {
         const served = await api.get<Served>(`/invoices/${id}`);
         // Check the owner's signature against their key on chain before trusting anything.
-        const pq = await pqKeyViaEvm(served.owner);
+        const pq = await pqKeyOnChain(served.owner);
         if (!pq.registered || !pq.publicKey || !pq.possessionProven) throw new Error("sig");
         const body = verifyRecord(served.sig, { kind: "invoice", signer: served.owner, pqPublicKey: pq.publicKey });
         if (body.id !== id || body.envelope !== served.envelope) throw new Error("sig");
@@ -68,6 +68,13 @@ export function InvoicePublic({ id }: { id: string }) {
             s: "error",
             title: "There is no invoice at this link",
             detail: "Check the link with the sender. Nothing was opened.",
+          });
+        else if (isNodesDisagree(e) || isUnreachable(e))
+          setLoad({
+            s: "error",
+            title: "This invoice could not be checked just now",
+            detail:
+              "QoreChain's nodes could not confirm its sender's key, so it was not opened. Reload in a minute. Nothing was paid.",
           });
         else if ((e as Error).message === "sig")
           setLoad({

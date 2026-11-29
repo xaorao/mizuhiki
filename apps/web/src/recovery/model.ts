@@ -1,5 +1,5 @@
 /** Spare key states (spec 5.13). Pure, so they are unit tested. */
-import type { RecoveryAccept, RecoveryInvite, Signed } from "@mizuhiki/core";
+import type { RecoveryAccept, RecoveryInvite, Signed, ContactSet } from "@mizuhiki/core";
 
 export type ContactStatus = "invited" | "accepted" | "confirmed" | "declined" | "removed";
 export interface ContactRow {
@@ -40,6 +40,8 @@ export interface Mine {
     testedAt: string | null;
     offlineKey: OfflineKeyRow | null;
     offlineSheetSavedAt: string | null;
+    /** The owner's signed contact set, newest version (core peoplesets.ts), or null before the first confirm. */
+    contactSet: Signed<ContactSet> | null;
   };
   contacts: ContactRow[];
   requests: RequestRow[];

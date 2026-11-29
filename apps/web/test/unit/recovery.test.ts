@@ -17,7 +17,15 @@ const mine = (
   contacts: Mine["contacts"],
   requests: Partial<Mine["requests"][number]>[] = [],
 ): Mine => ({
-  settings: { threshold: 2, version, sheetSavedAt: null, testedAt: null, offlineKey: null, offlineSheetSavedAt: null },
+  settings: {
+    threshold: 2,
+    version,
+    sheetSavedAt: null,
+    testedAt: null,
+    offlineKey: null,
+    offlineSheetSavedAt: null,
+    contactSet: null,
+  },
   contacts,
   requests: requests as Mine["requests"],
 });

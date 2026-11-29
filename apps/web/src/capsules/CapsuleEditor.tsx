@@ -56,6 +56,7 @@ import {
   newDraft,
   openDraft,
   ownedCapsules,
+  trustedGuardianSet,
   phaseOf,
   reject,
   removeGuardian,
@@ -70,6 +71,7 @@ import { useCapsuleEvents } from "./useCapsuleEvents";
 import p from "@/passes/passes.module.css";
 import s from "./capsules.module.css";
 import { failureText } from "@/lib/failure";
+import type { CapsuleOnChain } from "@mizuhiki/chain";
 
 const MODES: { value: CapsuleMode; label: string }[] = [
   { value: "at-time", label: "At a set time" },
@@ -83,7 +85,7 @@ export function CapsuleEditor({ id: given }: { id: string | null }) {
   const [id, setId] = useState<string | null>(given);
   const [draft, setDraft] = useState<CapsuleDraft | null>(null);
   const [row, setRow] = useState<OwnedCapsule | null>(null);
-  const [live, setLive] = useState<Live | null>(null);
+  const [live, setLive] = useState<Live<CapsuleOnChain> | null>(null);
   const [names, setNames] = useState<Record<string, string | null>>({});
   const [error, setError] = useState<string | null>(null);
   const [save, setSave] = useState<"idle" | "saving" | "saved" | "failed">("idle");
@@ -99,8 +101,17 @@ export function CapsuleEditor({ id: given }: { id: string | null }) {
         return;
       }
       const t = await tokened();
-      const r = (await ownedCapsules(t)).find((c) => c.id === id);
-      if (!r) throw new Error("This capsule does not exist, or is not yours.");
+      const found = (await ownedCapsules(t)).find((c) => c.id === id);
+      if (!found) throw new Error("This capsule does not exist, or is not yours.");
+      // "Confirmed" counts only for guardians in the owner's own signed set (trustedGuardianSet). Anyone else the
+      // server marks confirmed (from before sets existed, or put back by the server) needs their words checked again.
+      const inSet = new Set((await trustedGuardianSet(t, found)).guardians.map((g) => g.address));
+      const r: OwnedCapsule = {
+        ...found,
+        guardians: found.guardians.map((g) =>
+          g.status === "confirmed" && !inSet.has(g.guardian) ? { ...g, status: "accepted" } : g,
+        ),
+      };
       setRow(r);
       setDraft((d) => d ?? null);
       const d = await openDraft(owner.account, r.id, r.draftEnvelope);
@@ -246,7 +257,7 @@ function StatusPanel({
   reload,
 }: {
   row: OwnedCapsule;
-  live: Live;
+  live: Live<CapsuleOnChain>;
   label: (a: string) => string;
   tokened: () => Promise<Tokened>;
   reload: () => Promise<void>;
@@ -1069,12 +1080,13 @@ function Guardians({
 }
 
 const ARM_LABEL: Record<ArmStep, string> = {
+  check: "Checking your guardians' signatures",
   content: "Sealing each recipient's files and message",
   pieces: "Sealing key pieces to your guardians",
   chain: "Recording the plan on QoreChain",
   sign: "Signing the plan",
 };
-const ARM_ORDER: ArmStep[] = ["content", "pieces", "chain", "sign"];
+const ARM_ORDER: ArmStep[] = ["check", "content", "pieces", "chain", "sign"];
 
 function ConfirmPlan({
   draft,
@@ -1124,8 +1136,8 @@ function ConfirmPlan({
   );
   const go = async () => {
     setErr(null);
-    setStep("content");
-    const cur: { at: ArmStep } = { at: "content" };
+    setStep("check");
+    const cur: { at: ArmStep } = { at: "check" };
     try {
       await flush(draft);
       await arm(await tokened(), draft, confirmed, prior, (x) => {

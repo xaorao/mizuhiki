@@ -1,5 +1,6 @@
 /** Runs the delivery helper: one pass every few seconds. Configuration in services/delivery-agent/.env.local. */
 import { existsSync } from "node:fs";
+import { setOneNodeConsent } from "@mizuhiki/chain";
 import { DeliveryAgent } from "./agent";
 
 const here = new URL("../.env.local", import.meta.url);
@@ -10,6 +11,9 @@ if (!phrase) {
   process.exit(1);
 }
 const agent = new DeliveryAgent({ api: process.env.API_URL ?? "http://127.0.0.1:4000", phrase });
+// The helper seals products to buyers, so it never goes on with one QoreChain node: when one is down its reads are
+// refused and the order waits for the next pass (ARCHITECTURE 8k).
+setOneNodeConsent(undefined);
 console.log(`delivery helper ${agent.address} running`);
 let stop = false;
 for (const sig of ["SIGINT", "SIGTERM"] as const) process.on(sig, () => (stop = true));

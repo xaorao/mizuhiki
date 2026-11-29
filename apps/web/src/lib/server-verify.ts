@@ -5,7 +5,7 @@
  * title, a tab or a chat preview; the page says it could not be verified instead.
  */
 import "server-only";
-import { ownerOfName, pqKeyViaEvm } from "@mizuhiki/chain";
+import { ownerOfName, pqKeyOnChain } from "@mizuhiki/chain";
 import { verifyRecord, type Signed, type SignedKind } from "@mizuhiki/core";
 
 const TTL = 60_000;
@@ -32,7 +32,7 @@ export async function verifiedFor<T>(name: string, record: Signed<T>, kind: Sign
     const owner = await cached(owners, name, () => ownerOfName(name));
     if (!owner || owner !== record.signer) return null;
     const pub = await cached(keys, owner, async () => {
-      const pq = await pqKeyViaEvm(owner);
+      const pq = await pqKeyOnChain(owner);
       return pq.registered && pq.possessionProven && pq.publicKey ? pq.publicKey : null;
     });
     if (!pub) return null;

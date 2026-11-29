@@ -10,7 +10,7 @@ import { readFile } from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 import { test, expect } from "./fixtures";
 import { Purpose, fromUtf8, openItem, verifyRecord, type FormDef, type Signed } from "@mizuhiki/core";
-import { pqKeyViaEvm } from "@mizuhiki/chain";
+import { pqKeyOnChain } from "@mizuhiki/chain";
 import { API, apiToken, ensureOwner, restoreInBrowser } from "./owner";
 
 const NAME = "mzk-e2e-editor";
@@ -106,7 +106,7 @@ test("owner builds, publishes and shares a form; a respondent answers through th
   // Source of truth: the published definition is signed by the owner's key on chain; the page has the button.
   const slug = link.split("/").pop() ?? "";
   const served = (await (await fetch(`${API}/forms/${NAME}/${slug}`)).json()) as { record: Signed<FormDef> };
-  const pq = await pqKeyViaEvm(owner.address);
+  const pq = await pqKeyOnChain(owner.address);
   const def = verifyRecord(served.record, {
     kind: "form",
     signer: owner.address,

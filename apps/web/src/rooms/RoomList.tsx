@@ -143,7 +143,9 @@ export function RoomList({ list, activeId }: { list: ListState; activeId?: strin
                     : sum
                       ? `${ROOM_TEMPLATES[sum.type].label} room · ${r.members} ${r.members === 1 ? "member" : "members"}`
                       : "Opening on this device…";
-            const todo = r.requests > 0 ? `${r.requests} to approve` : null;
+            // Only a hint: the server's count is not checked here. Inside the room each request is proved on this
+            // device (provenRequests) before it is listed, so the number shown there may be lower.
+            const todo = r.requests > 0 ? "Asked to join" : null;
             return (
               <li key={r.id}>
                 <Link

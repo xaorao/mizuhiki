@@ -9,7 +9,7 @@
  */
 import { signSiwq } from "@qorechain/qoresign";
 import { signRecipientCard, type SealKeyPair } from "@qorechain/qoreseal";
-import { DeliveryRefused, NETWORK, pqKeyViaEvm, prepareDelivery } from "@mizuhiki/chain";
+import { DeliveryRefused, NETWORK, pqKeyOnChain, prepareDelivery } from "@mizuhiki/chain";
 import {
   ProductDefSchema,
   Purpose,
@@ -122,7 +122,7 @@ export class DeliveryAgent {
 
   /** A product record checked against its seller's key on QoreChain. */
   private async verified(record: Signed<ProductDef>): Promise<ProductDef> {
-    const pq = await pqKeyViaEvm(record.signer);
+    const pq = await pqKeyOnChain(record.signer);
     if (!pq.registered || !pq.publicKey || !pq.possessionProven)
       throw new DeliveryRefused("The seller's key is not on QoreChain.");
     const def = ProductDefSchema.parse(

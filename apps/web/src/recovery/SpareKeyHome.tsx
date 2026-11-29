@@ -53,6 +53,7 @@ import {
   inviteContact,
   loadHelping,
   loadMine,
+  trustedContactSet,
   markSheet,
   pieceState,
   removeContact,
@@ -71,6 +72,7 @@ import { useRecoveryEvents } from "./useRecoveryEvents";
 import p from "@/passes/passes.module.css";
 import s from "./recovery.module.css";
 import { failureText } from "@/lib/failure";
+import { raisePageFloor } from "@mizuhiki/chain";
 
 type Tab = "mine" | "helping";
 const fmt = (iso: string) =>
@@ -101,7 +103,16 @@ export function SpareKeyHome() {
   const load = useCallback(async () => {
     try {
       const t = await tokened();
-      const [m, h] = await Promise.all([loadMine(t), loadHelping(t)]);
+      const [raw, h] = await Promise.all([loadMine(t), loadHelping(t)]);
+      // "Confirmed" counts only for contacts in the owner's own signed set (trustedContactSet). Anyone else the server
+      // marks confirmed (from before sets existed, or put back by the server) needs their words checked again.
+      const inSet = new Set((await trustedContactSet(t, raw)).contacts.map((c) => c.address));
+      const m: Mine = {
+        ...raw,
+        contacts: raw.contacts.map((c) =>
+          c.status === "confirmed" && !inSet.has(c.contact) ? { ...c, status: "accepted" } : c,
+        ),
+      };
       setMine(m);
       setHelping(h);
       setError(null);
@@ -887,7 +898,9 @@ function OfflinePanel({
     setBusy("off");
     try {
       await disableOffline(await tokened());
-      await owner.publishPassKeys();
+      // The page without the offline reader becomes the oldest one senders may use (pagefloor.ts).
+      const version = await owner.publishPassKeys();
+      if (version) await raisePageFloor(owner.account.owner, version);
       toast.show("The offline reader is off. New items are no longer sealed to it.");
       setOff(false);
       await reload();

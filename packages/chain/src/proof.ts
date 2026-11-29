@@ -5,18 +5,18 @@
  * MizuhikiRegistry before AnchorBook existed stay valid and are read alongside. Everything a certificate shows
  * is read from chain here: the records and the transactions that wrote them.
  */
-import { hexToString, type Address, type Hex } from "viem";
+import { getAddress, hexToBigInt, hexToString, keccak256, type Address, type Hex } from "viem";
 import { parseAddress } from "@qorechain/qoresign";
 import { anchorBookAbi, mizuhikiRegistryAbi } from "./abi";
 import { CONTRACTS } from "./deployment";
 import { Action, bytes32Text, publicClient, signAction } from "./evm";
 import { submitCall, type Owner } from "./submit";
 import { ChainError } from "./errors";
+import { addressOf, bitsOf, mapSlot, plusSlot, snapshot, type Snapshot } from "./nodes";
 
 /** Anchors made before AnchorBook existed live in the first registry; the current one has none. */
 const reg = { address: CONTRACTS.legacyRegistry, abi: mizuhikiRegistryAbi } as const;
 const book = { address: CONTRACTS.anchorBook, abi: anchorBookAbi } as const;
-const PAGE = 50n;
 
 export const ANCHOR_KINDS = ["file", "invoice", "document"] as const;
 export type AnchorKind = (typeof ANCHOR_KINDS)[number];
@@ -69,35 +69,57 @@ function record(
   };
 }
 
-async function legacyAnchor(contentHash: Hex): Promise<AnchorRecord | null> {
-  const [by, at, blockNumber, kind] = await publicClient().readContract({
-    ...reg,
-    functionName: "anchorOf",
-    args: [contentHash],
-  });
-  return at === 0n ? null : record(contentHash, by, at, blockNumber, kind, "registry");
+/**
+ * Anchors are read from contract storage on both QoreChain nodes at one block (ARCHITECTURE 8k), not from one EVM
+ * node: AnchorBook keeps `_anchors[contentHash][by]` (slot 1: at and blockNumber in word 0, kind in word 1) and the
+ * list of anchorers `_anchorers[contentHash]` (slot 2); the first registry keeps `_anchors[contentHash]` (slot 5: by
+ * and at in word 0, blockNumber, then kind). Layouts pinned by test/layout.test.ts and, for the first registry, by a
+ * live test against its own `anchorOf`.
+ */
+const BOOK = { anchors: 1n, anchorers: 2n } as const;
+const LEGACY_ANCHORS = 5n;
+const MAX_ANCHORERS = 500;
+
+async function legacyAnchorAt(snap: Snapshot, contentHash: Hex): Promise<AnchorRecord | null> {
+  const base = mapSlot("bytes32", contentHash, LEGACY_ANCHORS);
+  const [w0, w1, w2] = await Promise.all(
+    [0n, 1n, 2n].map((i) => snap.storage(CONTRACTS.legacyRegistry, plusSlot(base, i))),
+  );
+  const at = bitsOf(w0 ?? "0x", 20, 8);
+  if (at === 0n) return null;
+  return record(contentHash, getAddress(addressOf(w0 ?? "0x")), at, hexToBigInt(w1 ?? "0x0"), w2 ?? "0x", "registry");
+}
+
+async function bookAnchorAt(snap: Snapshot, contentHash: Hex, by: Address): Promise<AnchorRecord | null> {
+  const base = mapSlot("address", by, mapSlot("bytes32", contentHash, BOOK.anchors));
+  const [w0, kind] = await Promise.all([
+    snap.storage(CONTRACTS.anchorBook, base),
+    snap.storage(CONTRACTS.anchorBook, plusSlot(base, 1n)),
+  ]);
+  const at = bitsOf(w0, 0, 8);
+  return at === 0n ? null : record(contentHash, by, at, bitsOf(w0, 8, 8), kind, "book");
 }
 
 /** Every anchor of this fingerprint, earliest first (both contracts). Empty if nobody anchored it. */
 export async function readAnchors(sha256Hex: string): Promise<AnchorRecord[]> {
   const contentHash = toContentHash(sha256Hex);
-  const pub = publicClient();
-  const [legacy, count] = await Promise.all([
-    legacyAnchor(contentHash),
-    pub.readContract({ ...book, functionName: "anchorCount", args: [contentHash] }),
+  const snap = await snapshot();
+  const list = mapSlot("bytes32", contentHash, BOOK.anchorers);
+  const [legacy, len] = await Promise.all([
+    legacyAnchorAt(snap, contentHash),
+    snap.storage(CONTRACTS.anchorBook, list),
   ]);
-  const out: AnchorRecord[] = legacy ? [legacy] : [];
-  for (let offset = 0n; offset < count; offset += PAGE) {
-    const [by, at, blockNumber, kind] = await pub.readContract({
-      ...book,
-      functionName: "anchorsOf",
-      args: [contentHash, offset, PAGE],
-    });
-    by.forEach((a, i) => {
-      const [t, b, k] = [at[i], blockNumber[i], kind[i]];
-      if (t !== undefined && b !== undefined && k !== undefined) out.push(record(contentHash, a, t, b, k, "book"));
-    });
-  }
+  const count = Math.min(Number(hexToBigInt(len)), MAX_ANCHORERS);
+  const first = keccak256(list);
+  const who = await Promise.all(
+    Array.from({ length: count }, (_, i) =>
+      snap.storage(CONTRACTS.anchorBook, plusSlot(first, BigInt(i))).then((w) => getAddress(addressOf(w))),
+    ),
+  );
+  const book = (await Promise.all(who.map((a) => bookAnchorAt(snap, contentHash, a)))).filter(
+    (x): x is AnchorRecord => x !== null,
+  );
+  const out = [...(legacy ? [legacy] : []), ...book];
   return out.sort((x, y) => (x.blockNumber === y.blockNumber ? 0 : x.blockNumber < y.blockNumber ? -1 : 1));
 }
 
@@ -109,13 +131,10 @@ export async function readAnchor(sha256Hex: string): Promise<AnchorRecord | null
 /** This account's own anchor of a fingerprint, in either contract, or null. */
 export async function readAnchorBy(sha256Hex: string, account: Address): Promise<AnchorRecord | null> {
   const contentHash = toContentHash(sha256Hex);
-  const [at, blockNumber, kind] = await publicClient().readContract({
-    ...book,
-    functionName: "anchorOf",
-    args: [contentHash, account],
-  });
-  if (at !== 0n) return record(contentHash, account, at, blockNumber, kind, "book");
-  const legacy = await legacyAnchor(contentHash);
+  const snap = await snapshot();
+  const own = await bookAnchorAt(snap, contentHash, getAddress(account));
+  if (own) return own;
+  const legacy = await legacyAnchorAt(snap, contentHash);
   return legacy && legacy.by.toLowerCase() === account.toLowerCase() ? legacy : null;
 }
 

@@ -21,7 +21,7 @@ import {
 } from "@mizuhiki/ui";
 import { normalizeNameInput } from "@mizuhiki/core";
 import type { Account } from "@/account/AccountProvider";
-import { SEND_STEP_LABEL, sendSealed, type SendResult, type SendStep } from "@/lib/send";
+import { SEND_STEP_LABEL, keyCheckLine, sendSealed, type SendResult, type SendStep } from "@/lib/send";
 import type { InboxRow, OpenedMessage } from "./model";
 import type { SenderCheck } from "./useInbox";
 import s from "./inbox.module.css";
@@ -205,6 +205,7 @@ export function ComposeSheet({
                 { term: "To", value: result.label },
                 { term: "Readers", value: `${result.label} and you` },
                 { term: "Sender", value: "Signed with your key" },
+                ...((c) => (c ? [{ term: "Keys checked", value: c }] : []))(keyCheckLine(result.r.keyCheck)),
                 { term: "On chain", value: "Nothing" },
               ]}
               hash={result.r.hash}

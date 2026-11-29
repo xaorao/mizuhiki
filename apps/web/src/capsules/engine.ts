@@ -12,6 +12,8 @@
 import {
   CapsuleAcceptSchema,
   CapsuleInviteSchema,
+  GuardianSetSchema,
+  recordHash,
   CapsulePlanSchema,
   MODE_INDEX,
   Purpose,
@@ -34,27 +36,38 @@ import {
   type CapsuleMode,
   type CapsulePlan,
   type FileFacts,
+  type GuardianSet,
+  type SetMember,
   type Signed,
 } from "@mizuhiki/core";
 import {
   cancelCapsuleOnChain,
   chainNow,
   checkInOnChain,
+  lastCheckInOf,
   createCapsuleOnChain,
   finalizeCapsule,
-  pqKeyViaEvm,
+  isNodesDisagree,
+  isUnreachable,
+  addNote,
+  pqKeyOnChain,
+  readNotes,
   readCapsule,
+  readCapsuleStatus,
   rejectCapsuleRequest,
   releaseCapsuleNow,
   requestCapsuleRelease,
   resolveOwner,
   setCapsuleGuardiansOnChain,
   type CapsuleOnChain,
+  type CapsuleStatusOnChain,
+  type ReadOpts,
 } from "@mizuhiki/chain";
 import { parseAddress } from "@qorechain/qoresign";
 import { sealKeysFromSeed } from "@qorechain/qoreseal";
-import type { Address, Hex } from "viem";
+import { hexToBigInt, toHex as hexOfNumber, type Address, type Hex } from "viem";
 import type { Account } from "@/account/AccountProvider";
+import { noteVersion, seenVersion } from "@/lib/setmarks";
 import { api } from "@/lib/api";
 import { cardOf } from "@/lib/send";
 import { failureText } from "@/lib/failure";
@@ -153,6 +166,141 @@ export async function addFile(file: File, onProgress: (p: number) => void): Prom
   });
 }
 
+const NOT_SIGNED =
+  "The guardian list from Mizuhiki's server does not match what you and your guardians signed, so nothing was sealed.";
+
+/**
+ * One guardian's two signatures, checked here: the owner's own invite naming them for this capsule, and their
+ * acceptance against their ML-DSA-87 key on QoreChain. Returns the two records' hashes, as a guardian set names them.
+ */
+async function guardianRecords(
+  a: Tokened,
+  capsuleId: string,
+  row: OwnedCapsule["guardians"][number] | undefined,
+): Promise<{ invite: string; accept: string }> {
+  const fail = new Error(NOT_SIGNED);
+  if (!row?.accept) throw fail;
+  const g = row.guardian;
+  try {
+    const invite = CapsuleInviteSchema.parse(
+      verifyRecord(row.invite, { kind: "capsule", signer: a.owner.address, pqPublicKey: a.keys.pq.publicKey }),
+    );
+    if (invite.capsule !== capsuleId || invite.owner !== a.owner.address || invite.guardian !== g) throw fail;
+    const pq = await pqKeyOnChain(g);
+    if (!pq.registered || !pq.publicKey || !pq.possessionProven) throw fail;
+    const accept = CapsuleAcceptSchema.parse(
+      verifyRecord(row.accept as Signed<unknown>, { kind: "capsule", signer: g, pqPublicKey: pq.publicKey }),
+    );
+    if (accept.capsule !== capsuleId || accept.owner !== a.owner.address || accept.guardian !== g) throw fail;
+    return { invite: recordHash(row.invite), accept: recordHash(row.accept as Signed<unknown>) };
+  } catch (e) {
+    // QoreChain not answering is not a forgery: let that error through as it is.
+    if (isUnreachable(e) || isNodesDisagree(e)) throw e;
+    throw fail;
+  }
+}
+
+/**
+ * The owner's own newest guardian set for a capsule (core peoplesets.ts): signed with this account's key, for this
+ * capsule, and not older than the newest this device has seen or the newest removal the owner recorded on QoreChain
+ * (a note, notes.ts). A set older than either, or none at all, counts as empty at that version: nobody is confirmed
+ * until the owner checks their words again, so a server that rolls back to a list from before a removal gains nothing.
+ */
+export async function trustedGuardianSet(
+  a: Tokened,
+  c: OwnedCapsule,
+): Promise<{ version: number; guardians: SetMember[] }> {
+  const scope = `capsule:${c.id}`;
+  const floor = (await readNotes(a.owner.address, `capsule-set:${c.id}`, { oneNode: "never" })).reduce(
+    (m, x) => Math.max(m, Number(hexToBigInt(x.value))),
+    0,
+  );
+  const least = Math.max(seenVersion(a.owner.address, scope), floor);
+  if (!c.guardianSet) return { version: least, guardians: [] };
+  let set: GuardianSet;
+  try {
+    set = GuardianSetSchema.parse(
+      verifyRecord(c.guardianSet, { kind: "capsule", signer: a.owner.address, pqPublicKey: a.keys.pq.publicKey }),
+    );
+  } catch {
+    throw new Error(NOT_SIGNED);
+  }
+  if (set.capsule !== c.id || set.owner !== a.owner.address) throw new Error(NOT_SIGNED);
+  if (set.version < least) return { version: least, guardians: [] };
+  noteVersion(a.owner.address, scope, set.version);
+  return set;
+}
+
+/** Sign and send the next guardian set, with `g` confirmed (their records checked here) or removed. */
+async function changeGuardianSet(a: Tokened, id: string, g: string, confirm: boolean): Promise<void> {
+  const c = (await ownedCapsules(a)).find((x) => x.id === id);
+  if (!c) throw new Error("This capsule could not be found. Nothing changed.");
+  const base = await trustedGuardianSet(a, c);
+  const others = base.guardians.filter((x) => x.address !== g);
+  const guardians = confirm
+    ? [
+        ...others,
+        {
+          address: g,
+          ...(await guardianRecords(
+            a,
+            id,
+            c.guardians.find((r) => r.guardian === g),
+          )),
+        },
+      ]
+    : others;
+  const set = signRecord({
+    kind: "capsule",
+    body: GuardianSetSchema.parse({
+      v: 1,
+      type: "guardian-set",
+      capsule: id,
+      owner: a.owner.address,
+      version: base.version + 1,
+      guardians,
+      at: new Date().toISOString(),
+    }),
+    signer: a.owner.address,
+    classical: a.keys.classical,
+    pq: a.keys.pq,
+  });
+  // A removal is written on QoreChain first: from then on no device, not even a new one, accepts an older list that
+  // still names them. Should the server then fail to keep the new set, the guardians are only confirmed again (safe).
+  if (!confirm) await addNote(a.owner, `capsule-set:${id}`, hexOfNumber(BigInt(set.body.version), { size: 32 }));
+  if (confirm) await api.post(`/owner/capsules/${id}/guardians/${g}/confirm`, { set }, T(a));
+  else await api.del(`/owner/capsules/${id}/guardians/${g}`, T(a), { set });
+  noteVersion(a.owner.address, `capsule:${id}`, set.body.version);
+}
+
+/**
+ * Every guardian a capsule's shares are about to be sealed to must be in the owner's own newest signed set, and must
+ * still show the invite and acceptance that set names, both signatures checked here. So the server can neither add
+ * anyone nor bring back someone the owner removed. Throws, with nothing sealed, otherwise.
+ */
+async function proveGuardians(a: Tokened, capsuleId: string, guardians: string[]): Promise<void> {
+  const c = (await ownedCapsules(a)).find((x) => x.id === capsuleId);
+  if (!c) throw new Error(NOT_SIGNED);
+  const set = await trustedGuardianSet(a, c);
+  const listed = set.guardians.map((x) => x.address).sort();
+  if (listed.length !== guardians.length || [...guardians].sort().some((g, i) => g !== listed[i]))
+    throw new Error(NOT_SIGNED);
+  for (const m of set.guardians) {
+    const got = await guardianRecords(
+      a,
+      capsuleId,
+      c.guardians.find((r) => r.guardian === m.address && r.status === "confirmed"),
+    );
+    if (got.invite !== m.invite || got.accept !== m.accept) throw new Error(NOT_SIGNED);
+  }
+}
+
+/**
+ * Reads for work nobody is watching (the guardian's hand-over pass): never on one node, and never a question; if a
+ * node is down the pass waits for the next run (ARCHITECTURE 8k).
+ */
+const UNWATCHED = { oneNode: "never" } as const;
+
 // ---- lists ----------------------------------------------------------------------------------------
 
 export type GuardianStatus = "invited" | "accepted" | "confirmed" | "declined" | "removed";
@@ -162,6 +310,8 @@ export interface OwnedCapsule {
   state: "draft" | "armed" | "cancelled";
   draftEnvelope: string;
   plan: Signed<CapsulePlan> | null;
+  /** The owner's signed guardian set, newest version (core peoplesets.ts), or null before the first confirm. */
+  guardianSet: Signed<GuardianSet> | null;
   armedTx: string | null;
   createdAt: string;
   updatedAt: string;
@@ -220,10 +370,10 @@ export async function inviteGuardian(
   });
   await api.post(`/owner/capsules/${d.id}/guardians`, { invite }, T(a));
 }
-export const confirmGuardian = (a: Tokened, id: string, g: string) =>
-  api.post(`/owner/capsules/${id}/guardians/${g}/confirm`, {}, T(a));
-export const removeGuardian = (a: Tokened, id: string, g: string) =>
-  api.del(`/owner/capsules/${id}/guardians/${g}`, T(a));
+/** Confirm a guardian after their safety words matched: a new version of the owner's signed guardian set. */
+export const confirmGuardian = (a: Tokened, id: string, g: string) => changeGuardianSet(a, id, g, true);
+/** Remove a guardian: a new version of the owner's signed guardian set without them. */
+export const removeGuardian = (a: Tokened, id: string, g: string) => changeGuardianSet(a, id, g, false);
 export const deleteDraft = (a: Tokened, id: string) => api.del(`/owner/capsules/${id}`, T(a));
 
 export async function acceptGuarding(a: Tokened, c: GuardedCapsule): Promise<void> {
@@ -272,7 +422,7 @@ interface Piece {
   value: string;
 }
 
-export type ArmStep = "content" | "pieces" | "chain" | "sign";
+export type ArmStep = "check" | "content" | "pieces" | "chain" | "sign";
 
 /**
  * Seal everything for the plan and record it on chain: a new capsule is created;
@@ -287,6 +437,8 @@ export async function arm(
 ): Promise<Hex> {
   const problems = armProblems(d, confirmed, prior !== null);
   if (problems.length) throw new Error(problems[0]);
+  onStep("check");
+  await proveGuardians(a, d.id, confirmed);
   onStep("content");
   const guardianKeys = await Promise.all(
     confirmed.map(async (g) => ({ g, key: await resolveOwner(g, await cardOf(g)) })),
@@ -380,7 +532,19 @@ export async function arm(
 
 // ---- owner actions on chain -----------------------------------------------------------------------
 
-export const checkIn = (a: Account) => checkInOnChain(a.owner);
+/**
+ * Check in ("I'm here"). The relay sends a check-in at most once an hour (ARCHITECTURE 8j; the vault's shortest quiet
+ * time is a day, so an hour never matters), so one within the last hour is answered here, from QoreChain's own record,
+ * with nothing sent.
+ */
+export async function checkIn(a: Account): Promise<Hex> {
+  const [last, now] = await Promise.all([lastCheckInOf(a.owner.evm), chainNow()]);
+  if (last > 0n && now - last < 3600n)
+    throw new Error(
+      `You checked in ${String(Math.max(1, Math.round(Number(now - last) / 60)))} minutes ago, so your quiet clock has already restarted. Nothing was sent.`,
+    );
+  return checkInOnChain(a.owner);
+}
 export const reject = (a: Account, id: string) => rejectCapsuleRequest(a.owner, hexId(id));
 export const approveNow = (a: Account, id: string) => releaseCapsuleNow(a.owner, hexId(id));
 export async function cancel(a: Tokened, id: string): Promise<Hex> {
@@ -389,7 +553,14 @@ export async function cancel(a: Tokened, id: string): Promise<Hex> {
   return tx;
 }
 export const requestRelease = (a: Account, id: string) => requestCapsuleRelease(a.owner, hexId(id));
-export const chainState = (id: string) => readCapsule(hexId(id));
+/**
+ * How long a screen or a background pass may reuse a capsule's two-node read (packages/chain readCapsule). Bursts of
+ * events then cost the public nodes one read per capsule, not one per event. Opening a capsule always reads afresh.
+ */
+export const SCREEN_READ_MAX_AGE_MS = 15_000;
+export const chainState = (id: string, maxAgeMs = 0) => readCapsule(hexId(id), { maxAgeMs });
+/** What a list shows: status and timings only (readCapsuleStatus), a few reads per capsule instead of the whole record. */
+export const chainStatus = (id: string, maxAgeMs = 0) => readCapsuleStatus(hexId(id), { maxAgeMs });
 export { chainNow };
 
 // ---- release ---------------------------------------------------------------------------------------
@@ -397,7 +568,7 @@ export { chainNow };
 export type Phase = "armed" | "requested" | "due" | "released" | "expired" | "cancelled" | "none";
 
 /** One word for where a capsule stands, from the chain and the chain's clock. */
-export function phaseOf(c: CapsuleOnChain, now: bigint): Phase {
+export function phaseOf(c: CapsuleStatusOnChain, now: bigint): Phase {
   if (c.status === "none") return "none";
   if (c.status === "cancelled") return "cancelled";
   if (c.status === "released") return now >= c.releasedAt + c.accessSeconds ? "expired" : "released";
@@ -406,8 +577,12 @@ export function phaseOf(c: CapsuleOnChain, now: bigint): Phase {
 }
 
 /** Check a plan against the owner's key on chain and the hash CapsuleVault keeps. */
-async function trustedPlan(plan: Signed<CapsulePlan>, chain: CapsuleOnChain): Promise<CapsulePlan> {
-  const pq = await pqKeyViaEvm(plan.signer);
+async function trustedPlan(
+  plan: Signed<CapsulePlan>,
+  chain: CapsuleOnChain,
+  reads: ReadOpts = {},
+): Promise<CapsulePlan> {
+  const pq = await pqKeyOnChain(plan.signer, reads);
   if (!pq.registered || !pq.publicKey || !pq.possessionProven) throw new Error("The owner's key is not on QoreChain.");
   const body = verifyRecord(plan, { kind: "capsule", signer: plan.body.owner, pqPublicKey: pq.publicKey });
   if (planHash(body).toLowerCase() !== chain.planHash.toLowerCase())
@@ -463,10 +638,12 @@ export async function guardianPass(
     return true;
   });
   if (!todo.length) return out;
-  const now = await chainNow();
+  const now = await chainNow(UNWATCHED);
   const read = await mapLimited(todo, READ_CONCURRENCY, async (c) => {
     try {
-      return { c, chain: await readCapsule(hexId(c.id)) };
+      // A reuse is safe here: pieces are handed over only on the stored status Released, which is final, and a
+      // capsule that looks due is finalised on chain and read again before anything is handed over.
+      return { c, chain: await readCapsuleStatus(hexId(c.id), { ...UNWATCHED, maxAgeMs: SCREEN_READ_MAX_AGE_MS }) };
     } catch (e) {
       out.push({ id: c.id, handed: 0, why: failureText(e, "Not handed over.") });
       return null;
@@ -475,19 +652,23 @@ export async function guardianPass(
   for (const r of read) {
     if (!r) continue;
     const ph0 = phaseOf(r.chain, now);
-    if (ph0 === "cancelled" || ph0 === "expired") finished.add(r.c.id);
+    // The scan may come from what this browser kept; the pass stops watching a capsule only on what both nodes say.
+    if (ph0 === "cancelled" || ph0 === "expired") {
+      const sure = await readCapsule(hexId(r.c.id), UNWATCHED).catch(() => null);
+      if (sure && ["cancelled", "expired"].includes(phaseOf(sure, now))) finished.add(r.c.id);
+      continue;
+    }
     if (ph0 !== "due" && ph0 !== "released") continue;
     const c = r.c;
     try {
-      let chain = r.chain;
-      if (ph0 === "due") {
-        await finalizeCapsule(a.owner, hexId(c.id));
-        chain = await readCapsule(hexId(c.id));
-      }
-      const ph = phaseOf(chain, await chainNow());
+      // The full record (with its plan hash) for what is acted on: due ones after finalising, released ones from the
+      // final-state memory (readCapsuleStatus already read them in full).
+      if (ph0 === "due") await finalizeCapsule(a.owner, hexId(c.id));
+      const chain = await readCapsule(hexId(c.id), UNWATCHED);
+      const ph = phaseOf(chain, await chainNow(UNWATCHED));
       if (ph === "cancelled" || ph === "expired") finished.add(c.id);
       if (ph !== "released" || !c.plan) continue;
-      const plan = await trustedPlan(c.plan, chain);
+      const plan = await trustedPlan(c.plan, chain, UNWATCHED);
       const done = new Set(c.released.filter((x) => x.version === plan.version).map((x) => x.recipient));
       const items: { recipient: string; envelope: string }[] = [];
       for (const p of plan.pieces.filter((x) => x.guardian === a.owner.address && !done.has(x.recipient))) {
@@ -497,7 +678,7 @@ export async function guardianPass(
           keys: a.keys.seal,
           context: p.recipient,
         });
-        const to = await resolveOwner(p.recipient, await cardOf(p.recipient));
+        const to = await resolveOwner(p.recipient, await cardOf(p.recipient), UNWATCHED);
         const sealed = sealItem({
           purpose: Purpose.capsuleShare(c.id),
           readers: [to],

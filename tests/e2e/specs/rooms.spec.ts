@@ -7,12 +7,25 @@
  * record on QoreChain (epoch, membership hash), the relay's per-person views,
  * and the keys each person can open.
  */
+import { execFileSync } from "node:child_process";
 import { test, expect } from "./fixtures";
+import { PSQL } from "./pg";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { readRoom } from "@mizuhiki/chain";
-import { membershipHash, roomIdBytes32 } from "@mizuhiki/core";
+import {
+  deriveAccount,
+  fromBase64Url,
+  membershipHash,
+  newPhrase,
+  roomIdBytes32,
+  signRecord,
+  signWithLink,
+} from "@mizuhiki/core";
 import { personaPhrase } from "@mizuhiki/testnet";
 import { API, apiToken, ensureOwner, restoreInBrowser } from "./owner";
+
+const DEV_DB = "postgres://mizuhiki:mizuhiki-local-dev@127.0.0.1:5432/mizuhiki";
+const sqlRun = (q: string) => execFileSync(PSQL, [DEV_DB, "-At", "-c", q], { encoding: "utf8" }).trim();
 
 type Person = Awaited<ReturnType<typeof ensureOwner>>;
 /** API requests made by the browsers in this test, by route: the budget a real session spends. */
@@ -202,6 +215,29 @@ test("a deal room: create, chat, invite with approval, remove, all checked again
   });
   await C.page.screenshot({ path: info.outputPath("4-cai-waiting.png"), animations: "disabled" });
 
+  // Mizuhiki's server slips in a request of its own: a row with no signatures behind it. Ana's device proves every
+  // request before listing it (provenRequests), so this one is not shown, she is told why, and nobody is let in.
+  const fake = deriveAccount(newPhrase(24)).address.bech32;
+  sqlRun(
+    `insert into room_requests (room_id, address, invite_id, status) values ('${roomId}', '${fake}', 'add:${ana.address}', 'pending')`,
+  );
+  await A.page.reload();
+  // A full page load locks the account: unlock again, then the room opens where it was.
+  const again = A.page.getByLabel("Device passphrase");
+  await expect(again.or(A.page.getByRole("button", { name: /1 person asked to join/ }))).toBeVisible({
+    timeout: 60_000,
+  });
+  if (await again.isVisible()) {
+    await again.fill("lantern river maple tea");
+    await A.page.getByRole("button", { name: "Unlock" }).click();
+  }
+  await expect(
+    A.page.getByText(/1 request to join could not be checked on QoreChain, so it is not shown\. Nobody was let in\./),
+  ).toBeVisible({ timeout: 90_000 });
+  await expect(A.page.getByRole("button", { name: /1 person asked to join/ })).toBeVisible({ timeout: 60_000 }); // Cai's, proved
+  await A.page.screenshot({ path: info.outputPath("4a-unproven-request-hidden.png"), animations: "disabled" });
+  sqlRun(`delete from room_requests where room_id = '${roomId}' and address = '${fake}'`);
+
   // Nothing is shared before approval: Cai has no key and sees no messages.
   const caiEarly = await fetch(`${API}/rooms/${roomId}/keys`, {
     headers: { authorization: `Bearer ${await tokenFor(cai)}` },
@@ -220,13 +256,17 @@ test("a deal room: create, chat, invite with approval, remove, all checked again
   chain = await readRoom(rid);
   expect(chain.epoch).toBe(2n);
 
-  await expect(C.page.getByRole("heading", { name: "You’re in" })).toBeVisible({ timeout: 120_000 });
+  // "You're in" shows for a moment before the page opens the room by itself: either state means Cai was let in.
+  await expect(
+    C.page.getByRole("heading", { name: "You’re in" }).or(C.page.getByText(/Room key updated\. You joined/)),
+  ).toBeVisible({ timeout: 120_000 });
+  // The page opens the room by itself a moment later ("Opening the room…"); the link is there for anyone quicker. A
+  // click can lose that race to the redirect, so it gets a short timeout and the outcome is checked by the URL.
   await C.page
     .getByRole("link", { name: /Open the room/ })
-    .or(C.page.getByRole("button", { name: /Open the room/ }))
-    .first()
-    .click();
-  await C.page.waitForURL(`**/app/rooms/${roomId}`);
+    .click({ timeout: 5_000 })
+    .catch(() => undefined);
+  await C.page.waitForURL(`**/app/rooms/${roomId}`, { timeout: 30_000 });
   await expect(C.page.getByText(/Room key updated\. You joined, history not shared\./)).toBeVisible({
     timeout: 90_000,
   });
@@ -250,6 +290,27 @@ test("a deal room: create, chat, invite with approval, remove, all checked again
   await expect(
     A.page.getByText(/loses access to new messages now\. The room key changes\. They keep what they already saw\./),
   ).toBeVisible();
+  // First, Mizuhiki's server lies: it lists one more active member than QoreChain's membership hash holds. Ana's
+  // device checks the list against the chain before sealing the new room key to it, and refuses (ARCHITECTURE 8k).
+  const stranger = deriveAccount(newPhrase(24)).address.bech32;
+  const detailUrl = new RegExp(`/rooms/${roomId}$`);
+  await A.page.route(detailUrl, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const res = await route.fetch();
+    const body = (await res.json()) as { members: { address: string; status: string; role: string }[] };
+    const like = body.members.find((m) => m.status === "active" && m.role === "member") ?? body.members[0];
+    body.members.push({ ...(like as object), address: stranger, status: "active", role: "member" });
+    // The body grows, so the original length header must not come along.
+    const headers = Object.fromEntries(Object.entries(res.headers()).filter(([k]) => k !== "content-length"));
+    await route.fulfill({ status: res.status(), headers, json: body });
+  });
+  await A.page.getByRole("button", { name: /Remove @mzk-room-ben/ }).click();
+  await expect(
+    A.page.getByText(/The member list Mizuhiki's server gave does not match the one recorded on QoreChain/),
+  ).toBeVisible({ timeout: 120_000 });
+  await A.page.screenshot({ path: info.outputPath("4b-member-list-refused.png"), animations: "disabled" });
+  expect((await readRoom(rid)).epoch).toBe(2n); // nothing was sealed or recorded
+  await A.page.unroute(detailUrl);
   await A.page.getByRole("button", { name: /Remove @mzk-room-ben/ }).click();
   await expect(
     A.page.getByText(/Room key updated\. @mzk-room-ben was removed and cannot read new messages\./),
@@ -269,6 +330,48 @@ test("a deal room: create, chat, invite with approval, remove, all checked again
     .first()
     .click()
     .catch(() => undefined);
+  // The server replays a proof from before Ben was removed: signed by Ben and by the link, but dated before his
+  // removal in the room's signed stream. Ana's device refuses it (provenRequests), so nobody is let back in.
+  const invId = new URL(inviteUrl).pathname.split("/").pop() ?? "";
+  const linkSeed = fromBase64Url(new URL(inviteUrl).hash.replace(/^#k=/, ""));
+  const invRecord = JSON.parse(sqlRun(`select record from room_invites where id = '${invId}'`)) as unknown;
+  const oldBody = {
+    type: "join-request",
+    roomId,
+    invite: invId,
+    address: ben.address,
+    at: new Date(Date.now() - 60 * 60_000).toISOString(),
+  } as const;
+  const oldRequest = signRecord({
+    kind: "room",
+    body: oldBody,
+    signer: ben.address,
+    classical: ben.classical,
+    pq: ben.pq,
+  });
+  const replay = {
+    kind: "link",
+    invite: invRecord,
+    request: oldRequest,
+    linkSignature: signWithLink(linkSeed, oldBody),
+  };
+  sqlRun(
+    `insert into room_requests (room_id, address, invite_id, status, proof) values ('${roomId}', '${ben.address}', '${invId}', 'pending', '${JSON.stringify(replay).replace(/'/g, "''")}'::jsonb) on conflict (room_id, address) do update set status = 'pending', invite_id = excluded.invite_id, proof = excluded.proof`,
+  );
+  await A.page.reload();
+  const unlockAgain = A.page.getByLabel("Device passphrase");
+  await expect(unlockAgain.or(A.page.getByRole("textbox", { name: /Message/ }))).toBeVisible({ timeout: 60_000 });
+  if (await unlockAgain.isVisible()) {
+    await unlockAgain.fill("lantern river maple tea");
+    await A.page.getByRole("button", { name: "Unlock" }).click();
+  }
+  await expect(
+    A.page.getByText(/1 request to join could not be checked on QoreChain, so it is not shown\. Nobody was let in\./),
+  ).toBeVisible({ timeout: 90_000 });
+  await expect(A.page.getByRole("button", { name: /asked to join/ })).toHaveCount(0);
+  await A.page.screenshot({ path: info.outputPath("5a-replayed-proof-refused.png"), animations: "disabled" });
+  sqlRun(`delete from room_requests where room_id = '${roomId}' and address = '${ben.address}'`);
+  expect((await readRoom(rid)).epoch).toBe(3n); // nobody was let back in
   await box.fill("Final numbers after Ben left");
   await box.press("Enter");
   await expect(C.page.getByRole("article").filter({ hasText: "Final numbers after Ben left" })).toBeVisible({

@@ -202,7 +202,8 @@
 }
 .actions {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* Copy takes the width its words need (half a phone is too narrow for "Copy receipt"); Done fills the rest. */
+  grid-template-columns: max-content 1fr;
   gap: 10px;
   margin-top: 16px;
 }

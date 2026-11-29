@@ -1,0 +1,75 @@
+import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { REGISTRY_SLOTS } from "../src/registry";
+import { VAULT_SLOTS } from "../src/capsules";
+import { ANCHOR_SLOTS } from "../src/notes";
+
+// The storage slots and struct offsets the two-node reads use (registry.ts, rooms.ts, capsules.ts) against the
+// contracts' own layout, written by `pnpm contracts:layout` from `forge inspect`. A contract change that moves a slot
+// fails here until the readers move with it.
+interface Layout {
+  storage: { label: string; slot: string; offset: number }[];
+  structs: Record<string, { label: string; slot: string; offset: number }[]>;
+}
+const layout = JSON.parse(
+  readFileSync(new URL("../../../contracts/storage-layout.json", import.meta.url), "utf8"),
+) as Record<"MizuhikiRegistry" | "CapsuleVault" | "AnchorBook", Layout>;
+const slotOf = (c: Layout, label: string) => BigInt(c.storage.find((s) => s.label === label)?.slot ?? "-1");
+const member = (c: Layout, struct: string, label: string) => {
+  const m = c.structs[struct]?.find((x) => x.label === label);
+  return m ? { slot: Number(m.slot), offset: m.offset } : undefined;
+};
+
+describe("storage layout the readers rely on", () => {
+  const reg = layout.MizuhikiRegistry;
+  const vault = layout.CapsuleVault;
+
+  it("registry mappings", () => {
+    expect(slotOf(reg, "ownerOfName")).toBe(REGISTRY_SLOTS.ownerOfName);
+    expect(slotOf(reg, "cardHashOf")).toBe(REGISTRY_SLOTS.cardHashOf);
+    expect(slotOf(reg, "rooms")).toBe(REGISTRY_SLOTS.rooms);
+    expect(slotOf(reg, "roleOf")).toBe(REGISTRY_SLOTS.roleOf);
+  });
+
+  it("a room: owner and epoch packed in word 0, then the two hashes and closed", () => {
+    expect(member(reg, "Room", "owner")).toEqual({ slot: 0, offset: 0 });
+    expect(member(reg, "Room", "epoch")).toEqual({ slot: 0, offset: 20 });
+    expect(member(reg, "Room", "membershipHash")).toEqual({ slot: 1, offset: 0 });
+    expect(member(reg, "Room", "distributionHash")).toEqual({ slot: 2, offset: 0 });
+    expect(member(reg, "Room", "closed")).toEqual({ slot: 3, offset: 0 });
+  });
+
+  it("vault mappings", () => {
+    expect(slotOf(vault, "_capsules")).toBe(VAULT_SLOTS.capsules);
+    expect(slotOf(vault, "_guardians")).toBe(VAULT_SLOTS.guardians);
+    expect(slotOf(vault, "lastCheckIn")).toBe(VAULT_SLOTS.lastCheckIn);
+  });
+
+  it("a capsule's fields where readCapsule reads them", () => {
+    const want: Record<string, { slot: number; offset: number }> = {
+      owner: { slot: 0, offset: 0 },
+      mode: { slot: 0, offset: 20 },
+      status: { slot: 0, offset: 21 },
+      threshold: { slot: 0, offset: 22 },
+      releaseAt: { slot: 0, offset: 23 },
+      waitSeconds: { slot: 1, offset: 0 },
+      quietSeconds: { slot: 1, offset: 8 },
+      accessSeconds: { slot: 1, offset: 16 },
+      createdAt: { slot: 1, offset: 24 },
+      requestedAt: { slot: 2, offset: 0 },
+      releasedAt: { slot: 2, offset: 8 },
+      requestedBy: { slot: 3, offset: 0 },
+      planHash: { slot: 4, offset: 0 },
+    };
+    for (const [label, at] of Object.entries(want)) expect(member(vault, "Capsule", label)).toEqual(at);
+    expect(vault.structs["Capsule"]).toHaveLength(Object.keys(want).length);
+  });
+
+  it("an AnchorBook record, where the page floor reads it", () => {
+    const book = layout.AnchorBook;
+    expect(slotOf(book, "_anchors")).toBe(ANCHOR_SLOTS.anchors);
+    expect(member(book, "Anchor", "at")).toEqual({ slot: 0, offset: 0 });
+    expect(member(book, "Anchor", "blockNumber")).toEqual({ slot: 0, offset: 8 });
+    expect(member(book, "Anchor", "kind")).toEqual({ slot: 1, offset: 0 });
+  });
+});

@@ -22,7 +22,7 @@ import {
   type Manifest,
   type Signed,
 } from "@mizuhiki/core";
-import { pqKeyViaEvm } from "@mizuhiki/chain";
+import { pqKeyOnChain } from "@mizuhiki/chain";
 import { ensurePersona } from "@mizuhiki/testnet";
 import { test, expect } from "./fixtures";
 import { API, apiToken, ensureOwner, restoreInBrowser } from "./owner";
@@ -68,7 +68,7 @@ const nav = (page: Page, label: string) =>
 /** The owner's published page, verified against their key on chain. */
 async function signedPage(name: string, owner: string): Promise<Manifest> {
   const { record } = await call<{ record: Signed<Manifest> }>(`/pages/${name}`);
-  const pq = await pqKeyViaEvm(owner);
+  const pq = await pqKeyOnChain(owner);
   if (!pq.publicKey) throw new Error("no pq key");
   return verifyRecord(record, { kind: "manifest", signer: owner, pqPublicKey: pq.publicKey });
 }

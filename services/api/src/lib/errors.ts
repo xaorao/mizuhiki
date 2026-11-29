@@ -1,5 +1,5 @@
 /**
- * Is this error a QoreChain endpoint being unreachable (REST relay, EVM JSON-RPC, or the network under them)?
+ * Is this error a QoreChain endpoint being unreachable (REST, CometBFT RPC, EVM JSON-RPC, or the network under them)?
  * Used to answer 503 "QoreChain could not be reached" instead of a bare 500. viem wraps transport failures
  * (a ContractFunctionExecutionError whose cause is an HttpRequestError), so the whole cause chain is read.
  */

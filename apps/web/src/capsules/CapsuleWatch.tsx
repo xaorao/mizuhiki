@@ -13,7 +13,8 @@ import { useOwnerSession } from "@/owner/OwnerProvider";
 import {
   READ_CONCURRENCY,
   chainNow,
-  chainState,
+  SCREEN_READ_MAX_AGE_MS,
+  chainStatus,
   checkIn,
   guardedCapsules,
   guardianPass,
@@ -46,7 +47,7 @@ export function CapsuleWatch() {
       let soonest: { opensAt: bigint } | null = null;
       if (mine.length) {
         const now = await chainNow();
-        const states = await mapLimited(mine, READ_CONCURRENCY, (c) => chainState(c.id));
+        const states = await mapLimited(mine, READ_CONCURRENCY, (c) => chainStatus(c.id, SCREEN_READ_MAX_AGE_MS));
         for (const chain of states) {
           if ((chain.status !== "armed" && chain.status !== "requested") || chain.opensAt === 0n) continue;
           if (

@@ -403,6 +403,8 @@ export const roomInvites = pgTable(
     maxUses: integer("max_uses"),
     uses: integer("uses").notNull().default(0),
     revoked: boolean("revoked").notNull().default(false),
+    /** The admin's signed invite record naming the link's ML-DSA-87 key (core roomjoin.ts); null on older links. */
+    record: jsonb("record"),
     createdAt: ts("created_at").notNull().defaultNow(),
   },
   (t) => [index("room_invites_room").on(t.roomId)],
@@ -417,6 +419,11 @@ export const roomRequests = pgTable(
     inviteId: text("invite_id").notNull(),
     /** pending | approved | declined */
     status: text("status").notNull().default("pending"),
+    /**
+     * What proves the request to an admin's device (core roomjoin.ts JoinProof): the person's signed request with the
+     * link key's signature, or a member's signed suggestion. A request without one is never let in.
+     */
+    proof: jsonb("proof"),
     at: ts("at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.roomId, t.address] })],
@@ -603,6 +610,8 @@ export const recoverySettings = pgTable("recovery_settings", {
   /** The offline reader's public key {mlkem, x25519} (hex), when turned on. */
   offlineKey: jsonb("offline_key"),
   offlineSheetSavedAt: ts("offline_sheet_saved_at"),
+  /** The owner's signed contact set, newest version (core peoplesets.ts); pieces go only to the people in it. */
+  contactSet: jsonb("contact_set"),
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 
@@ -721,6 +730,8 @@ export const capsules = pgTable(
     armedTx: text("armed_tx"),
     /** When the owner was last reminded to check in ("if I go quiet"), so reminders come at most once a day. */
     remindedAt: ts("reminded_at"),
+    /** The owner's signed guardian set, newest version (core peoplesets.ts); pieces go only to the people in it. */
+    guardianSet: jsonb("guardian_set"),
     createdAt: ts("created_at").notNull().defaultNow(),
     updatedAt: ts("updated_at").notNull().defaultNow(),
   },

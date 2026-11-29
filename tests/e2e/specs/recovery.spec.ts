@@ -10,7 +10,7 @@
  */
 import { execFileSync } from "node:child_process";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { Purpose, combinePhrase, openItem } from "@mizuhiki/core";
+import { Purpose, combinePhrase, deriveAccount, newPhrase, openItem } from "@mizuhiki/core";
 import { test, expect } from "./fixtures";
 import { PSQL } from "./pg";
 import { API, apiToken, ensureOwner, restoreInBrowser } from "./owner";
@@ -93,9 +93,13 @@ test("spare key: sheet with re-auth, contacts with safety words, pieces, test ru
   const ownerToken = await apiToken(owner);
   // Start clean: no contacts, no open requests, no offline reader.
   const before = await call<Mine>("/owner/recovery", { token: ownerToken });
-  for (const c of before.contacts)
-    if (c.status !== "removed")
-      await call(`/owner/recovery/contacts/${c.contact}`, { method: "DELETE", token: ownerToken });
+  // Removing someone is the owner's signed decision (a contact set); the harness resets the rows directly instead,
+  // and each run's browser starts with no remembered set.
+  if (before.contacts.some((c) => c.status !== "removed"))
+    sqlRun(
+      `update recovery_contacts set status = 'removed', piece = null, piece_version = null where owner = '${owner.address}'`,
+    );
+  sqlRun(`update recovery_settings set contact_set = null where owner = '${owner.address}'`);
   for (const r of before.requests)
     if (["open", "waiting", "ready"].includes(r.status))
       await call(`/owner/recovery/requests/${r.id}/cancel`, { method: "POST", body: {}, token: ownerToken });
@@ -175,6 +179,33 @@ test("spare key: sheet with re-auth, contacts with safety words, pieces, test ru
   }
   await expect(o.getByText("2 contacts are ready.")).toBeVisible();
   await o.screenshot({ path: info.outputPath("03-ready-to-seal.png"), fullPage: true });
+  // First, Mizuhiki's server lies about a contact: the invite it returns is not the one the owner signed. The owner's
+  // device checks every contact's signed invite and acceptance before sealing a piece of the phrase, and refuses.
+  const mineUrl = /\/owner\/recovery$/;
+  await o.route(mineUrl, async (route) => {
+    if (route.request().method() !== "GET") return route.continue();
+    const res = await route.fetch();
+    const body = (await res.json()) as { contacts: { contact: string; invite: { body: { contact: string } } }[] };
+    const first = body.contacts.find((c) => c.contact === c1.address);
+    if (first) first.invite.body.contact = deriveAccount(newPhrase(24)).address.bech32;
+    await route.fulfill({ response: res, json: body });
+  });
+  const unlockAgain = async () => {
+    await o.reload();
+    await o.getByLabel("Device passphrase").fill("lantern river maple tea");
+    await o.getByRole("button", { name: "Unlock" }).click();
+    await expect(o.getByText("2 contacts are ready.")).toBeVisible({ timeout: 60_000 });
+  };
+  await unlockAgain();
+  await o.getByRole("button", { name: "Seal the pieces" }).click();
+  await expect(
+    o.getByText(/The contact list from Mizuhiki's server does not match what you and your contacts signed/),
+  ).toBeVisible({ timeout: 120_000 });
+  await o.screenshot({ path: info.outputPath("03b-contacts-refused.png"), fullPage: true });
+  const untouched = await call<Mine>("/owner/recovery", { token: ownerToken });
+  expect(untouched.contacts.some((c) => c.piece)).toBe(false); // no piece was sealed or stored
+  await o.unroute(mineUrl);
+  await unlockAgain();
   await o.getByRole("button", { name: "Seal the pieces" }).click();
   await expect(o.getByText("Pieces sealed. Any 2 of 2 contacts can help you.")).toBeVisible({ timeout: 120_000 });
   await expect(o.getByRole("heading", { name: "2 of 3 done" })).toBeVisible();

@@ -39,7 +39,7 @@ import {
   type PeriodKind,
   type Signed,
 } from "@mizuhiki/core";
-import { pqKeyViaEvm, resolveOwner } from "@mizuhiki/chain";
+import { pqKeyOnChain, raisePageFloor, resolveOwner } from "@mizuhiki/chain";
 import { deriveSealKeys, sealKeysFromSeed, type SealKeyPair } from "@qorechain/qoreseal";
 import type { Account } from "@/account/AccountProvider";
 import { api } from "@/lib/api";
@@ -155,7 +155,7 @@ export type ConfirmStep = "keys" | "seal" | "room" | "form" | "page" | "catchup"
  */
 export interface ConfirmHooks {
   /** Re-sign the page so senders seal new items to the pass key (period passes). */
-  publishPassKeys: () => Promise<void>;
+  publishPassKeys: () => Promise<number | null>;
   addRoomReader: (roomId: string, holder: string) => Promise<void>;
   removeRoomReader: (roomId: string, holder: string) => Promise<void>;
   setFormReader: (formId: string, holder: string, on: boolean) => Promise<void>;
@@ -220,7 +220,10 @@ export async function revokePass(a: Tokened, p: PassView, hooks: ConfirmHooks): 
   if (scope.kind === "form" && was) await hooks.setFormReader(scope.formId, p.holder, false);
   if (scope.kind === "period") {
     forgetPassKeys(a.owner.address);
-    await hooks.publishPassKeys();
+    // The page without this pass becomes the oldest one senders may use (pagefloor.ts): a server that served an older
+    // copy, still naming the revoked pass, is refused.
+    const version = await hooks.publishPassKeys();
+    if (version) await raisePageFloor(a.owner, version);
   }
 }
 
@@ -470,7 +473,7 @@ export async function openPassProduct(a: Account, p: PassView): Promise<Content 
 /** A form's questions, for labelling answers the holder opens; checked against the owner's key on chain. */
 export async function formDefFor(owner: string, formId: string): Promise<FormDef> {
   const { record } = await api.get<{ record: Signed<FormDef> }>(`/forms/id/${encodeURIComponent(formId)}`);
-  const pq = await pqKeyViaEvm(owner);
+  const pq = await pqKeyOnChain(owner);
   if (!pq.registered || !pq.publicKey || !pq.possessionProven)
     throw new PassError("The owner's key is not on QoreChain.");
   return verifyRecord(record, { kind: "form", signer: owner, pqPublicKey: pq.publicKey });

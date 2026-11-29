@@ -25,7 +25,7 @@ import {
   Kicker,
 } from "@mizuhiki/ui";
 import { verifyRecord, type Block, type Manifest, type RecipientCard, type Signed } from "@mizuhiki/core";
-import { assertOwnsName, isUnreachable, pqKeyViaEvm } from "@mizuhiki/chain";
+import { assertOwnsName, isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
 import { ChainUnreachable } from "./ChainUnreachable";
 import { PageView } from "@/page/PageView";
 import { api } from "@/lib/api";
@@ -42,7 +42,12 @@ import s from "./public.module.css";
 import { ReportBody } from "./ReportBody";
 import { useCanShare } from "@/lib/useClient";
 
-type Verify = { state: "checking" } | { state: "ok" } | { state: "failed"; reason: string } | { state: "unreachable" };
+type Verify =
+  | { state: "checking" }
+  | { state: "ok" }
+  | { state: "failed"; reason: string }
+  | { state: "unreachable" }
+  | { state: "disagree" };
 
 export interface PublicPageProps {
   name: string;
@@ -84,7 +89,7 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
           throw new Error("This page is not signed by the account that owns the name.");
         // The name's owner comes from QoreChain, not from our server's word for it.
         await assertOwnsName(name, registry.owner);
-        const pq = await pqKeyViaEvm(registry.owner);
+        const pq = await pqKeyOnChain(registry.owner);
         if (!pq.registered || !pq.publicKey || !pq.possessionProven)
           throw new Error("The owner's signing key is not registered on QoreChain.");
         verifyRecord(record, { kind: "manifest", signer: registry.owner, pqPublicKey: pq.publicKey });
@@ -92,7 +97,13 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
       } catch (e) {
         // QoreChain not answering is not a mismatch: say so and offer a retry, never "does not match".
         if (life.alive)
-          setVerify(isUnreachable(e) ? { state: "unreachable" } : { state: "failed", reason: (e as Error).message });
+          setVerify(
+            isUnreachable(e)
+              ? { state: "unreachable" }
+              : isNodesDisagree(e)
+                ? { state: "disagree" }
+                : { state: "failed", reason: (e as Error).message },
+          );
       }
     })();
     return () => {
@@ -204,6 +215,29 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
           setAttempt((n) => n + 1);
         }}
       />
+    );
+  if (verify.state === "disagree")
+    return (
+      <div className={s.stage}>
+        <div className={s.failed} role="alert">
+          <Musubi face="worried" size={120} />
+          <h1>QoreChain&apos;s nodes disagree about this page</h1>
+          <p>
+            This browser asked QoreChain&apos;s two public nodes who owns <b>@{name}</b> and which keys it uses, and
+            they gave different answers. Nothing can be sent from here until they agree. Nothing has left your device.
+          </p>
+          <Button
+            variant="line"
+            icon="refresh"
+            onClick={() => {
+              setVerify({ state: "checking" });
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Check again
+          </Button>
+        </div>
+      </div>
     );
   if (verify.state === "failed") {
     return (

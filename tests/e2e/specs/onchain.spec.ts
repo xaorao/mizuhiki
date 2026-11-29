@@ -12,8 +12,8 @@ const record = JSON.parse(
   readFileSync(new URL("../../../apps/web/public/evidence/qday-drill.json", import.meta.url), "utf8"),
 ) as { attempts: { txHash?: string }[]; totals: { held: number; attempts: number } };
 
-// QoreChain itself, and our API's chain relay wherever the API runs (local or hosted).
-const CHAIN = /qore\.host|:\/\/[^/]+\/chain(\/|\?|$)/;
+// QoreChain itself: the proof page reads it directly.
+const CHAIN = /qore\.host/;
 test.use({ allowFailedUrls: CHAIN });
 
 test("proof page: contracts, keys, a signature verified here, and live activity", async ({ page }, info) => {

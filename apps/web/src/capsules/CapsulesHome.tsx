@@ -23,7 +23,7 @@ import {
   type Status,
 } from "@mizuhiki/ui";
 import { durationText, planSentences, type FileFacts } from "@mizuhiki/core";
-import type { CapsuleOnChain } from "@mizuhiki/chain";
+import type { CapsuleStatusOnChain } from "@mizuhiki/chain";
 import { useOwnerSession } from "@/owner/OwnerProvider";
 import { nameOf, safetyWords } from "@/rooms/engine";
 import { FileItem } from "@/inbox/Detail";
@@ -31,7 +31,8 @@ import {
   acceptGuarding,
   capsulesForMe,
   chainNow,
-  chainState,
+  SCREEN_READ_MAX_AGE_MS,
+  chainStatus,
   declineGuarding,
   finalize,
   guardedCapsules,
@@ -82,8 +83,9 @@ export function countdown(to: bigint, now: bigint): string {
   return h > 0 ? `in ${h} h ${m} min` : `in ${Math.max(1, m)} min`;
 }
 
-export interface Live {
-  chain: CapsuleOnChain;
+/** A capsule as read from QoreChain, with the chain's clock: status only on lists, the whole record in the editor. */
+export interface Live<C extends CapsuleStatusOnChain = CapsuleStatusOnChain> {
+  chain: C;
   now: bigint;
 }
 
@@ -120,7 +122,9 @@ export function CapsulesHome() {
       ];
       const now = await chainNow();
       const states = await Promise.all(
-        [...new Set(armed)].map(async (id) => [id, { chain: await chainState(id), now }] as const),
+        [...new Set(armed)].map(
+          async (id) => [id, { chain: await chainStatus(id, SCREEN_READ_MAX_AGE_MS), now }] as const,
+        ),
       );
       setLive(Object.fromEntries(states));
       const who = [...new Set([...g.map((c) => c.owner), ...f.map((c) => c.owner)])];

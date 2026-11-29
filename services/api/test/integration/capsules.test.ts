@@ -20,6 +20,7 @@ import {
   openItem,
   planHash,
   randomBytes,
+  recordHash,
   sealItem,
   signRecord,
   splitSecret,
@@ -169,15 +170,24 @@ async function guarded(id: string) {
       })
     ).statusCode,
   ).toBe(200);
-  expect(
+  const confirm = async (payload?: object) =>
     (
       await app.inject({
         method: "POST",
         url: `/owner/capsules/${id}/guardians/${guardian.address}/confirm`,
         headers: await auth(owner),
+        ...(payload ? { payload } : {}),
       })
-    ).statusCode,
-  ).toBe(200);
+    ).statusCode;
+  // Confirming is the owner's signed decision: a new version of their guardian set, naming this guardian.
+  const set = (version: number, guardians: object[]) =>
+    sign(owner, { v: 1, type: "guardian-set", capsule: id, owner: owner.address, version, guardians, at });
+  const member = { address: guardian.address, invite: recordHash(inv), accept: recordHash(acc) };
+  expect(await confirm()).toBe(400); // no set
+  expect(await confirm({ set: set(2, [member]) })).toBe(400); // skips a version
+  expect(await confirm({ set: set(1, []) })).toBe(400); // does not name the guardian
+  expect(await confirm({ set: sign(guardian, set(1, [member]).body) })).toBe(400); // not signed by the owner
+  expect(await confirm({ set: set(1, [member]) })).toBe(200);
 }
 
 /** Content for one recipient under seed S, S split for the guardian (threshold 1 of 1). */

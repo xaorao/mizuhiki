@@ -7,16 +7,18 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { verifyRecord, isMizuhikiError, type Signed } from "@mizuhiki/core";
-import { pqKeyViaEvm } from "@mizuhiki/chain";
+import { isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
 import type { Account } from "@/account/AccountProvider";
 import { API_URL, api, ApiFailure } from "@/lib/api";
 import { openRow, readCache, writeCache, type InboxRow, type Opened } from "./model";
 import { failureText } from "@/lib/failure";
+import { nameOf } from "@/rooms/engine";
 
 export type Box = "inbox" | "archived" | "sent";
 export type OpenState =
   { state: "idle" } | { state: "opening" } | { state: "open"; item: Opened } | { state: "failed"; reason: string };
-export type SenderCheck = "none" | "checking" | "verified" | "failed";
+/** "unknown": QoreChain could not be asked just now (no node answered, or the two disagreed): not a forgery. */
+export type SenderCheck = "none" | "checking" | "verified" | "failed" | "unknown";
 
 export function openFailure(e: unknown): string {
   if (isMizuhikiError(e, "NOT_A_READER")) return "This was not sealed to your key, so it cannot be opened here.";
@@ -44,8 +46,27 @@ export function useInbox(account: Account, token: () => Promise<string>, onChang
       try {
         const t = await token();
         const r = await api.get<{ rows: InboxRow[] }>(`/owner/inbox?box=${which}`, { token: t });
-        setRows(r.rows);
+        // Names next to senders and recipients come from our server, so none is shown until QoreChain confirms the
+        // address owns it (nameOf, both nodes at one block).
+        const bare = r.rows.map((row) => ({
+          ...row,
+          sender: row.sender ? { ...row.sender, name: null } : null,
+          to: row.to ? { ...row.to, name: null } : null,
+        }));
+        setRows(bare);
         setError(null);
+        const who = [...new Set(bare.flatMap((row) => [row.sender?.address, row.to?.address]).filter(Boolean))];
+        void Promise.all(who.map(async (a) => [a as string, await nameOf(a as string)] as const)).then((pairs) => {
+          const names = new Map(pairs);
+          setRows(
+            (rs) =>
+              rs?.map((row) => ({
+                ...row,
+                sender: row.sender ? { ...row.sender, name: names.get(row.sender.address) ?? null } : null,
+                to: row.to ? { ...row.to, name: names.get(row.to.address) ?? null } : null,
+              })) ?? rs,
+          );
+        });
       } catch (e) {
         setError(failureText(e, "The inbox could not be loaded. Nothing was changed."));
       }
@@ -118,12 +139,14 @@ export function useInbox(account: Account, token: () => Promise<string>, onChang
       try {
         const to = row.to?.address ?? account.owner.address;
         if (sig.body.envelope !== row.envelope || sig.body.to !== to) throw new Error("signature is for another item");
-        const pq = await pqKeyViaEvm(sig.signer);
+        // The signature must be from the sender this row shows, not merely from someone.
+        if (row.sender && sig.signer !== row.sender.address) throw new Error("signed by someone else");
+        const pq = await pqKeyOnChain(sig.signer);
         if (!pq.registered || !pq.publicKey || !pq.possessionProven) throw new Error("no key on chain");
         verifyRecord(sig, { kind: "sender", signer: sig.signer, pqPublicKey: pq.publicKey });
         setChecks((c) => ({ ...c, [row.id]: "verified" }));
-      } catch {
-        setChecks((c) => ({ ...c, [row.id]: "failed" }));
+      } catch (e) {
+        setChecks((c) => ({ ...c, [row.id]: isUnreachable(e) || isNodesDisagree(e) ? "unknown" : "failed" }));
       }
     },
     [account.owner.address],

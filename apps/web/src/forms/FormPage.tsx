@@ -6,9 +6,9 @@
  * fails the check is refused, so nobody types answers into a forgery.
  */
 import { useEffect, useState } from "react";
-import { ButtonLink, Musubi, Skeleton } from "@mizuhiki/ui";
+import { Button, ButtonLink, Musubi, Skeleton } from "@mizuhiki/ui";
 import { verifyRecord, type FormDef, type Manifest, type RecipientCard, type Signed } from "@mizuhiki/core";
-import { assertOwnsName, isUnreachable, pqKeyViaEvm } from "@mizuhiki/chain";
+import { assertOwnsName, isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
 import { ChainUnreachable } from "@/public/ChainUnreachable";
 import { themeVars } from "@/page/theme";
 import { FormRunner } from "./FormRunner";
@@ -29,7 +29,7 @@ export function FormPage({
   form: Signed<FormDef>;
   closedReason: string | null;
 }) {
-  const [check, setCheck] = useState<"checking" | "ok" | "failed" | "unreachable">("checking");
+  const [check, setCheck] = useState<"checking" | "ok" | "failed" | "unreachable" | "disagree">("checking");
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     const life = { alive: true };
@@ -39,13 +39,13 @@ export function FormPage({
         if (form.signer !== owner || def.owner !== owner || page.signer !== owner || def.name !== name)
           throw new Error("mismatch");
         await assertOwnsName(name, owner);
-        const pq = await pqKeyViaEvm(owner);
+        const pq = await pqKeyOnChain(owner);
         if (!pq.registered || !pq.publicKey || !pq.possessionProven) throw new Error("no key");
         verifyRecord(form, { kind: "form", signer: owner, pqPublicKey: pq.publicKey });
         if (life.alive) setCheck("ok");
       } catch (e) {
         // QoreChain not answering is not a mismatch: offer a retry instead.
-        if (life.alive) setCheck(isUnreachable(e) ? "unreachable" : "failed");
+        if (life.alive) setCheck(isUnreachable(e) ? "unreachable" : isNodesDisagree(e) ? "disagree" : "failed");
       }
     })();
     return () => {
@@ -72,6 +72,29 @@ export function FormPage({
           setAttempt((n) => n + 1);
         }}
       />
+    );
+  if (check === "disagree")
+    return (
+      <div className={s.stage} style={style}>
+        <div className={s.card} role="alert">
+          <Musubi face="worried" size={110} />
+          <h1 className={s.title}>QoreChain&apos;s nodes disagree about @{name}</h1>
+          <p className={s.desc}>
+            This browser asked QoreChain&apos;s two public nodes who owns @{name} and which keys it uses, and they gave
+            different answers. Nothing can be sent to this form until they agree. Nothing was sent.
+          </p>
+          <Button
+            variant="line"
+            icon="refresh"
+            onClick={() => {
+              setCheck("checking");
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Check again
+          </Button>
+        </div>
+      </div>
     );
   if (check === "failed")
     return (

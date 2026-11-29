@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config";
 import { runMigrations } from "@mizuhiki/db";
+import { setOneNodeConsent } from "@mizuhiki/chain";
 import { buildServer } from "./server";
 import { sweepBlobs } from "./routes/blobs";
 import { sweepRoomBatches } from "./routes/rooms";
@@ -16,6 +17,12 @@ if (existsSync(localEnv)) process.loadEnvFile(localEnv);
 const cfg = loadConfig();
 await runMigrations(cfg.DATABASE_URL);
 const { app, ctx, close } = await buildServer(cfg);
+// The API's own chain reads guard its own rules; people's browsers check what they rely on themselves (ARCHITECTURE
+// 8k). So when one QoreChain node is down the API goes on with the other, and says so in its log.
+setOneNodeConsent(({ missing }) => {
+  app.log.warn({ missing }, "only one QoreChain node answered; reading from the other alone");
+  return Promise.resolve(true);
+});
 await app.listen({ port: cfg.API_PORT, host: cfg.API_HOST });
 const sweep = setInterval(() => {
   sweepRoomBatches(ctx.db).catch((e: unknown) => app.log.error(e, "room sweep failed"));

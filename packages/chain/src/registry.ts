@@ -3,8 +3,9 @@
  * action with the owner's ML-DSA-87 key, then hands it to `submitCall`, which
  * sends it through Mizuhiki's relay (or, in scripts, from the owner's window).
  */
-import { encodeAbiParameters, keccak256, toHex, type Address, type Hex } from "viem";
+import { encodeAbiParameters, getAddress, keccak256, toHex, type Address, type Hex } from "viem";
 import { Action, nameHash, publicClient, signAction } from "./evm";
+import { addressOf, mapSlot, snapshot, type ReadOpts, type Snapshot } from "./nodes";
 import { mizuhikiRegistryAbi } from "./abi";
 import { CONTRACTS } from "./deployment";
 import { ChainError } from "./errors";
@@ -69,9 +70,41 @@ export async function setCardOnChain(owner: Owner, cardHash: Hex): Promise<Hex> 
   return (await submitCall(owner, { ...reg, functionName: "setCard", args: [owner.evm, cardHash, sig] })).txHash;
 }
 
+/** MizuhikiRegistry storage slots (`forge inspect MizuhikiRegistry storageLayout`; pinned by test/layout.test.ts). */
+export const REGISTRY_SLOTS = { ownerOfName: 1n, cardHashOf: 3n, rooms: 6n, roleOf: 7n } as const;
+
+/**
+ * Who holds a name and their card hash, as `resolve(name)` returns them, read from the registry's storage on both
+ * QoreChain nodes at one block (ARCHITECTURE 8k).
+ */
+export async function resolveOnChainAt(
+  snap: Snapshot,
+  name: string,
+): Promise<{ owner: Address | undefined; cardHash: Hex }> {
+  const word = await snap.storage(CONTRACTS.registry, mapSlot("bytes32", nameHash(name), REGISTRY_SLOTS.ownerOfName));
+  const owner = addressOf(word);
+  const cardHash = await snap.storage(CONTRACTS.registry, mapSlot("address", owner, REGISTRY_SLOTS.cardHashOf));
+  return { owner: /^0x0{40}$/i.test(owner) ? undefined : getAddress(owner), cardHash };
+}
+
 export async function resolveOnChain(name: string): Promise<{ owner: Address | undefined; cardHash: Hex }> {
-  const [o, c] = await publicClient().readContract({ ...reg, functionName: "resolve", args: [name] });
-  return { owner: /^0x0{40}$/i.test(o) ? undefined : o, cardHash: c };
+  return resolveOnChainAt(await snapshot(), name);
+}
+
+/** Same rule as MizuhikiRegistry.isValidName (and core NAME_RE). */
+const VALID_NAME = /^[a-z0-9](?:[a-z0-9._-]{1,28})[a-z0-9]$/;
+
+/**
+ * Whether `address` (qor1 or 0x) owns `name` on QoreChain now: `ownerOfName[keccak256(name)]`, read on both nodes at
+ * one block (ARCHITECTURE 8k). Every @name shown next to an address is checked here first, so our server's labels are
+ * suggestions only: a name that does not check is never shown.
+ */
+export async function holdsName(name: string, address: string, opts: ReadOpts = {}): Promise<boolean> {
+  if (!VALID_NAME.test(name)) return false;
+  const evm = address.startsWith("0x") ? address : parseAddress(address).hex;
+  const snap = await snapshot(opts);
+  const word = await snap.storage(CONTRACTS.registry, mapSlot("bytes32", nameHash(name), REGISTRY_SLOTS.ownerOfName));
+  return addressOf(word).toLowerCase() === evm.toLowerCase();
 }
 
 /**

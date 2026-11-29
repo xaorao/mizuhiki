@@ -3,12 +3,12 @@
  * guide, THREAT_MODEL A1). Scripts run only from this origin with the nonce,
  * and whatever they load ('strict-dynamic'); nothing else, so an injected
  * script tag cannot read the unlocked keys. Connections are limited to this
- * site, the Mizuhiki API and the QoreChain EVM endpoint the browser reads keys
- * from. Inline style attributes are allowed (the design system sets per-element
+ * site, the Mizuhiki API, the QoreChain EVM endpoint, and the two QoreChain
+ * nodes the browser reads keys and owners from (ARCHITECTURE 8k). Inline style attributes are allowed (the design system sets per-element
  * colours and sizes); styles cannot run code.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { NETWORK } from "@mizuhiki/chain";
+import { NETWORK, NODES } from "@mizuhiki/chain";
 
 const API = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:4000").replace(/\/+$/, "");
 const API_WS = API.replace(/^http/, "ws");
@@ -32,7 +32,7 @@ export function proxy(request: NextRequest) {
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' blob: data: ${API}`,
     "font-src 'self'",
-    `connect-src 'self' ${API} ${API_WS} ${NETWORK.evmRpc}${dev ? " ws:" : ""}`,
+    `connect-src 'self' ${API} ${API_WS} ${[NETWORK.rest, NETWORK.evmRpc, ...NODES.map((n) => n.rpc)].join(" ")}${dev ? " ws:" : ""}`,
     "worker-src 'self'",
     "manifest-src 'self'",
     "object-src 'none'",

@@ -14,6 +14,7 @@ import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   checkPow,
+  ContactSetSchema,
   Purpose,
   RecoveryAcceptSchema,
   RecoveryInviteSchema,
@@ -24,6 +25,7 @@ import {
   toBase64Url,
   utf8,
   verifyRecord,
+  type ContactSet,
   type Signed,
 } from "@mizuhiki/core";
 import {
@@ -150,6 +152,7 @@ export const recoveryRoutes =
           testedAt: s.testedAt,
           offlineKey: s.offlineKey,
           offlineSheetSavedAt: s.offlineSheetSavedAt,
+          contactSet: s.contactSet,
         },
         contacts: contacts.map((c) => ({
           contact: c.contact,
@@ -220,6 +223,22 @@ export const recoveryRoutes =
       return reply.code(201).send({ ok: true });
     });
 
+    /**
+     * The owner's next signed contact set (core peoplesets.ts) for a confirm or a removal: signed by the owner, exactly
+     * one version after the one kept, and naming `contact` (confirm) or not (removal). Owners' devices check it again
+     * before sealing pieces; this only refuses a broken one early.
+     */
+    const nextSet = async (me: string, body: unknown, contact: string, has: boolean) => {
+      const b = z.object({ set: SignedShape }).safeParse(body);
+      if (!b.success) return null;
+      const set = ContactSetSchema.safeParse(await verified<ContactSet>(b.data.set, me));
+      if (!set.success || set.data.owner !== me) return null;
+      const kept = ContactSetSchema.safeParse(((await settingsOf(me))?.contactSet as Signed<unknown> | null)?.body);
+      if (set.data.version !== (kept.success ? kept.data.version : 0) + 1) return null;
+      if (set.data.contacts.some((x) => x.address === contact) !== has) return null;
+      return b.data.set;
+    };
+
     app.post("/owner/recovery/contacts/:contact/confirm", async (req, reply) => {
       const me = await sessionAddress(db, req);
       if (!me) return fail(reply, 401, "SIGNED_OUT", "Unlock Mizuhiki on this device first.");
@@ -229,11 +248,23 @@ export const recoveryRoutes =
         .from(recoveryContacts)
         .where(and(eq(recoveryContacts.owner, me), eq(recoveryContacts.contact, contact)));
       if (!c) return fail(reply, 404, "NOT_FOUND", "No such contact.");
-      if (c.status !== "accepted") return fail(reply, 409, "NOT_ACCEPTED", "They have not accepted yet.");
-      await db
-        .update(recoveryContacts)
-        .set({ status: "confirmed", updatedAt: new Date() })
-        .where(and(eq(recoveryContacts.owner, me), eq(recoveryContacts.contact, contact)));
+      // "confirmed" too: a contact not in the owner's signed set (from before sets existed) is confirmed again.
+      if (c.status !== "accepted" && c.status !== "confirmed")
+        return fail(reply, 409, "NOT_ACCEPTED", "They have not accepted yet.");
+      await ensureSettings(me);
+      const set = await nextSet(me, req.body, contact, true);
+      if (!set)
+        return fail(reply, 400, "BAD_SET", "Your contact list was not signed for this change. Nothing changed.");
+      await db.transaction(async (tx) => {
+        await tx
+          .update(recoveryContacts)
+          .set({ status: "confirmed", updatedAt: new Date() })
+          .where(and(eq(recoveryContacts.owner, me), eq(recoveryContacts.contact, contact)));
+        await tx
+          .update(recoverySettings)
+          .set({ contactSet: set, updatedAt: new Date() })
+          .where(eq(recoverySettings.owner, me));
+      });
       return { ok: true };
     });
 
@@ -246,10 +277,20 @@ export const recoveryRoutes =
         .from(recoveryContacts)
         .where(and(eq(recoveryContacts.owner, me), eq(recoveryContacts.contact, contact)));
       if (!c) return fail(reply, 404, "NOT_FOUND", "No such contact.");
-      await db
-        .update(recoveryContacts)
-        .set({ status: "removed", piece: null, pieceVersion: null, updatedAt: new Date() })
-        .where(and(eq(recoveryContacts.owner, me), eq(recoveryContacts.contact, contact)));
+      await ensureSettings(me);
+      const set = await nextSet(me, req.body, contact, false);
+      if (!set)
+        return fail(reply, 400, "BAD_SET", "Your contact list was not signed for this change. Nothing changed.");
+      await db.transaction(async (tx) => {
+        await tx
+          .update(recoveryContacts)
+          .set({ status: "removed", piece: null, pieceVersion: null, updatedAt: new Date() })
+          .where(and(eq(recoveryContacts.owner, me), eq(recoveryContacts.contact, contact)));
+        await tx
+          .update(recoverySettings)
+          .set({ contactSet: set, updatedAt: new Date() })
+          .where(eq(recoverySettings.owner, me));
+      });
       await notify("recovery", contact);
       return { ok: true };
     });

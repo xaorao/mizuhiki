@@ -10,7 +10,7 @@ import { anchorBookAbi, capsuleVaultAbi, mizuhikiRegistryAbi } from "./abi";
 import { chainRest, NETWORK } from "./config";
 import { CONTRACTS } from "./deployment";
 import { publicClient } from "./evm";
-import { pqKeyViaEvm } from "./recipients";
+import { kemKeyChecked, pqKeyOnChain } from "./recipients";
 import { ownerOfName } from "./registry";
 import { timedFetch, type Fetch } from "./rest";
 
@@ -253,11 +253,8 @@ export async function nameKeys(name: string): Promise<AccountKeysOnChain> {
       signing: { registered: false, possessionProven: false, bytes: 0, fingerprint: null },
       sealing: { registered: false, algorithm: null, bytes: 0, fingerprint: null, height: null },
     };
-  const { fetchKemKey } = await import("@qorechain/qoreseal/network");
-  const [pq, kem] = await Promise.all([
-    pqKeyViaEvm(owner),
-    fetchKemKey({ rest: chainRest(), fetch: timedFetch, address: owner }),
-  ]);
+  // The same two-node reads that decide who a message is sealed to (ARCHITECTURE 8k).
+  const [pq, { value: kem }] = await Promise.all([pqKeyOnChain(owner), kemKeyChecked(owner)]);
   return {
     owner,
     signing: {

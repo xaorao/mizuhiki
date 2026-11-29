@@ -81,14 +81,19 @@ export function MemberSheet({
   const { reset: resetSteps } = steps;
 
   const address = member?.address ?? "";
+  // A new person resets the sheet. A reload of the same person (after a change, or one that failed) keeps the view
+  // and any error on screen; only their permissions are refreshed, and only when they actually changed.
   useEffect(() => {
     setView("menu");
     setErr(null);
     setWords(null);
     setWordsErr(null);
-    setPerms(member?.permissions ?? []);
     resetSteps();
-  }, [address, member?.permissions, resetSteps]);
+  }, [address, resetSteps]);
+  const permKey = (member?.permissions ?? []).join(",");
+  useEffect(() => {
+    setPerms(permKey ? (permKey.split(",") as Permission[]) : []);
+  }, [permKey]);
 
   const me = room.detail?.me;
   if (!member || !me || !room.detail)

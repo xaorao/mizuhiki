@@ -178,27 +178,27 @@ tools                   repo audit, dev orchestration
 
 ## 8. Decisions and reasons
 
-| Decision                                                                        | Reason                                                                                                                                                                                                                                |
-| ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Next.js for the web app                                                         | Public pages and the landing must be fast on a phone with real social cards (server render of public data), while the owner app is client-only; one framework covers both.                                                            |
-| Fastify API as a separate long-running service                                  | WebSockets for the relay, streaming uploads and the indexer's `NOTIFY` feed do not fit serverless route handlers.                                                                                                                     |
-| PostgreSQL, no Redis                                                            | Relational data with transactions; `LISTEN/NOTIFY` covers the fan-out we need; one fewer moving part.                                                                                                                                 |
-| Content-addressed filesystem blob store behind an interface                     | Content-blind by construction, deduplicates, simple to self-host; the interface keeps an object store swap local.                                                                                                                     |
-| One `eth_secp256k1` account per user                                            | Same 20 bytes on both lanes; verified live (spec section 10).                                                                                                                                                                         |
-| ML-DSA authorisation inside contracts, plus the window                          | A stolen classical key can neither open a window nor pass the in-contract check; anyone may relay. Verified with `CheckInProbe`.                                                                                                      |
-| Names, anchors and room records in one registry contract                        | Memos are not searchable and Handles are unavailable; one contract keeps the window scope small.                                                                                                                                      |
-| Manifest authenticity by signature, not on-chain anchoring per publish          | The signer's key is on chain, so a signature is as strong and costs nothing per publish; the name record ties the name to the address.                                                                                                |
-| Seller-device delivery by default, agent opt-in                                 | Keeps "Mizuhiki cannot read it" true unless the seller chooses otherwise, and says so.                                                                                                                                                |
-| CSS Modules over tokens, no utility framework                                   | The approved look is a hand-tuned sticker system; tokens map one to one to custom properties.                                                                                                                                         |
-| PBKDF2-SHA-256 600k for the vault                                               | Available in WebCrypto everywhere, no WASM; the OWASP 2023 figure for PBKDF2-SHA-256.                                                                                                                                                 |
-| Native-lane REST through an allowlisted API relay                               | The testnet REST and RPC endpoints send no CORS headers, so browsers cannot call them. `/chain/*` relays only the read and broadcast paths the app uses; a pending transaction answers 200 `{pending:true}` instead of a 404.         |
-| Owners' ML-DSA keys read through the EVM precompile `0x…0A02`                   | The EVM JSON-RPC allows CORS, and reading the key there means the relay above cannot swap it. `possessionProven` must be true.                                                                                                        |
-| Sign-in limits per account, not per IP                                          | Several people behind one address must not lock each other out; one account is throttled on its own.                                                                                                                                  |
-| Drop service checks only the envelope header, a stamp and a signature           | It cannot read content, so it limits abuse with size caps, a proof-of-work stamp bound to recipient + envelope hash + minute, per-recipient rate limits, and verifies an optional sender signature against the signer's key on chain. |
-| A signed sender is also a reader of what they send                              | Replies and forwards are sealed to the recipient and the sender, so "Sent" opens on any of the sender's devices without keeping a local copy.                                                                                         |
-| Inbox live updates by `LISTEN/NOTIFY` and a WebSocket that says "new"           | The socket authenticates with the session token as its first frame and never carries content, senders or amounts; the client refetches the metadata index.                                                                            |
-| Opened inbox items cached in IndexedDB, AES-GCM, key by HKDF from the seal seed | Search runs on the device over what was opened, reopening is instant, and the cache is unreadable without the unlocked account.                                                                                                       |
-| Sender signatures re-checked in the owner's browser                             | The server verified at drop time, but the owner's device checks again against QoreChain and against the sender named inside, so a lying server cannot fake "Verified".                                                                |
+| Decision                                                                        | Reason                                                                                                                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Next.js for the web app                                                         | Public pages and the landing must be fast on a phone with real social cards (server render of public data), while the owner app is client-only; one framework covers both.                                                                                                                                                                          |
+| Fastify API as a separate long-running service                                  | WebSockets for the relay, streaming uploads and the indexer's `NOTIFY` feed do not fit serverless route handlers.                                                                                                                                                                                                                                   |
+| PostgreSQL, no Redis                                                            | Relational data with transactions; `LISTEN/NOTIFY` covers the fan-out we need; one fewer moving part.                                                                                                                                                                                                                                               |
+| Content-addressed filesystem blob store behind an interface                     | Content-blind by construction, deduplicates, simple to self-host; the interface keeps an object store swap local.                                                                                                                                                                                                                                   |
+| One `eth_secp256k1` account per user                                            | Same 20 bytes on both lanes; verified live (spec section 10).                                                                                                                                                                                                                                                                                       |
+| ML-DSA authorisation inside contracts, plus the window                          | A stolen classical key can neither open a window nor pass the in-contract check; anyone may relay. Verified with `CheckInProbe`.                                                                                                                                                                                                                    |
+| Names, anchors and room records in one registry contract                        | Memos are not searchable and Handles are unavailable; one contract keeps the window scope small.                                                                                                                                                                                                                                                    |
+| Manifest authenticity by signature, not on-chain anchoring per publish          | The signer's key is on chain, so a signature is as strong and costs nothing per publish; the name record ties the name to the address.                                                                                                                                                                                                              |
+| Seller-device delivery by default, agent opt-in                                 | Keeps "Mizuhiki cannot read it" true unless the seller chooses otherwise, and says so.                                                                                                                                                                                                                                                              |
+| CSS Modules over tokens, no utility framework                                   | The approved look is a hand-tuned sticker system; tokens map one to one to custom properties.                                                                                                                                                                                                                                                       |
+| PBKDF2-SHA-256 600k for the vault                                               | Available in WebCrypto everywhere, no WASM; the OWASP 2023 figure for PBKDF2-SHA-256.                                                                                                                                                                                                                                                               |
+| Browsers call QoreChain directly (REST, CometBFT RPC, EVM JSON-RPC)             | Every route the app uses answers with CORS headers, errors included (checked 2026-11-29), so no server of ours sits between a browser and the chain, and each visitor has the public hosts' per-address budget to themselves. Reads that answer 404 in normal use are asked another way: a transaction by a `tx.hash` search, an account over ABCI. |
+| Keys, owners, rooms and capsules read on two nodes at one block                 | CometBFT `abci_query` at a pinned height on both public nodes, answers compared byte for byte (8k), so neither one node nor our server can swap a key. `possessionProven` must be true.                                                                                                                                                             |
+| Sign-in limits per account, not per IP                                          | Several people behind one address must not lock each other out; one account is throttled on its own.                                                                                                                                                                                                                                                |
+| Drop service checks only the envelope header, a stamp and a signature           | It cannot read content, so it limits abuse with size caps, a proof-of-work stamp bound to recipient + envelope hash + minute, per-recipient rate limits, and verifies an optional sender signature against the signer's key on chain.                                                                                                               |
+| A signed sender is also a reader of what they send                              | Replies and forwards are sealed to the recipient and the sender, so "Sent" opens on any of the sender's devices without keeping a local copy.                                                                                                                                                                                                       |
+| Inbox live updates by `LISTEN/NOTIFY` and a WebSocket that says "new"           | The socket authenticates with the session token as its first frame and never carries content, senders or amounts; the client refetches the metadata index.                                                                                                                                                                                          |
+| Opened inbox items cached in IndexedDB, AES-GCM, key by HKDF from the seal seed | Search runs on the device over what was opened, reopening is instant, and the cache is unreadable without the unlocked account.                                                                                                                                                                                                                     |
+| Sender signatures re-checked in the owner's browser                             | The server verified at drop time, but the owner's device checks again against QoreChain and against the sender named inside, so a lying server cannot fake "Verified".                                                                                                                                                                              |
 
 ## 8a. Rooms protocol (spec 5.10)
 
@@ -437,6 +437,152 @@ transactions and 16 targets), the smart-account messages (`codegen/qorechain/abs
   are sent, today's count against the limit and the relay's address, or that this copy runs no relay.
 - **Scripts and tests** without a relay configured send from the signer's own session window, so contract tests and
   fixtures run without the API.
+
+## 8k. No server of ours in the trust path (Win plan W3.1)
+
+Read from `packages/chain/src/recipients.ts`, `registry.ts`, `rooms.ts`, `capsules.ts` and every caller in
+`apps/web/src`; the PQC module's query service (`repos/qorechain-sdk/proto/qorechain/pqc/v1/query.proto`); the
+contracts' storage layout (`forge inspect`, kept in `contracts/storage-layout.json`); QoreChain's endpoint docs
+(`docs/getting-started/connecting-to-testnet.md`) and testnet manifest; and probes of the public endpoints
+(2026-11-29). An independent review of the first version found that one lying node could still decide a name's owner
+(it reported a block from before the registry existed, the honest node failed to answer there and was dropped); this
+design is the rewrite that closes it.
+
+- **What decides a recipient.** Who owns a name (`ownerOfName` and `cardHashOf` in MizuhikiRegistry), the owner's
+  ML-DSA-87 key and its proof of possession (`/qorechain.pqc.v1.Query/Account`), and the owner's ML-KEM-1024 key
+  (`/qorechain.pqc.v1.Query/KEMKey`). Also, for rooms and capsules: a room's owner, epoch and membership hash and a
+  member's role (registry storage), and a capsule's stored status, plan hash, guardians and the owner's last check-in
+  (vault storage), which decide who a room key is sealed to and whether a guardian hands pieces over. The card and
+  the page come from our API, but each is checked in the browser against these.
+- **Which nodes.** CometBFT RPC on `rpc-testnet.qore.host` and `rpc-testnet-2.qore.host`. Their `/status` shows the
+  second is always node `465fb632…` ("rpc2-ovh") and the first answers from other machines (seen as "rpc0-ovh" in
+  every probe but one, which answered as "rpc0-aws"); all hosts sit behind the same Cloudflare addresses.
+  They are not the documented endpoints (the docs and manifest name `rpc-testnet` only), and both are run by
+  QoreChain: this guards against one node being wrong, behind or tampered with, and takes our server out of the
+  path; it does not guard against QoreChain itself. The EVM endpoints were not used for this: `evm-testnet` and
+  `evm-testnet-2` report the same peers and heights, so that they are different machines is NOT VERIFIED.
+- **One block, the same chain.** Both nodes' `/status` heads must be within 5 blocks of each other (measured: 0 to 1
+  apart); the lower one is the height every answer is read at; both nodes must report the same block hash there
+  (`/blockchain`). A node that claims an old or a future head is refused, never used to pin the other.
+- **The reads.** `abci_query` at the pinned `height`, for the
+  two PQC queries and for contract storage (`/cosmos.evm.vm.v1.Query/Storage`; `EthCall` is not served over ABCI, and
+  `x-cosmos-block-height` on REST fails the CORS preflight). Every answer must be byte for byte the same on both nodes
+  and report the pinned height. Contract slots and packed offsets come from the Solidity layout
+  (`test/layout.test.ts` pins them to `contracts/storage-layout.json`); a capsule's "opens at" is computed from its
+  stored fields exactly as `CapsuleVault.opensAt` does. The two PQC answers are decoded by a small reader checked
+  against the SDK's own codec, so pages do not load the whole SDK.
+- **Few requests.** Every read made in the same moment goes to each node in one JSON-RPC batch POST (at most 10 calls, the most the nodes accept;
+  both nodes accept the CORS preflight for `POST` with `content-type`), and the same question at the same block is
+  asked once. One request per read was tried first: a guardian's screen sent hundreds at once and the public
+  endpoints began answering without CORS headers, which a browser reports as a failed request. CometBFT answers a
+  batch of one with a bare object, not a list of one; both are read.
+- **Inside the public hosts' limit.** QoreChain's testnet hosts accept 1,200 requests per 60 seconds from one address
+  and then block it for 60 seconds (docs.qorechain.io, Networks, "Limits on the public endpoints"); the block answers
+  429 without CORS headers. Each program paces itself to at most 240 requests a minute per node in bursts of 60
+  (`NODE_BUDGET`), leaves a node alone until a 429's `retry-after` ends, remembers capsules both nodes agreed are
+  released or cancelled (final in `CapsuleVault`), lets capsule screens and the hand-over pass's first scan reuse a
+  live capsule's two-node read for up to 15 s (never after this program wrote, never a one-node read; opening a
+  capsule and every server-side check read afresh), reads a capsule in two round trips, and turns a burst of capsule
+  events into one reload. Lists and the hand-over pass's scan read only a capsule's status (`readCapsuleStatus`: the
+  record's first three words, and the check-in for a live "if I go quiet" capsule); reads of one capsule asked for at
+  the same moment share one trip; and a browser keeps finished capsules (two-node reads only) in its own storage, so a
+  reload does not read them again. Those kept entries are not authenticated, so they only ever spare a screen or a
+  scan a read: handing pieces over, opening a capsule, and the pass's decision to stop watching one always use what
+  both nodes said in that page's own session. An entry is used only if its whole shape checks, under a key naming the
+  network, the vault and the format. Measured on a test guardian with 29 capsules, idle for a minute: 134 requests to
+  both nodes together, with the per-tab limit at 480. A REST
+  refusal (429, 403) or outage is a failure, never read as "no account" or a balance of 0. Browsers call REST, RPC
+  and EVM JSON-RPC directly, so each visitor has their own budget; our server's own reads (sign-in checks, the
+  contract relay) share this Mac's one budget, which caps how many relayed actions per minute the hosted demo can
+  carry. Tests that run many browsers from one machine share one budget too.
+- **Proven equal to the contracts' own answers.** `services/api/test/integration/twonodes.test.ts` reads real names,
+  rooms, roles, capsules, check-ins and keys from the contracts' events on testnet and checks every storage-derived
+  value against the view functions (`resolve`, `rooms`, `roleOf`, `capsule`, `opensAt`, `lastCheckIn`) and the
+  `pqcKeyStatus` precompile and REST KEM registry.
+- **The chain's clock.** Capsule windows and a guardian's hand-over use the time of the agreed block (`/blockchain`
+  reports it with the hash, and both nodes must report the same), never one node's word (`chainNow`); a live test
+  checks it equals that block's EVM timestamp.
+- **Lists that come from our server are proved before anything is sealed to them.** A room's member list must hash
+  to the membership hash QoreChain holds for the current epoch before the new room key is sealed to it
+  (`changeMembers`). That list is everyone the current key was sealed to: every active member plus anyone who left
+  during this epoch (`epochMembers`); the room screen's own chain check uses the same list. An admin device's
+  automatic key change that fails waits 30 s before trying again. Every capsule guardian and every recovery contact must have the owner's own signed invite
+  naming them and their signed acceptance, checked against their ML-DSA-87 key on chain (`proveGuardians`,
+  `proveContacts`); a server that adds or swaps a person is refused with nothing sealed.
+- **Names next to addresses.** Every @name shown for an address (inbox senders and recipients, chat authors, member
+  lists, join requests, guardians, contacts) is our server's suggestion until QoreChain confirms
+  `ownerOfName[keccak256(name)]` is that address (`holdsName`, both nodes, one block, never on one node). Otherwise the
+  short address is shown. An inbox sender counts as verified only if the signature is from the very address shown.
+- **Notes on QoreChain.** Facts our server must not hide or roll back are written as notes (`packages/chain notes.ts`):
+  AnchorBook entries by their author's own ML-DSA-87 key, under a fingerprint of the author, a scope and an entry
+  number, the 32-byte value in the entry's `kind`. Readers read an author's entries in order on both nodes at one block.
+  Notes hold the page floor, guardian and contact removals (written before the server keeps the new set), and for a
+  room: its approval switch with the history choice, revoked invite links, removals and blocks (by an admin), unblocks,
+  a person's own leaving, and members' rights.
+- **Who may join a room.** An invite link's seed also derives an ML-DSA-87 key; the inviter signs a record naming its
+  public half. A join request is signed by the person asking and, over the same bytes, by the link key; a member's
+  suggestion is signed by that member (`packages/core roomjoin.ts`). An admin's device lists, approves or lets in only
+  requests it has proved (`provenRequests`): the member list matches the on-chain membership hash; the inviter or
+  suggester is a current member who is owner or admin on QoreChain (`roleOf`) or holds "add" by rights changes an
+  on-chain admin signed; every signature checks against keys on chain; the link is not revoked by a note from an on-chain admin or its own creator; the person is not blocked
+  by an admin's note; and the proof is newer than their last removal, block or leave (notes, by block time) and than
+  their last departure in the signed stream, and not dated ahead of QoreChain's clock. Rights come from an on-chain
+  admin's newest rights note, else from rights changes an on-chain admin signed. While any room line's author key
+  could not be read ("unchecked", retried), nothing is proved. A demoted admin's notes stop counting: approval then
+  follows the remaining admins' newest note, or needs approval when there is none. Removal and block notes are written
+  before the key changes (a failure stops the change before anything moved). At most the 50 oldest requests are
+  checked per run, authors' notes read in parallel. Letting
+  people in without asking needs QoreChain's newest approval note (by an on-chain admin) and the signed setting both to
+  say so, the link unexpired by QoreChain's clock, and the history choice from that same note; a room with no note waits for an
+  admin. Saving settings writes a note when the switch or history choice differs from the newest note of every
+  on-chain admin, the member list checked against the chain first. Use limits stay the server's to enforce. Links made before this have no record and are
+  refused at join.
+- **Guardians and recovery contacts.** Confirming or removing someone is the owner's signed decision: a new version of
+  a guardian or contact set listing each person with the hashes of their invite and acceptance
+  (`packages/core peoplesets.ts`). The owner's device seals pieces only to exactly the newest set it has seen, each
+  person's two signatures checked again. Every removal is also a note holding the new set's version, written once the server has the set; a set
+  older than that note or than one this device has seen counts as empty at that version, so nobody is confirmed until
+  the owner checks their words again (a rolled-back list gains nothing, on any device). People the server marks
+  confirmed but who are not in the set show as "check their words".
+- **Payments that release something.** A shop delivery hands over product keys only after reading the payment on
+  both nodes (`committedTx`: identical bytes, height and result, the bytes hashed to the id, the same block on both),
+  decoded here with the cosmjs-types codec.
+- **Pages a sender may seal by.** Revoking a pass, or turning off the offline reader, records a floor on QoreChain: an
+  AnchorBook entry under a fingerprint of the owner and an entry number, its `kind` the page version published without
+  that reader (`pagefloor.ts`). Senders check the floor on every send (a page kept from before is fetched again) and
+  refuse a signed page older than it, so a served old page cannot add back a revoked reader. A served old page can
+  still show older text, prices or links the owner has since changed; payments always go to the page owner's address.
+- **Proof certificates.** Anchors are read from AnchorBook's and the first registry's storage on both nodes at one block
+  (`readAnchors`, `readAnchorBy`); a live test checks them against both contracts' own `anchorOf` for real anchors.
+  Only the transaction link shown beside an anchor comes from one EVM node.
+- **Answers that are not answers.** A node's batch answer that is not an answer object (null, a number) counts as
+  unanswered and refuses; a head with no readable time refuses; every read settles within 30 s, waiting included; a read
+  that gave up while waiting is not sent; at most 1,200 reads wait for one node in one program, and congestion is
+  reported as busy, never as a node down or lying. API routes that read QoreChain before answering are limited to 30 a
+  minute per account. A block number from a write is believed only within 5 blocks of the nodes' heads.
+- **Disagreement refuses.** Different answers, a node far behind or ahead, different block hashes, or a node that
+  answered its head but then failed a query: nothing is sealed or uploaded, and the person is told QoreChain's two
+  public nodes gave different answers, with a "Check again". A node that misbehaves is never treated as "down".
+- **One node down.** Only a node that cannot be reached at all (a network error, a timeout, an error page from the
+  proxy) counts as down. Then nothing is read until the person says yes in "Only one QoreChain node answered"; a yes
+  holds ten minutes in that tab, the answering node's latest block must be under 15 minutes old by the device's
+  clock, and a message's receipt says it was checked on one node. A yes is for that missing node only. Work nobody
+  is watching (a guardian's background hand-over pass) never uses one node and never asks; it waits for the next run.
+  The API process goes on with one node and logs a warning: its reads guard its own rules, and people's browsers
+  check for themselves. The delivery helper, which seals products to buyers, never uses one node. Server rendering of
+  titles and previews never uses one node.
+- **Read after write.** After a transaction this program saw mined, reads wait (up to about 10 s, once) until both
+  nodes have its block, so a name just claimed does not read as free in the next moment. The block number comes from
+  one EVM node's receipt, so it is believed only near the two nodes' own heads.
+- **What the person sees.** A message's receipt: "Keys checked: On both QoreChain nodes at block N, read by this browser" (or
+  "On one QoreChain node at block N, read by this browser: the other did not answer and you chose to go on"). The
+  public page, forms and file requests show "QoreChain's nodes disagree about @name" with a retry; the inbox shows
+  "Not checked yet" and invoices "could not be checked just now", never a forgery, when the nodes cannot be asked.
+- **Tests.** Unit: two fake nodes in every state (agree, disagree, a lying head, a fork, a node that answers its head
+  but fails a query, a node answering garbage, one down with a yes or a no, a stale single node, both down, read after
+  write), the protobuf reader against the SDK codec, the layout pin. Integration: the live cross-check above.
+  End-to-end: node 2 made to lie in the browser about the signing key, the owner, the sealing key and the chain head;
+  node 2 down with "Wait" and with "Go on with one node".
 
 ## 9. Sources behind the facts used here
 

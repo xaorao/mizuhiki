@@ -12,10 +12,10 @@ export const NETWORK = {
 } as const;
 
 /**
- * Where native-lane REST calls go. Node uses the public endpoint. Browsers
- * cannot (the testnet REST and RPC endpoints send no CORS headers, checked
- * 2026-11-18), so the web app points this at the API's allowlisted relay.
- * The EVM JSON-RPC allows browsers and is always called directly.
+ * Where native-lane REST calls go: QoreChain's public endpoint, from Node and from browsers alike (it answers with
+ * CORS headers). Balances, transaction searches and broadcasts use it; they decide nothing about anyone else. The
+ * reads that decide who something is sealed or released to never use it: they go to two QoreChain nodes' CometBFT
+ * RPC, pinned to one block (nodes.ts, ARCHITECTURE 8k). Tests may point it elsewhere.
  */
 let restBase: string = NETWORK.rest;
 export function configureChain(o: { rest?: string }): void {

@@ -37,6 +37,17 @@ describe("failureText: words a person can act on", () => {
     expect(failureText(new TypeError("Failed to fetch"), "Something went wrong while sealing it.")).toBe(OFFLINE_TEXT);
     vi.stubGlobal("navigator", { onLine: false });
     expect(failureText(new Error("anything"), "fallback")).toBe(OFFLINE_TEXT);
+    // Offline is the cause, even of an error that has its own words (both QoreChain nodes unreachable, say).
+    const nodesDown = new ChainError("NETWORK", "Neither QoreChain node answered, so nothing was sealed.");
+    expect(failureText(nodesDown, "fallback")).toBe(OFFLINE_TEXT);
+    vi.stubGlobal("navigator", { onLine: true });
+    expect(failureText(nodesDown, "fallback")).toBe("Neither QoreChain node answered, so nothing was sealed.");
+  });
+  it("passes a room's own refusal through, though its name ends in Error", async () => {
+    const { RoomError } = await import("../../src/rooms/engine");
+    expect(failureText(new RoomError("Only admins can change who is in the room."), "Try again.")).toBe(
+      "Only admins can change who is in the room.",
+    );
   });
   it("never shows a library's raw message", () => {
     expect(

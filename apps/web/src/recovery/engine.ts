@@ -9,7 +9,9 @@
  */
 import {
   Purpose,
+  ContactSetSchema,
   RecoveryAcceptSchema,
+  recordHash,
   RecoveryInviteSchema,
   combinePhrase,
   deriveAccount,
@@ -28,11 +30,16 @@ import {
   toHex,
   utf8,
   wordsToSeed,
+  verifyRecord,
+  type ContactSet,
   type RecoveryInvite,
+  type SetMember,
   type Signed,
   solvePowAsync,
 } from "@mizuhiki/core";
-import { resolveOwner } from "@mizuhiki/chain";
+import { addNote, isNodesDisagree, isUnreachable, pqKeyOnChain, readNotes, resolveOwner } from "@mizuhiki/chain";
+import { hexToBigInt, toHex as toHexNumber } from "viem";
+import { noteVersion, seenVersion } from "@/lib/setmarks";
 import { generateSealKeys, sealKeysFromSeed, type SealKeyPair } from "@qorechain/qoreseal";
 import type { Account } from "@/account/AccountProvider";
 import { api } from "@/lib/api";
@@ -45,7 +52,7 @@ const T = (a: Tokened) => ({ token: a.token });
 
 export { pieceState, strangerRequests } from "./model";
 export type { ContactRow, ContactStatus, Mine, OfflineKeyRow, RequestRow, RequestStatus } from "./model";
-import type { ContactStatus, Mine, OfflineKeyRow, RequestRow } from "./model";
+import type { ContactRow, ContactStatus, Mine, OfflineKeyRow, RequestRow } from "./model";
 
 export class RecoveryError extends Error {}
 
@@ -71,9 +78,125 @@ export async function inviteContact(a: Tokened, contact: string, note: string): 
   });
   await api.post("/owner/recovery/contacts", { invite }, T(a));
 }
-export const confirmContact = (a: Tokened, contact: string) =>
-  api.post(`/owner/recovery/contacts/${contact}/confirm`, {}, T(a));
-export const removeContact = (a: Tokened, contact: string) => api.del(`/owner/recovery/contacts/${contact}`, T(a));
+const NOT_SIGNED =
+  "The contact list from Mizuhiki's server does not match what you and your contacts signed, so nothing was sealed.";
+
+/**
+ * One contact's two signatures, checked here: the owner's own invite naming them, and their acceptance against their
+ * ML-DSA-87 key on QoreChain. Returns the two records' hashes, as a contact set names them.
+ */
+async function contactRecords(a: Tokened, c: ContactRow | undefined): Promise<{ invite: string; accept: string }> {
+  const fail = new RecoveryError(NOT_SIGNED);
+  if (!c?.accept) throw fail;
+  try {
+    const invite = RecoveryInviteSchema.parse(
+      verifyRecord(c.invite, { kind: "recovery", signer: a.owner.address, pqPublicKey: a.keys.pq.publicKey }),
+    );
+    if (invite.owner !== a.owner.address || invite.contact !== c.contact) throw fail;
+    const pq = await pqKeyOnChain(c.contact);
+    if (!pq.registered || !pq.publicKey || !pq.possessionProven) throw fail;
+    const accept = RecoveryAcceptSchema.parse(
+      verifyRecord(c.accept, { kind: "recovery", signer: c.contact, pqPublicKey: pq.publicKey }),
+    );
+    if (accept.owner !== a.owner.address || accept.contact !== c.contact) throw fail;
+    return { invite: recordHash(c.invite), accept: recordHash(c.accept) };
+  } catch (e) {
+    // QoreChain not answering is not a forgery: let that error through as it is.
+    if (isUnreachable(e) || isNodesDisagree(e)) throw e;
+    throw fail;
+  }
+}
+
+/**
+ * The owner's own newest contact set (core peoplesets.ts): signed with this account's key and not older than the
+ * newest this device has seen or the newest removal the owner recorded on QoreChain (a note, notes.ts). A set older
+ * than either, or none at all, counts as empty at that version: nobody is confirmed until the owner checks their words
+ * again, so a server that rolls back to a list from before a removal gains nothing.
+ */
+export async function trustedContactSet(a: Tokened, m: Mine): Promise<{ version: number; contacts: SetMember[] }> {
+  const floor = (await readNotes(a.owner.address, "contact-set", { oneNode: "never" })).reduce(
+    (x, n) => Math.max(x, Number(hexToBigInt(n.value))),
+    0,
+  );
+  const least = Math.max(seenVersion(a.owner.address, "recovery"), floor);
+  const rec = m.settings.contactSet;
+  if (!rec) return { version: least, contacts: [] };
+  let set: ContactSet;
+  try {
+    set = ContactSetSchema.parse(
+      verifyRecord(rec, { kind: "recovery", signer: a.owner.address, pqPublicKey: a.keys.pq.publicKey }),
+    );
+  } catch {
+    throw new RecoveryError(NOT_SIGNED);
+  }
+  if (set.owner !== a.owner.address) throw new RecoveryError(NOT_SIGNED);
+  if (set.version < least) return { version: least, contacts: [] };
+  noteVersion(a.owner.address, "recovery", set.version);
+  return set;
+}
+
+/** Sign and send the next contact set, with `contact` confirmed (their records checked here) or removed. */
+async function changeContactSet(a: Tokened, contact: string, confirm: boolean): Promise<void> {
+  const m = await api.get<Mine>("/owner/recovery", T(a));
+  const base = await trustedContactSet(a, m);
+  const others = base.contacts.filter((x) => x.address !== contact);
+  const contacts = confirm
+    ? [
+        ...others,
+        {
+          address: contact,
+          ...(await contactRecords(
+            a,
+            m.contacts.find((c) => c.contact === contact),
+          )),
+        },
+      ]
+    : others;
+  const set = signRecord({
+    kind: "recovery",
+    body: ContactSetSchema.parse({
+      v: 1,
+      type: "contact-set",
+      owner: a.owner.address,
+      version: base.version + 1,
+      contacts,
+      at: new Date().toISOString(),
+    }),
+    signer: a.owner.address,
+    classical: a.keys.classical,
+    pq: a.keys.pq,
+  });
+  // A removal is written on QoreChain first: from then on no device, not even a new one (after a recovery), accepts an
+  // older list that still names them. Should the server then fail to keep the new set, contacts are only confirmed again.
+  if (!confirm) await addNote(a.owner, "contact-set", toHexNumber(BigInt(set.body.version), { size: 32 }));
+  if (confirm) await api.post(`/owner/recovery/contacts/${contact}/confirm`, { set }, T(a));
+  else await api.del(`/owner/recovery/contacts/${contact}`, T(a), { set });
+  noteVersion(a.owner.address, "recovery", set.body.version);
+}
+
+/** Confirm a contact after their safety words matched: a new version of the owner's signed contact set. */
+export const confirmContact = (a: Tokened, contact: string) => changeContactSet(a, contact, true);
+/** Remove a contact: a new version of the owner's signed contact set without them. */
+export const removeContact = (a: Tokened, contact: string) => changeContactSet(a, contact, false);
+
+/**
+ * The contacts pieces are about to be sealed to must be exactly the owner's own newest signed set, each still showing
+ * the invite and acceptance that set names, both signatures checked here. So the server can neither add anyone nor
+ * bring back someone the owner removed. Throws, with nothing sealed, otherwise.
+ */
+async function proveContacts(a: Tokened, m: Mine, confirmed: ContactRow[]): Promise<void> {
+  const set = await trustedContactSet(a, m);
+  const listed = set.contacts.map((x) => x.address).sort();
+  const given = confirmed.map((c) => c.contact).sort();
+  if (listed.length !== given.length || given.some((g, i) => g !== listed[i])) throw new RecoveryError(NOT_SIGNED);
+  for (const s of set.contacts) {
+    const got = await contactRecords(
+      a,
+      confirmed.find((c) => c.contact === s.address),
+    );
+    if (got.invite !== s.invite || got.accept !== s.accept) throw new RecoveryError(NOT_SIGNED);
+  }
+}
 
 /**
  * Split the phrase here into one piece per confirmed contact and seal each to
@@ -89,6 +212,8 @@ export async function sealPieces(
   if (confirmed.length < 2) throw new RecoveryError("Confirm at least two contacts first.");
   if (threshold < 2 || threshold > confirmed.length)
     throw new RecoveryError("Choose how many pieces are needed: at least 2, and no more than your contacts.");
+  // Before the phrase is split: exactly the people in the owner's own signed set, nobody the server added or put back.
+  await proveContacts(a, m, confirmed);
   const version = m.settings.version + 1;
   const set = await splitPhrase(a.keys.phrase, confirmed.length, threshold);
   const pieces: { contact: string; envelope: string }[] = [];

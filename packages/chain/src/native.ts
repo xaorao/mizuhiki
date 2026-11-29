@@ -17,6 +17,7 @@ import {
 import { NETWORK, chainRest } from "./config";
 import { ChainError, explainRefusal } from "./errors";
 import { accountInfo, timedFetch, waitForTx, type RestOpts, type TxResponse } from "./rest";
+import { noteWriteBlock } from "./nodes";
 
 export interface EncodedMsg {
   typeUrl: string;
@@ -97,6 +98,7 @@ function serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/** `rest` applies to simulation and broadcast; the account's number and sequence come from both nodes (accountInfo). */
 export interface SendOpts extends RestOpts {
   /** "classicalOnly" only for MsgRegisterPQCKeyV2, which the chain requires to be classical. */
   mode?: "hybrid" | "classicalOnly";
@@ -112,7 +114,7 @@ export function sendTx(signer: Signer, messages: EncodedMsg[], memo = "", o: Sen
   return serial(signer.address, async () => {
     const rest = o.rest ?? chainRest();
     const mode = o.mode ?? "hybrid";
-    const acct = await accountInfo(signer.address, o);
+    const acct = await accountInfo(signer.address);
     if (!acct.exists) {
       throw new ChainError(
         "NO_ACCOUNT",
@@ -177,6 +179,7 @@ export function sendTx(signer: Signer, messages: EncodedMsg[], memo = "", o: Sen
       );
     }
     o.onStage?.("confirmed", res.txhash);
+    noteWriteBlock(BigInt(tx.height));
     return { txHash: res.txhash, height: BigInt(tx.height), gasUsed: BigInt(tx.gas_used), fee: feeFor(gasLimit), tx };
   });
 }
@@ -192,7 +195,7 @@ export async function estimateTx(
   o: RestOpts = {},
 ): Promise<{ gasLimit: bigint; fee: bigint }> {
   const rest = o.rest ?? chainRest();
-  const acct = await accountInfo(signer.address, o);
+  const acct = await accountInfo(signer.address);
   if (!acct.exists)
     throw new ChainError("NO_ACCOUNT", "This account has no test QOR yet, so it cannot pay the network fee.");
   const bodyBytes = encodeBody(messages, memo);

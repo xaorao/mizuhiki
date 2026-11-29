@@ -56,7 +56,7 @@ import {
   DeliveryRefused,
   denomBySymbol,
   msgSend,
-  pqKeyViaEvm,
+  pqKeyOnChain,
   prepareDelivery,
   resolveOwner,
   sendTx,
@@ -488,7 +488,7 @@ function once<T>(m: Map<string, { at: number; v: Promise<T> }>, key: string, loa
 }
 const sellerKey = (signer: string) =>
   once(keyReads, signer, async () => {
-    const pq = await pqKeyViaEvm(signer);
+    const pq = await pqKeyOnChain(signer);
     if (!pq.registered || !pq.publicKey || !pq.possessionProven)
       throw new Error("The seller's key is not on QoreChain, so this product cannot be checked.");
     return pq.publicKey;

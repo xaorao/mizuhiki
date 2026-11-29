@@ -21,7 +21,9 @@ import {
   randomBytes,
   sealItem,
   sha256Hex,
+  recordHash,
   signRecord,
+  type Signed,
   splitPhrase,
   toBase64Url,
   toHex,
@@ -77,6 +79,20 @@ const put = async (bytes: Uint8Array) =>
 const blob = async (h: string) => new Uint8Array((await app.inject({ url: `/blobs/${h}` })).rawPayload);
 const sign = (x: ReadyPersona, body: unknown) =>
   signRecord({ kind: "recovery", body, signer: x.address, classical: x.classical, pq: x.pq });
+/** The owner's signed contact set as the tests build it up: each confirm or removal is the next version. */
+const invites = new Map<string, unknown>();
+const accepts = new Map<string, unknown>();
+let setMembers: { address: string; invite: string; accept: string }[] = [];
+let setVersion = 0;
+const nextSet = (owner: ReadyPersona, members: typeof setMembers) =>
+  sign(owner, {
+    v: 1,
+    type: "contact-set",
+    owner: owner.address,
+    version: setVersion + 1,
+    contacts: members,
+    at: new Date().toISOString(),
+  });
 const code = (r: { json: () => unknown }) => (r.json() as { error: { code: string } }).error.code;
 
 beforeAll(async () => {
@@ -206,6 +222,7 @@ describe("recovery", () => {
         note: "You know me best.",
         at,
       });
+      invites.set(c.address, inv);
       expect(
         (
           await app.inject({
@@ -253,6 +270,7 @@ describe("recovery", () => {
     ).toBe(404);
     for (const c of contacts) {
       const acc = sign(c, { v: 1, type: "contact-accept", owner: owner.address, contact: c.address, at });
+      accepts.set(c.address, acc);
       expect(
         (
           await app.inject({
@@ -263,15 +281,27 @@ describe("recovery", () => {
           })
         ).statusCode,
       ).toBe(200);
-      expect(
+      const confirm = async (payload?: object) =>
         (
           await app.inject({
             method: "POST",
             url: `/owner/recovery/contacts/${c.address}/confirm`,
             headers: await auth(owner),
+            ...(payload ? { payload } : {}),
           })
-        ).statusCode,
-      ).toBe(200);
+        ).statusCode;
+      const member = {
+        address: c.address,
+        invite: recordHash(invites.get(c.address) as Signed<unknown>),
+        accept: recordHash(acc),
+      };
+      // Confirming is the owner's signed decision: the next version of their contact set, naming this contact.
+      expect(await confirm()).toBe(400);
+      expect(await confirm({ set: nextSet(owner, setMembers) })).toBe(400); // does not name them
+      const set = nextSet(owner, [...setMembers, member]);
+      expect(await confirm({ set })).toBe(200);
+      setMembers = [...setMembers, member];
+      setVersion++;
     }
   });
 
@@ -573,7 +603,20 @@ describe("recovery", () => {
           headers: await auth(owner),
         })
       ).statusCode,
+    ).toBe(400); // a removal is a signed set too
+    const without = setMembers.filter((m) => m.address !== c2.address);
+    expect(
+      (
+        await app.inject({
+          method: "DELETE",
+          url: `/owner/recovery/contacts/${c2.address}`,
+          headers: await auth(owner),
+          payload: { set: nextSet(owner, without) },
+        })
+      ).statusCode,
     ).toBe(200);
+    setMembers = without;
+    setVersion++;
     const help = (await app.inject({ url: "/recovery/helping", headers: await auth(c2) })).json<{
       owners: unknown[];
     }>();

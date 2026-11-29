@@ -1,4 +1,7 @@
-import { ChainError } from "./errors";
+import { QueryAccountInfoResponse } from "cosmjs-types/cosmos/auth/v1beta1/query";
+import { ChainError, isChainError } from "./errors";
+import { latestAnswers } from "./nodes";
+import { encodeAddressRequest } from "./pqcproto";
 import { chainRest } from "./config";
 
 export type Fetch = typeof globalThis.fetch;
@@ -31,13 +34,22 @@ export async function getJson(
   for (let i = 0; i < attempts; i++) {
     try {
       const res = await f(o)(url, o.signal ? { signal: o.signal } : {});
-      if (res.status >= 500 && i < attempts - 1) {
-        last = new Error(`HTTP ${res.status}`);
-      } else {
+      // Only these are answers: found, not found (a brand-new account), or a request the node judged malformed. A
+      // refusal (403, or 429 when the public hosts are limiting this address) or an outage is not an answer, and is
+      // never read as "no account" or "a balance of 0".
+      if (res.ok || res.status === 404 || res.status === 400) {
         const body: unknown = await res.json().catch(() => ({}));
         return { status: res.status, body };
       }
+      if (res.status === 429)
+        throw new ChainError(
+          "NETWORK",
+          "QoreChain is limiting requests from this network for a minute. Nothing was changed. Try again shortly.",
+          { detail: `HTTP 429 ${path}` },
+        );
+      last = new Error(`HTTP ${String(res.status)}`);
     } catch (e) {
+      if (isChainError(e)) throw e;
       if (o.signal?.aborted) throw e;
       last = e;
     }
@@ -54,12 +66,32 @@ export interface AccountInfo {
   sequence: bigint;
 }
 
-export async function accountInfo(address: string, o: RestOpts = {}): Promise<AccountInfo> {
-  const { status, body: raw } = await getJson(`/cosmos/auth/v1beta1/account_info/${address}`, o);
-  const body = raw as { info?: { account_number: string; sequence?: string } };
-  if (status === 404 || !body.info) return { exists: false, accountNumber: 0n, sequence: 0n };
-  return { exists: true, accountNumber: BigInt(body.info.account_number), sequence: BigInt(body.info.sequence ?? "0") };
+/**
+ * An account's number and next sequence, asked of both QoreChain testnet nodes (NODES) at their latest block. The
+ * `rest` option of the calls that use it does not apply here: this read always goes to those two nodes (CometBFT `abci_query`
+ * for `cosmos.auth.v1beta1.Query/AccountInfo`, decoded with the cosmjs-types codec). Not REST: REST answers a brand-new
+ * account with a 404, which every browser logs as a failed request; here "not found" is code 22 inside a 200. The
+ * newest sequence wins, so a node a block behind after a send does not hand back a used one.
+ */
+export async function accountInfo(address: string): Promise<AccountInfo> {
+  const answers = await latestAnswers(ACCOUNT_INFO, encodeAddressRequest(address));
+  let best: AccountInfo | null = null;
+  for (const a of answers) {
+    if (a.code !== 0) continue;
+    const info = QueryAccountInfoResponse.decode(a.value).info;
+    if (!info) continue;
+    const next = { exists: true, accountNumber: info.accountNumber, sequence: info.sequence };
+    if (!best || next.sequence > best.sequence) best = next;
+  }
+  if (best) return best;
+  if (answers.some((a) => a.code === NOT_FOUND || /NotFound/.test(a.log)))
+    return { exists: false, accountNumber: 0n, sequence: 0n };
+  throw new ChainError("NETWORK", "Could not read this account from QoreChain. Nothing was sent.", {
+    detail: answers.map((a) => `${a.node}: ${String(a.code)} ${a.log}`).join("; "),
+  });
 }
+const ACCOUNT_INFO = "/cosmos.auth.v1beta1.Query/AccountInfo";
+const NOT_FOUND = 22;
 
 export async function balanceOf(address: string, denom: string, o: RestOpts = {}): Promise<bigint> {
   const { body: raw } = await getJson(
@@ -83,11 +115,20 @@ export interface TxResponse {
   events?: { type: string; attributes: { key: string; value: string }[] }[];
 }
 
+/**
+ * A committed transaction by hash, or undefined while it is not committed. Asked as a search for `tx.hash`, which
+ * answers 200 with an empty list until the transaction is in a block; the by-hash route answers 404 instead, which a
+ * browser polling for its own send would log as a failed request every second. Both give the identical tx_response.
+ */
 export async function getTx(hash: string, o: RestOpts = {}): Promise<TxResponse | undefined> {
-  const { status, body: raw } = await getJson(`/cosmos/tx/v1beta1/txs/${hash}`, o, 2);
-  const body = raw as { tx_response?: TxResponse };
-  if (status !== 200 || !body.tx_response) return undefined;
-  return body.tx_response;
+  const want = hash.replace(/^0x/, "").toUpperCase();
+  if (!/^[0-9A-F]{64}$/.test(want)) return undefined;
+  const q = new URLSearchParams({ query: `tx.hash='${want}'`, limit: "1" });
+  const { status, body: raw } = await getJson(`/cosmos/tx/v1beta1/txs?${q.toString()}`, o, 2);
+  const body = raw as { tx_responses?: TxResponse[] };
+  const tx = body.tx_responses?.[0];
+  if (status !== 200 || !tx || tx.txhash.toUpperCase() !== want) return undefined;
+  return tx;
 }
 
 /** Poll until committed. Throws NOT_COMMITTED (outcome unknown) after the deadline. */

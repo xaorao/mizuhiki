@@ -10,7 +10,9 @@ import { readRoom } from "@mizuhiki/chain";
 import { membershipHash, roomIdBytes32 } from "@mizuhiki/core";
 import { API_URL } from "@/lib/api";
 import {
+  epochMembers,
   admitWaiting,
+  provenRequests,
   markRead,
   rotateAfterLeave,
   syncRoom,
@@ -29,6 +31,13 @@ export type Tokened = ReturnType<typeof withToken>;
  * One live socket per tab, shared by every room screen in it. It carries no
  * content, only "something new" with a kind; subscribers decide what to reload.
  */
+/** Which requests, at which key period, a proved list belongs to. */
+const requestsKey = (detail: RoomDetail, requests: JoinRequest[]) =>
+  `${String(detail.epoch)}|${requests.map((q) => `${q.address}:${q.at}`).join(",")}`;
+
+/** A failed admin chore (a key change after someone left, letting people in) is tried again after this long. */
+const CHORE_RETRY_MS = 30_000;
+
 const listeners = new Set<(kind: string) => void>();
 const liveness = new Set<(on: boolean) => void>();
 let socket: { ws: WebSocket | null; stop: boolean; retry?: ReturnType<typeof setTimeout> } | null = null;
@@ -100,7 +109,10 @@ export interface RoomState {
   detail: RoomDetail | null;
   lines: Line[];
   derived: Derived | null;
+  /** Pending join requests proved on this device (provenRequests); only these can be approved or let in. */
   requests: JoinRequest[];
+  /** Pending requests that could not be proved (no valid signatures, or QoreChain unreadable just now). */
+  hiddenRequests: number;
   loading: boolean;
   error: string | null;
   live: boolean;
@@ -171,6 +183,34 @@ export function useRoom(roomId: string): RoomState {
 
   const derived = useMemo(() => (detail ? derive(lines, detail.members, detail.epochs) : null), [detail, lines]);
 
+  // Join requests are shown, approved and let in only once proved on this device (provenRequests): the server's list
+  // alone is never enough. Background work, so never on one node and never a question.
+  const [proven, setProven] = useState<{
+    ok: JoinRequest[];
+    auto: JoinRequest[];
+    history: "share" | "hide";
+    hidden: number;
+    key: string;
+  }>({ ok: [], auto: [], history: "hide", hidden: 0, key: "" });
+  useEffect(() => {
+    if (!detail || !derived) return;
+    const key = requestsKey(detail, requests);
+    if (proven.key === key) return;
+    let alive = true;
+    provenRequests(roomId, detail, derived, requests, { oneNode: "never" }).then(
+      (r) => {
+        if (alive) setProven({ ok: r.proven, auto: r.auto, history: r.historyDefault, hidden: r.unproven.length, key });
+      },
+      () => {
+        // QoreChain could not be read just now: nothing is shown as proved, and the next refresh checks again.
+        if (alive) setProven({ ok: [], auto: [], history: "hide", hidden: requests.length, key: "" });
+      },
+    );
+    return () => {
+      alive = false;
+    };
+  }, [detail, derived, requests, roomId, proven.key]);
+
   // The room list does not reopen the room that is open here; this screen hands it the summary.
   useEffect(() => {
     if (!derived || !detail) return;
@@ -193,15 +233,29 @@ export function useRoom(roomId: string): RoomState {
         .catch(() => undefined);
   }, [lastSeq, detail?.me.status, acct, roomId]);
 
-  // Admin chores. They run once at a time and say what they are doing.
+  // Admin chores. They run once at a time and say what they are doing. One that fails is tried again after a pause,
+  // not at once: an error that persists must not turn into a loop of requests.
+  const choreRetryAt = useRef(0);
+  const choreTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (choreTimer.current) clearTimeout(choreTimer.current);
+    },
+    [],
+  );
   useEffect(() => {
-    if (!detail || !derived || choring.current) return;
+    if (!detail || !derived || choring.current || Date.now() < choreRetryAt.current) return;
     const admin = detail.me.status === "active" && (detail.me.role === "owner" || detail.me.role === "admin");
     if (!admin) return;
-    const waitingAuto = detail.settings && !detail.settings.approval && requests.length > 0;
+    // Letting people in without asking needs both the room's signed setting and QoreChain's newest approval note to
+    // say so (provenRequests `auto`); the server's copy of the setting decides nothing. The proved list must also be the
+    // one for these very requests: right after a change it can still describe the requests from before it.
+    const waitingAuto =
+      !derived.info.approval && proven.auto.length > 0 && proven.key === requestsKey(detail, requests);
     if (!detail.needsRotation && !waitingAuto) return;
     choring.current = true;
     void (async () => {
+      let done = false;
       try {
         const a = await acct();
         if (detail.needsRotation) {
@@ -209,19 +263,23 @@ export function useRoom(roomId: string): RoomState {
           await rotateAfterLeave(a, roomId);
         } else if (waitingAuto) {
           setChore(
-            `Letting ${requests.length === 1 ? "1 person" : `${requests.length} people`} in from an invite link…`,
+            `Letting ${proven.auto.length === 1 ? "1 person" : `${proven.auto.length} people`} in from an invite link…`,
           );
-          await admitWaiting(a, roomId, derived.info.historyDefault);
+          await admitWaiting(a, roomId, proven.history, proven.auto);
         }
+        done = true;
       } catch (e) {
         setError(failureText(e, "This room could not be opened. Try again."));
+        choreRetryAt.current = Date.now() + CHORE_RETRY_MS;
+        if (choreTimer.current) clearTimeout(choreTimer.current);
+        choreTimer.current = setTimeout(() => void reload(), CHORE_RETRY_MS);
       } finally {
         setChore(null);
         choring.current = false;
-        void reload();
+        if (done) void reload();
       }
     })();
-  }, [detail, derived, requests, acct, roomId, reload]);
+  }, [detail, derived, requests, proven.auto, proven.key, proven.history, acct, roomId, reload]);
 
   // Check the member list against QoreChain once per key period.
   const [chainCheck, setChainCheck] = useState<RoomState["chainCheck"]>("unknown");
@@ -231,20 +289,23 @@ export function useRoom(roomId: string): RoomState {
       setChainCheck("unknown");
       return;
     }
-    const active = detail.members.filter((m) => m.status === "active");
+    const active = epochMembers(detail);
     const key = `${detail.epoch}:${active
       .map((m) => m.address)
       .sort()
       .join(",")}`;
     if (checkedFor.current === key) return;
     let alive = true;
-    void readRoom(roomIdBytes32(roomId)).then(
+    // A check nobody asked for: never on one node, and never a question.
+    void readRoom(roomIdBytes32(roomId), { oneNode: "never" }).then(
       (c) => {
         if (!alive) return;
         // QoreChain is ahead when another admin's change has not reached this server yet: check again on the next refresh.
         if (c.epoch !== BigInt(detail.epoch)) return setChainCheck("unknown");
         checkedFor.current = key;
-        setChainCheck(c.membershipHash === membershipHash(roomId, c.epoch, active) ? "ok" : "mismatch");
+        setChainCheck(
+          c.membershipHash.toLowerCase() === membershipHash(roomId, c.epoch, active).toLowerCase() ? "ok" : "mismatch",
+        );
       },
       () => undefined,
     );
@@ -253,5 +314,18 @@ export function useRoom(roomId: string): RoomState {
     };
   }, [detail, roomId]);
 
-  return { detail, lines, derived, requests, loading, error, live, chore, chainCheck, acct, reload };
+  return {
+    detail,
+    lines,
+    derived,
+    requests: proven.ok,
+    hiddenRequests: proven.hidden,
+    loading,
+    error,
+    live,
+    chore,
+    chainCheck,
+    acct,
+    reload,
+  };
 }

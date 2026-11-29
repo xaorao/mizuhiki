@@ -18,7 +18,7 @@ import {
 } from "@mizuhiki/core";
 import type { SealKeyPair } from "@qorechain/qoreseal";
 import { useAccount } from "@/account/AccountProvider";
-import { api } from "@/lib/api";
+import { nameOf } from "@/rooms/engine";
 import { SITE_HOST } from "@/lib/site";
 import { downloadBytes } from "@/lib/download";
 import {
@@ -518,7 +518,7 @@ function GiftChoice({
       let name: string | null = null;
       if (ADDRESS.test(raw)) {
         address = raw;
-        name = (await api.get<{ name: string | null }>(`/names/of/${address}`).catch(() => ({ name: null }))).name;
+        name = await nameOf(address); // shown only if QoreChain says this address owns it
       } else {
         const n = raw.replace(/^@/, "").toLowerCase();
         // The owner of a name is read from QoreChain, not taken from our server.

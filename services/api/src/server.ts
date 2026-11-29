@@ -13,7 +13,6 @@ import { makePush, type PushSender } from "./lib/push";
 import { authRoutes } from "./routes/auth";
 import { pageRoutes } from "./routes/pages";
 import { blobRoutes } from "./routes/blobs";
-import { chainRoutes } from "./routes/chain";
 import { aiRoutes } from "./routes/ai";
 import { dropRoutes } from "./routes/drop";
 import { inboxRoutes } from "./routes/inbox";
@@ -133,7 +132,6 @@ export async function buildServer(
   await app.register(authRoutes(ctx));
   await app.register(pageRoutes(ctx));
   await app.register(blobRoutes(ctx));
-  await app.register(chainRoutes());
   await app.register(aiRoutes(ctx));
   await app.register(dropRoutes(ctx));
   await app.register(inboxRoutes(ctx));

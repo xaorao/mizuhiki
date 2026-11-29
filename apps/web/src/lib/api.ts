@@ -2,16 +2,35 @@
  * The web app's client for services/api. Every failure becomes an ApiFailure
  * whose message says what happened to the person's data first.
  */
-import { configureChain, configureRelay } from "@mizuhiki/chain";
+import { configureFinishedCapsules, configureRelay } from "@mizuhiki/chain";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:4000";
 
-// Browsers reach QoreChain's native-lane REST through the API's allowlisted relay
-// (the public endpoint sends no CORS headers). EVM JSON-RPC is called directly.
-if (typeof window !== "undefined") configureChain({ rest: `${API_URL}/chain` });
+// Browsers call QoreChain's REST, CometBFT RPC and EVM JSON-RPC directly, never through our server: each answers
+// with CORS headers on every route the app uses, errors included (checked 2026-11-29), and each visitor then has the
+// public hosts' per-address budget to themselves (ARCHITECTURE 8k).
 // Contract actions go through the API's relay (ARCHITECTURE 8j): the account signs, the relay sends and pays, and no
 // account of ours ever opens an EVM window. The session getter is set by the account provider once unlocked.
 if (typeof window !== "undefined") configureRelay(`${API_URL}/relay`);
+// Released and cancelled capsules never change: once both nodes agree on one, this browser keeps it, so a reload does
+// not read it again.
+if (typeof window !== "undefined")
+  configureFinishedCapsules({
+    get: (k) => {
+      try {
+        return localStorage.getItem(`mzk:capsule-final:${k}`);
+      } catch {
+        return null;
+      }
+    },
+    set: (k, v) => {
+      try {
+        localStorage.setItem(`mzk:capsule-final:${k}`, v);
+      } catch {
+        // Storage refused: kept in memory only.
+      }
+    },
+  });
 
 export class ApiFailure extends Error {
   readonly status: number;

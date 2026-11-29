@@ -148,6 +148,20 @@
       "when": 1795952638395,
       "tag": "0020_relay_log_class",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1795982847310,
+      "tag": "0021_room_join_proofs",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1795983625000,
+      "tag": "0022_people_sets",
+      "breakpoints": true
     }
   ]
 }

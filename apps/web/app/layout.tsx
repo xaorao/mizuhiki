@@ -7,6 +7,7 @@ import { AppLinks } from "@/lib/AppLinks";
 import { AccountProvider } from "@/account/AccountProvider";
 import { OwnSendConsent } from "@/account/OwnSendConsent";
 import { OldWindowCloser } from "@/account/OldWindowCloser";
+import { OneNodeConsent } from "@/account/OneNodeConsent";
 import { CONTRAST_SCRIPT, ContrastSync } from "@/lib/contrast";
 import { sans, mono } from "./fonts";
 import latinSlices from "./fonts-jp-latin.json";
@@ -51,6 +52,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
               {children}
               <OwnSendConsent />
               <OldWindowCloser />
+              <OneNodeConsent />
             </AccountProvider>
           </AppLinks>
         </ToastProvider>

@@ -29,7 +29,8 @@ export const proofRoutes =
   (app, _opts, done) => {
     const db = ctx.db;
 
-    /** The account's Mizuhiki name (primary first). Clients confirm it on chain with `resolve`. */
+    /** The account's Mizuhiki name (primary first): a suggestion. Browsers show it only after QoreChain confirms the
+     * address owns it (packages/chain holdsName, both nodes at one block). */
     // Public directory lookups; a room or inbox resolves many names at once.
     app.get(
       "/names/of/:address",

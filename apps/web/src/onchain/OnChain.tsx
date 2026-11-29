@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import {
+  NETWORK,
   checkTx,
   contractFacts,
   explorerAddress,
@@ -24,13 +25,13 @@ import {
 } from "@mizuhiki/chain";
 import { Button, Icon, Kicker, LockLine, Musubi, Skeleton, StatusChip, Wordmark } from "@mizuhiki/ui";
 import { SiteFooter } from "@/site/SiteFooter";
-import { API_URL } from "@/lib/api";
 import { PROOFS } from "@/landing/ProofCards";
 import s from "./onchain.module.css";
 import drill from "../../public/evidence/qday-drill.json";
 
 const DEMO = "aria";
-const RPC = `${API_URL}/chain/rpc`;
+/** QoreChain's own RPC: the committed bytes are hashed to the id asked for, so a wrong answer is caught (checkTx). */
+const RPC = NETWORK.rpc;
 const n = (v: bigint | number) => Number(v).toLocaleString("en-US");
 const short = (h: string, a = 10, b = 6) => (h.length > a + b + 1 ? `${h.slice(0, a)}…${b > 0 ? h.slice(-b) : ""}` : h);
 /** The chain names the sealing algorithm "mlkem1024"; people read it as ML-KEM-1024. */

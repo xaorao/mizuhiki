@@ -8,7 +8,7 @@
  * against its address, open it here and show it read-only.
  */
 import { useEffect, useState } from "react";
-import { pqKeyViaEvm } from "@mizuhiki/chain";
+import { pqKeyOnChain } from "@mizuhiki/chain";
 import { Icon, Musubi, Skeleton, Wordmark } from "@mizuhiki/ui";
 import { api, ApiFailure } from "@/lib/api";
 import { localStamp } from "./aggregate";
@@ -57,7 +57,7 @@ export function SnapshotView({ hash }: { hash: string }) {
         const parsed = SnapshotMetaSchema.safeParse(raw);
         if (!parsed.success) throw new SnapshotFailure("unverified", UNVERIFIED.detail);
         meta = parsed.data;
-        const key = await pqKeyViaEvm(meta.owner);
+        const key = await pqKeyOnChain(meta.owner);
         if (!snapshotSignedBy({ meta, hash, formId: frag.formId, key }))
           throw new SnapshotFailure("unverified", UNVERIFIED.detail);
       } catch (e) {

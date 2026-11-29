@@ -1,0 +1,249 @@
+{
+  "MizuhikiRegistry": {
+    "storage": [
+      {
+        "label": "nonceOf",
+        "slot": "0",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_uint256)"
+      },
+      {
+        "label": "ownerOfName",
+        "slot": "1",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_address)"
+      },
+      {
+        "label": "primaryName",
+        "slot": "2",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_bytes32)"
+      },
+      {
+        "label": "cardHashOf",
+        "slot": "3",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_bytes32)"
+      },
+      {
+        "label": "commitBlock",
+        "slot": "4",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_uint64)"
+      },
+      {
+        "label": "_anchors",
+        "slot": "5",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_struct(Anchor)89_storage)"
+      },
+      {
+        "label": "rooms",
+        "slot": "6",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_struct(Room)131_storage)"
+      },
+      {
+        "label": "roleOf",
+        "slot": "7",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_mapping(t_address,t_uint8))"
+      }
+    ],
+    "structs": {
+      "Anchor": [
+        {
+          "label": "by",
+          "slot": "0",
+          "offset": 0
+        },
+        {
+          "label": "at",
+          "slot": "0",
+          "offset": 20
+        },
+        {
+          "label": "blockNumber",
+          "slot": "1",
+          "offset": 0
+        },
+        {
+          "label": "kind",
+          "slot": "2",
+          "offset": 0
+        }
+      ],
+      "Room": [
+        {
+          "label": "owner",
+          "slot": "0",
+          "offset": 0
+        },
+        {
+          "label": "epoch",
+          "slot": "0",
+          "offset": 20
+        },
+        {
+          "label": "membershipHash",
+          "slot": "1",
+          "offset": 0
+        },
+        {
+          "label": "distributionHash",
+          "slot": "2",
+          "offset": 0
+        },
+        {
+          "label": "closed",
+          "slot": "3",
+          "offset": 0
+        }
+      ]
+    }
+  },
+  "CapsuleVault": {
+    "storage": [
+      {
+        "label": "nonceOf",
+        "slot": "0",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_uint256)"
+      },
+      {
+        "label": "_capsules",
+        "slot": "1",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_struct(Capsule)45_storage)"
+      },
+      {
+        "label": "_guardians",
+        "slot": "2",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_array(t_address)dyn_storage)"
+      },
+      {
+        "label": "isGuardian",
+        "slot": "3",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_mapping(t_address,t_bool))"
+      },
+      {
+        "label": "lastCheckIn",
+        "slot": "4",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_uint64)"
+      }
+    ],
+    "structs": {
+      "Capsule": [
+        {
+          "label": "owner",
+          "slot": "0",
+          "offset": 0
+        },
+        {
+          "label": "mode",
+          "slot": "0",
+          "offset": 20
+        },
+        {
+          "label": "status",
+          "slot": "0",
+          "offset": 21
+        },
+        {
+          "label": "threshold",
+          "slot": "0",
+          "offset": 22
+        },
+        {
+          "label": "releaseAt",
+          "slot": "0",
+          "offset": 23
+        },
+        {
+          "label": "waitSeconds",
+          "slot": "1",
+          "offset": 0
+        },
+        {
+          "label": "quietSeconds",
+          "slot": "1",
+          "offset": 8
+        },
+        {
+          "label": "accessSeconds",
+          "slot": "1",
+          "offset": 16
+        },
+        {
+          "label": "createdAt",
+          "slot": "1",
+          "offset": 24
+        },
+        {
+          "label": "requestedAt",
+          "slot": "2",
+          "offset": 0
+        },
+        {
+          "label": "releasedAt",
+          "slot": "2",
+          "offset": 8
+        },
+        {
+          "label": "requestedBy",
+          "slot": "3",
+          "offset": 0
+        },
+        {
+          "label": "planHash",
+          "slot": "4",
+          "offset": 0
+        }
+      ]
+    }
+  },
+  "AnchorBook": {
+    "storage": [
+      {
+        "label": "nonceOf",
+        "slot": "0",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_uint256)"
+      },
+      {
+        "label": "_anchors",
+        "slot": "1",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_mapping(t_address,t_struct(Anchor)13_storage))"
+      },
+      {
+        "label": "_anchorers",
+        "slot": "2",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_array(t_address)dyn_storage)"
+      }
+    ],
+    "structs": {
+      "Anchor": [
+        {
+          "label": "at",
+          "slot": "0",
+          "offset": 0
+        },
+        {
+          "label": "blockNumber",
+          "slot": "0",
+          "offset": 8
+        },
+        {
+          "label": "kind",
+          "slot": "1",
+          "offset": 0
+        }
+      ]
+    }
+  }
+}

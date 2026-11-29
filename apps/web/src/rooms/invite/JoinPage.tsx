@@ -144,7 +144,7 @@ export function JoinPage({ id }: { id: string }) {
     setBusy("join");
     setActionError(null);
     try {
-      const r = await joinWithInvite(await acct.token(), id, seed);
+      const r = await joinWithInvite(withToken(acct.account, await acct.token()), id, load.preview.roomId, seed);
       await rememberRoomCard(acct.account, r.roomId, load.card);
       await refresh();
       if (r.status === "pending")

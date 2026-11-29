@@ -80,6 +80,20 @@ export interface Derived {
   byId: Map<string, Line>;
   /** Members' permissions as last announced (the server's copy is in RoomDetail). */
   lastSeq: bigint;
+  /**
+   * Whether this member may bring people in (make invite links, suggest people), from the room's signed stream only:
+   * an owner or admin, or a member whose rights include "add" (every member's default until a signed change).
+   * The caller also checks they are a current member (epochMembers, proved on chain).
+   */
+  canAdd: (address: string) => boolean;
+  /** When this person last left or was removed, by the signed stream (an ISO time), or null. */
+  departedAt: (address: string) => string | null;
+  /** The signed settings messages that counted, oldest first, with their authors. */
+  settingsLog: { author: string; seq: bigint; approval: boolean; historyDefault: "share" | "hide" }[];
+  /** Lines whose author's key could not be read just now ("unchecked"): until they are, this view may be missing some. */
+  unchecked: number;
+  /** The signed rights changes that counted, oldest first: a "role" message's permissions, or all on "added". */
+  rightsLog: { author: string; seq: bigint; member: string; permissions: readonly Permission[] }[];
 }
 
 const SYSTEM = new Set(["info", "settings", "created", "added", "removed", "role", "rotated", "pin"]);
@@ -118,6 +132,10 @@ function roleTracker(members: MemberRow[], epochs: EpochRow[]) {
     },
     permsOf(address: string): Permission[] {
       return perms.get(address) ?? members.find((m) => m.address === address)?.permissions ?? [];
+    },
+    /** Rights from the signed stream alone: what a "role" message set, else everything (a member's default). */
+    signedPermsOf(address: string): readonly Permission[] {
+      return perms.get(address) ?? ALL_PERMISSIONS;
     },
     apply(body: RoomBody, author: string) {
       if (body.kind === "added") perms.set(body.member, [...ALL_PERMISSIONS]);
@@ -163,6 +181,9 @@ export function derive(lines: Line[], members: MemberRow[], epochs: EpochRow[]):
 
   // First pass: authority, reactions, pins, deletions.
   const trusted = new Set<string>();
+  const settingsLog: Derived["settingsLog"] = [];
+  const rightsLog: Derived["rightsLog"] = [];
+  const departed = new Map<string, string>();
   for (const l of lines) {
     if (l.seq > lastSeq) lastSeq = l.seq;
     const m = l.msg;
@@ -187,6 +208,16 @@ export function derive(lines: Line[], members: MemberRow[], epochs: EpochRow[]):
     if (b.kind === "left" && b.member !== m.author) continue;
     trusted.add(m.id);
     roles.apply(b, m.author);
+    if (b.kind === "settings")
+      settingsLog.push({ author: m.author, seq: l.seq, approval: b.approval, historyDefault: b.historyDefault });
+    if (b.kind === "role")
+      rightsLog.push({ author: m.author, seq: l.seq, member: b.member, permissions: b.permissions });
+    if (b.kind === "added")
+      rightsLog.push({ author: m.author, seq: l.seq, member: b.member, permissions: ALL_PERMISSIONS });
+    if (b.kind === "removed" || b.kind === "left") {
+      const was = departed.get(b.member);
+      if (!was || Date.parse(m.sentAt) > Date.parse(was)) departed.set(b.member, m.sentAt);
+    }
     if (b.kind === "reaction") {
       const per = reactions.get(b.target) ?? new Map<string, Set<string>>();
       const set = per.get(b.emoji) ?? new Set<string>();
@@ -400,7 +431,24 @@ export function derive(lines: Line[], members: MemberRow[], epochs: EpochRow[]):
     })
     .sort((a, b) => (a.line.seq < b.line.seq ? 1 : -1));
 
-  return { info, items, pinned, actions: actions.reverse(), files: files.reverse(), byId, lastSeq };
+  const canAdd = (address: string) => {
+    const r = roles.roleOf(address);
+    return r === "owner" || r === "admin" || roles.signedPermsOf(address).includes("add");
+  };
+  return {
+    info,
+    items,
+    pinned,
+    actions: actions.reverse(),
+    files: files.reverse(),
+    byId,
+    lastSeq,
+    canAdd,
+    departedAt: (address: string) => departed.get(address) ?? null,
+    unchecked: lines.filter((l) => l.problem === "unchecked").length,
+    settingsLog,
+    rightsLog,
+  };
 }
 
 export function snippetOf(b: RoomBody): string {

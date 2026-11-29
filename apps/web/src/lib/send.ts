@@ -23,7 +23,7 @@ import {
   type FileFacts,
   type RecipientCard,
 } from "@mizuhiki/core";
-import { resolveOwner } from "@mizuhiki/chain";
+import { resolveOwnerChecked, type NodeCheck } from "@mizuhiki/chain";
 import type { Account } from "@/account/AccountProvider";
 import { api, ApiFailure } from "@/lib/api";
 import { passRecipients } from "@/lib/passKeys";
@@ -72,6 +72,17 @@ export interface SendResult {
   signedBy?: string;
   /** A file request upload that arrived after the deadline (late uploads allowed). */
   late?: boolean;
+  /** How the recipient's keys were checked on QoreChain (ARCHITECTURE 8k). */
+  keyCheck?: NodeCheck;
+}
+
+/** The receipt's line for how the keys were checked. */
+export function keyCheckLine(c: NodeCheck | undefined): string | null {
+  if (!c) return null;
+  const at = c.height.toLocaleString("en-US");
+  return c.nodes === 2
+    ? `On both QoreChain nodes at block ${at}, read by this browser`
+    : `On one QoreChain node at block ${at}, read by this browser: the other did not answer and you chose to go on`;
 }
 
 export class SendFailure extends Error {
@@ -139,7 +150,7 @@ export async function sendSealed(args: {
       );
     args.onStep("keys", 0.05);
     const card = to.card ?? (await cardOf(to.address));
-    const recipient = await resolveOwner(to.address, card);
+    const { recipient, check: keyCheck } = await resolveOwnerChecked(to.address, card);
     signal?.throwIfAborted();
 
     const cfg = await api.get<{ powBits: number; chunkBytes: number; maxChunks: number }>("/drop/config");
@@ -237,6 +248,7 @@ export async function sendSealed(args: {
       files: facts.length,
       ...(sender ? { signedBy: sender.signer } : {}),
       ...(r.late ? { late: true } : {}),
+      keyCheck,
     };
   } catch (e) {
     return fail(e, "This browser could not seal it. Reload and try again.");

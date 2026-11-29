@@ -21,7 +21,11 @@ import {
   encryptFile,
   fromBase64Url,
   fromUtf8,
+  InviteRecordSchema,
+  JoinRequestSchema,
+  SuggestionSchema,
   linkKeys,
+  linkSigner,
   membershipHash,
   newLinkSeed,
   nextBatchIndex,
@@ -33,12 +37,21 @@ import {
   safetyPhrase,
   sealItem,
   sha256Hex,
+  signRecord,
   signRoomMessage,
+  signWithLink,
   toBase64Url,
   toHex,
   utf8,
+  verifyLinkSignature,
+  verifyRecord,
   verifyRoomMessage,
   type FileFacts,
+  type InviteRecord,
+  type JoinProof,
+  type JoinRequest as SignedJoinRequest,
+  type Signed,
+  type Suggestion,
   type MemberEntry,
   type Permission,
   type RoomBody,
@@ -47,18 +60,28 @@ import {
 } from "@mizuhiki/core";
 import { EpochKeyManager, openBatch, openEpochKey, sealBatch, type EpochKey } from "@qorechain/qoreseal";
 import { parseAddress } from "@qorechain/qoresign";
-import { derive } from "./derive";
+import { hexToBigInt, hexToString, stringToHex, toHex as hexOfNumber, type Hex } from "viem";
+import { derive, type Derived } from "./derive";
 import {
   cardHashOnChain,
   closeRoomOnChain,
+  addNote,
+  chainNow,
   createRoomOnChain,
-  pqKeyViaEvm,
+  holdsName,
+  isNodesDisagree,
+  isUnreachable,
+  pqKeyChecked,
+  readNotes,
+  readRoom,
   resolveOwner,
+  roleOnChain,
   rotateRoomOnChain,
   ROOM_ROLE,
   setRoleOnChain,
   transferRoomOnChain,
   ownerOfName,
+  type ReadOpts,
 } from "@mizuhiki/chain";
 import type { Account } from "@/account/AccountProvider";
 import { api, ApiFailure } from "@/lib/api";
@@ -139,6 +162,8 @@ export interface JoinRequest {
   inviteId: string;
   status: "pending" | "approved" | "declined";
   at: string;
+  /** What proves it (core roomjoin.ts); checked on this device by provenRequests before anyone is let in. */
+  proof: JoinProof | null;
 }
 
 export interface InviteRow {
@@ -320,34 +345,60 @@ const sortedKeys = (m: Map<bigint, Uint8Array>): EpochKey[] =>
 
 // ---- people -------------------------------------------------------------------------------
 
-const nameCache = new Map<string, Promise<string | null>>();
+/** Checked names, kept a few minutes (a name can be released or move to another account). */
+const nameCache = new Map<string, { at: number; p: Promise<string | null> }>();
+const NAME_TTL_MS = 5 * 60_000;
+/**
+ * The @name to show for an address. Mizuhiki's server suggests one; it is shown only if QoreChain says this address
+ * owns it (holdsName, both nodes at one block), so the server cannot put someone else's name on an account. Read for
+ * display only, so never on one node and never a question; a name that cannot be checked just now is not shown.
+ */
 export function nameOf(address: string): Promise<string | null> {
-  let p = nameCache.get(address);
-  if (!p) {
-    p = api
-      .get<{ name: string | null }>(`/names/of/${address}`)
-      .then((r) => r.name)
-      .catch(() => {
-        // A failed lookup is not "no name": forget it so the next render asks again.
-        nameCache.delete(address);
-        return null;
-      });
-    nameCache.set(address, p);
-  }
+  const hit = nameCache.get(address);
+  if (hit && Date.now() - hit.at < NAME_TTL_MS) return hit.p;
+  const p = api
+    .get<{ name: string | null }>(`/names/of/${address}`)
+    .then(async (r) => {
+      const name = r.name;
+      if (!name) return null;
+      // A check that could not be made just now (a node busy or down) is tried twice more before the address shows.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return (await holdsName(name, address, { oneNode: "never" })) ? name : null;
+        } catch (e) {
+          if (attempt >= 2) throw e;
+          await new Promise((ok) => setTimeout(ok, 1500 * (attempt + 1)));
+        }
+      }
+    })
+    .catch(() => {
+      // A failed lookup is not "no name": forget it so the next render asks again.
+      nameCache.delete(address);
+      return null;
+    });
+  nameCache.set(address, { at: Date.now(), p });
   return p;
 }
 
 export const shortAddress = (a: string) => `${a.slice(0, 8)}…${a.slice(-4)}`;
 
+/**
+ * An account's proven ML-DSA-87 key, or null if QoreChain holds none. Keys both nodes agreed on are kept for the tab.
+ * Read whenever a room's messages are checked, which nobody asks for: never on one node, never a question. A read that
+ * fails (a node down, the queue busy) throws, so it is never mistaken for "no key".
+ */
 const pqCache = new Map<string, Promise<Uint8Array | null>>();
 function pqKey(address: string): Promise<Uint8Array | null> {
   let p = pqCache.get(address);
   if (!p) {
-    p = pqKeyViaEvm(address)
-      .then((k) => (k.registered && k.publicKey && k.possessionProven ? k.publicKey : null))
-      .catch(() => {
+    p = pqKeyChecked(address, { oneNode: "never" })
+      .then(({ key: k, check }) => {
+        if (check.nodes !== 2) pqCache.delete(address);
+        return k.registered && k.publicKey && k.possessionProven ? k.publicKey : null;
+      })
+      .catch((e: unknown) => {
         pqCache.delete(address);
-        return null;
+        throw e;
       });
     pqCache.set(address, p);
   }
@@ -370,11 +421,11 @@ export async function verifiedPhrases(account: Account): Promise<Record<string, 
   return (await readLocal<Record<string, string>>(account, "verified")) ?? {};
 }
 
-async function recipientsOf(addresses: string[]) {
+async function recipientsOf(addresses: string[], reads: ReadOpts = {}) {
   const out: Record<string, Awaited<ReturnType<typeof resolveOwner>>> = {};
   for (const a of addresses) {
     try {
-      out[a] = await resolveOwner(a, await cardOf(a));
+      out[a] = await resolveOwner(a, await cardOf(a), reads);
     } catch (e) {
       const who = (await nameOf(a)) ?? shortAddress(a);
       throw new RoomError(
@@ -397,7 +448,8 @@ export interface Line {
   /** Set when the message opened and its signature checked out. */
   msg?: { id: string; author: string; sentAt: string; body: RoomBody };
   /** Why it could not be shown. */
-  problem?: "no-key" | "bad-signature" | "damaged" | "not-member";
+  /** "unchecked": the author's key could not be read from QoreChain just now; checked again on the next load. */
+  problem?: "no-key" | "unchecked" | "bad-signature" | "damaged" | "not-member";
 }
 
 const pending = new Map<string, Promise<unknown>>();
@@ -415,9 +467,14 @@ async function openLine(roomId: string, keys: Map<bigint, Uint8Array>, row: Batc
   } catch {
     return { ...base, problem: "damaged" };
   }
+  let pq: Uint8Array | null;
   try {
-    const pq = await pqKey(msg.signer);
-    if (!pq) return { ...base, problem: "bad-signature" };
+    pq = await pqKey(msg.signer);
+  } catch {
+    return { ...base, problem: "unchecked" };
+  }
+  if (!pq) return { ...base, problem: "bad-signature" };
+  try {
     const body = verifyRoomMessage(msg, { roomId, epoch: BigInt(row.epoch), pqPublicKey: pq });
     return { ...base, msg: { id: body.msgId, author: msg.signer, sentAt: body.sentAt, body: body.body } };
   } catch {
@@ -434,8 +491,8 @@ export async function loadLines(
   const stored = (await readLocal<Array<Omit<Line, "seq"> & { seq: string }>>(account, `lines:${roomId}`)) ?? [];
   const lines = new Map<string, Line>(stored.map((l) => [l.hash, { ...l, seq: BigInt(l.seq) }]));
   let after = stored.reduce((m, l) => (BigInt(l.seq) > m ? BigInt(l.seq) : m), 0n);
-  // Lines that failed for lack of a key are retried after the keys refresh.
-  const retry = [...lines.values()].filter((l) => l.problem === "no-key");
+  // Lines that failed for lack of a key, or whose author's key could not be read, are tried again.
+  const retry = [...lines.values()].filter((l) => l.problem === "no-key" || l.problem === "unchecked");
   let keys = await roomKeys(account, roomId, false, first?.keys);
   // A page the caller already has (from /sync) is used only if it starts where the local copy ends.
   let prefetched = first && first.after === after ? { batches: first.batches, more: first.more } : undefined;
@@ -670,6 +727,8 @@ export async function createRoom(
     restrictSaving: a.restrictSaving,
     historyDefault: a.historyDefault,
   });
+  // Letting people in without asking is also written on QoreChain, where the server cannot hide a later change back.
+  if (!a.approval) await addNote(account.owner, approvalScope(id), approvalValue(false, a.historyDefault));
   return id;
 }
 
@@ -680,6 +739,23 @@ export interface Change {
   reason: string;
   /** Post no "rotated" note (the caller announces it). */
   quiet?: boolean;
+  /**
+   * How the chain reads may go if a node is down. A change someone is making asks them (the default); a change the
+   * device makes by itself (after someone left, or letting invited people in) passes "never" and waits instead.
+   */
+  reads?: ReadOpts;
+}
+
+/** Reads for changes the device makes by itself: never on one node, and never a question (ARCHITECTURE 8k). */
+const UNWATCHED: ReadOpts = { oneNode: "never" };
+
+/**
+ * The people the current epoch's room key was sealed to, which is the list QoreChain's membership hash covers: every
+ * active member, plus anyone who left during this epoch (the key changes without them the next time an admin opens
+ * the room). Removing someone always changes the key at once, so a removed member is never in it.
+ */
+export function epochMembers(detail: Pick<RoomDetail, "epoch" | "members">): MemberRow[] {
+  return detail.members.filter((m) => m.status === "active" || (m.status === "left" && m.lastEpoch === detail.epoch));
 }
 
 /** Add or remove people: a new epoch key, sealed to the new member list, recorded on chain. */
@@ -708,13 +784,28 @@ export async function changeMembers(
     ...add.map((x) => ({ address: x.address, role: "member" as const })),
   ];
   onStep("keys");
+  // The member list comes from Mizuhiki's server; the room key is sealed to it only if it is the list QoreChain
+  // holds the hash of for this epoch (read on both nodes, ARCHITECTURE 8k), so a server cannot slip someone in.
+  const onChain = await readRoom(roomIdBytes32(roomId), change.reads);
+  const listed = epochMembers(detail);
+  if (
+    onChain.epoch !== BigInt(detail.epoch) ||
+    onChain.membershipHash.toLowerCase() !== membershipHash(roomId, onChain.epoch, listed).toLowerCase()
+  )
+    throw new RoomError(
+      "The member list Mizuhiki's server gave does not match the one recorded on QoreChain, so nothing was sealed. Reopen the room and try again.",
+      "MISMATCH",
+    );
   const current = derive(await loadLines(account, roomId), detail.members, detail.epochs).info;
   const keys = await roomKeys(account, roomId, true);
   const history = sortedKeys(keys);
   const last = history[history.length - 1];
   if (!last || last.epoch !== BigInt(detail.epoch))
     throw new RoomError("This device does not hold the room's current key. Reopen the room and try again.", "NO_KEY");
-  const recipients = await recipientsOf(next.map((m) => m.address));
+  const recipients = await recipientsOf(
+    next.map((m) => m.address),
+    change.reads,
+  );
   onStep("seal");
   const manager = new EpochKeyManager({
     chainId: CHAIN_ID,
@@ -739,6 +830,10 @@ export async function changeMembers(
   }
   onStep("chain");
   const rid = roomIdBytes32(roomId);
+  // A removal or block is first a note on QoreChain, so no proof from before it is ever reused to bring them back,
+  // whatever the server delivers of the room's messages. Written before the key changes: a note only restricts, and a
+  // failure here stops the change before anything moved, never between the chain and this device.
+  for (const r of remove) await memberNote(account, roomId, r.blocked ? GONE.blocked : GONE.removed, r.address);
   for (const r of remove) {
     const m = detail.members.find((x) => x.address === r.address);
     if (m?.role === "admin")
@@ -804,20 +899,260 @@ export async function changeMembers(
 export async function rotateAfterLeave(account: Tokened, roomId: string): Promise<number> {
   const detail = await getRoom(account, roomId);
   const gone = detail.members.filter((m) => m.status === "left" && m.lastEpoch === detail.epoch);
-  const epoch = await changeMembers(account, roomId, { reason: "left", quiet: true });
+  const epoch = await changeMembers(account, roomId, { reason: "left", quiet: true, reads: UNWATCHED });
   for (const g of gone) await postMessage(account, roomId, { kind: "rotated", reason: `left:${g.address}` });
   return epoch;
 }
 
-/** Let pending requests in automatically (rooms with approval off), using the room's default history choice. */
-export async function admitWaiting(account: Tokened, roomId: string, history: "share" | "hide"): Promise<number> {
-  const r = await api.get<{ requests: JoinRequest[] }>(`/rooms/${roomId}/requests`, T(account));
-  if (r.requests.length === 0) return 0;
+// ---- room facts on QoreChain (notes, packages/chain notes.ts) ----------------------------------------------------
+// Facts the server must not hide or roll back. Each note's 32-byte value packs a small number above a 160-bit account.
+
+const approvalScope = (roomId: string) => `room:${roomId}:approval`;
+const revokedScope = (roomId: string) => `room:${roomId}:revoked-links`;
+const membersScope = (roomId: string) => `room:${roomId}:members`;
+const rightsScope = (roomId: string) => `room:${roomId}:rights`;
+const word = (n: bigint) => hexOfNumber(n, { size: 32 });
+const packed = (flag: bigint, account: string) => word((flag << 160n) | BigInt(evm(account)));
+const unpack = (v: Hex) => ({ flag: hexToBigInt(v) >> 160n, account: hexToBigInt(v) & ((1n << 160n) - 1n) });
+const isAccount = (v: Hex, address: string) => unpack(v).account === BigInt(evm(address));
+
+/** Approval note values: bit 0 approval needed, bit 1 share past messages when letting people in without asking. */
+const approvalValue = (approval: boolean, history: "share" | "hide") =>
+  word((approval ? 1n : 0n) | (history === "share" ? 2n : 0n));
+/** Member note flags. "left" counts only from the person themselves. */
+const GONE = { removed: 1n, blocked: 2n, unblocked: 3n, left: 4n } as const;
+const rightsMask = (p: readonly Permission[]) =>
+  PERMISSIONS.reduce((m, x, i) => (p.includes(x) ? m | (1n << BigInt(i)) : m), 0n);
+const rightsOfMask = (m: bigint): Permission[] => PERMISSIONS.filter((_, i) => (m >> BigInt(i)) & 1n);
+
+/** Of these members, the ones QoreChain holds as the room's owner or an admin now (`roleOf`). */
+async function chainAdmins(roomId: string, members: string[], reads: ReadOpts = {}): Promise<Set<string>> {
+  const rid = roomIdBytes32(roomId);
+  const roles = await Promise.all(members.map((m) => roleOnChain(rid, evm(m), reads)));
+  return new Set(members.filter((_, i) => (roles[i] ?? 0) >= ROOM_ROLE.admin));
+}
+
+/** Every note these authors wrote in a scope, newest last (by block time, then entry number). */
+async function notesBy(authors: Iterable<string>, scope: string, reads: ReadOpts) {
+  const list = [...new Set(authors)];
+  const each = await Promise.all(list.map((a) => readNotes(a, scope, reads)));
+  const all = each.flatMap((notes, i) => notes.map((x) => ({ author: list[i] ?? "", ...x })));
+  return all.sort((x, y) => (x.at === y.at ? x.n - y.n : x.at < y.at ? -1 : 1));
+}
+
+/**
+ * Whether new members need an admin's approval, and the history choice for letting people in without asking, by the
+ * newest note any of these admins wrote on QoreChain. No note at all (a room from before notes) counts as approval
+ * needed: nobody is let in without asking unless QoreChain says so.
+ */
+async function approvalOnChain(
+  roomId: string,
+  admins: Set<string>,
+  reads: ReadOpts = {},
+): Promise<{ approval: boolean; history: "share" | "hide" }> {
+  const newest = (await notesBy(admins, approvalScope(roomId), reads)).at(-1);
+  if (!newest) return { approval: true, history: "hide" };
+  const v = hexToBigInt(newest.value);
+  return { approval: (v & 1n) === 1n, history: (v & 2n) === 2n ? "share" : "hide" };
+}
+
+/** Links revoked on QoreChain by these members: the room's on-chain admins and each link's own creator. */
+async function revokedOnChain(roomId: string, by: Set<string>, reads: ReadOpts = {}): Promise<Set<string>> {
+  return new Set(
+    (await notesBy(by, revokedScope(roomId), reads)).map((x) => hexToString(x.value, { size: 32 }).replace(/\0+$/, "")),
+  );
+}
+
+/** Write a member note (best effort for a leave, which must not fail because QoreChain is slow). */
+const memberNote = (account: Tokened, roomId: string, flag: bigint, who: string) =>
+  addNote(account.owner, membersScope(roomId), packed(flag, who));
+
+/**
+ * The join requests this device may act on, each proved here and never taken on the server's word (core roomjoin.ts,
+ * ARCHITECTURE 8k).
+ *
+ * - The current member list must match the membership hash on chain first.
+ * - Who may bring people in: a current member who is the owner or an admin on QoreChain (`roleOf`), or whose rights
+ *   include "add" by the room's signed stream, counting only rights changes signed by an on-chain admin.
+ * - Through a link: the invite record signed by such a member, the request by the person asking, and the request's
+ *   bytes again by the link's own key, all against keys on QoreChain; the link not revoked on QoreChain.
+ * - Suggested: signed by such a member.
+ * - Never older than this person's last departure in the signed stream (a proof from before they were removed or left
+ *   is not reused), and never dated ahead of QoreChain's clock.
+ *
+ * `auto` is what may be let in without asking: only when QoreChain's newest approval note says approval is off, and
+ * for a link, only while the link has not expired by QoreChain's clock. Everything else waits for an admin, or (if not
+ * proved at all) is left out so it can be neither approved nor let in.
+ */
+const MAX_CHECKED = 50;
+
+export async function provenRequests(
+  roomId: string,
+  detail: RoomDetail,
+  derived: Derived,
+  requests: JoinRequest[],
+  reads: ReadOpts = {},
+): Promise<{ proven: JoinRequest[]; unproven: JoinRequest[]; auto: JoinRequest[]; historyDefault: "share" | "hide" }> {
+  // At most 50 requests are checked in one run (each costs chain reads), oldest first by their own signed time, so a
+  // server cannot crowd out real ones by putting requests that prove nothing first; the rest wait for the next run.
+  const signedAt = (q: JoinRequest) => {
+    const at =
+      q.proof?.kind === "link"
+        ? (q.proof.request.body as { at?: unknown }).at
+        : q.proof?.kind === "suggested"
+          ? (q.proof.suggestion.body as { at?: unknown }).at
+          : undefined;
+    const t = typeof at === "string" ? Date.parse(at) : NaN;
+    return Number.isFinite(t) ? t : Infinity;
+  };
+  const ordered = [...requests].sort((x, y) => signedAt(x) - signedAt(y));
+  const waiting = ordered.slice(MAX_CHECKED);
+  requests = ordered.slice(0, MAX_CHECKED);
+  const none = { proven: [], unproven: [...requests, ...waiting], auto: [], historyDefault: "hide" as const };
+  if (requests.length === 0) return { ...none, unproven: waiting };
+  // Some lines could not be checked yet (a removal could be among them): prove nothing until they are.
+  if (derived.unchecked > 0) return none;
+  const onChain = await readRoom(roomIdBytes32(roomId), reads);
+  const current = epochMembers(detail);
+  if (
+    onChain.epoch !== BigInt(detail.epoch) ||
+    onChain.membershipHash.toLowerCase() !== membershipHash(roomId, onChain.epoch, current).toLowerCase()
+  )
+    return none;
+  const activeList = current.filter((m) => m.status === "active").map((m) => m.address);
+  const active = new Set(activeList);
+  const admins = await chainAdmins(roomId, activeList, reads);
+  // Rights: the newest rights note an on-chain admin wrote about this member; else the signed stream, counting only
+  // changes an on-chain admin signed; everyone starts with all.
+  const rightsNotes = await notesBy(admins, rightsScope(roomId), reads);
+  const rightsOf = (a: string): readonly Permission[] => {
+    const note = rightsNotes.filter((x) => isAccount(x.value, a)).at(-1);
+    if (note) return rightsOfMask(unpack(note.value).flag);
+    let r: readonly Permission[] = PERMISSIONS;
+    for (const x of derived.rightsLog) if (x.member === a && admins.has(x.author)) r = x.permissions;
+    return r;
+  };
+  const mayAdd = (a: string) => active.has(a) && (admins.has(a) || rightsOf(a).includes("add"));
+  const now = await chainNow(reads);
+  const notFuture = (iso: string) => Date.parse(iso) / 1000 <= Number(now) + 300;
+  // Departures and blocks, from notes on QoreChain (an admin's removal or block, the person's own leave) and from the
+  // signed stream: a proof dated before the last one is not reused, and a blocked address is not let in at all.
+  const memberNotes = await notesBy(
+    new Set([...admins, ...requests.map((q) => q.address)]),
+    membersScope(roomId),
+    reads,
+  );
+  const goneAt = (address: string) =>
+    memberNotes
+      .filter((x) => isAccount(x.value, address))
+      .filter((x) => {
+        const f = unpack(x.value).flag;
+        return (
+          (admins.has(x.author) && (f === GONE.removed || f === GONE.blocked)) ||
+          (f === GONE.left && x.author === address)
+        );
+      })
+      .reduce((m, x) => (x.at > m ? x.at : m), 0n);
+  const blocked = (address: string) => {
+    const last = memberNotes
+      .filter((x) => admins.has(x.author) && isAccount(x.value, address))
+      .filter((x) => [GONE.blocked, GONE.unblocked].includes(unpack(x.value).flag as never))
+      .at(-1);
+    return last !== undefined && unpack(last.value).flag === GONE.blocked;
+  };
+  const afterDeparture = (address: string, iso: string) => {
+    const t = Date.parse(iso);
+    const left = derived.departedAt(address);
+    if (left && t <= Date.parse(left)) return false;
+    if (blocked(address)) return false;
+    return BigInt(Math.floor(t / 1000)) > goneAt(address);
+  };
+  const keys = new Map<string, Promise<Uint8Array | null>>();
+  const keyOf = (a: string) => {
+    let k = keys.get(a);
+    if (!k) {
+      k = pqKeyChecked(a, reads).then(({ key }) =>
+        key.registered && key.publicKey && key.possessionProven ? key.publicKey : null,
+      );
+      keys.set(a, k);
+    }
+    return k;
+  };
+  const signedBy = async <T>(rec: Signed<T>, signer: string): Promise<T | null> => {
+    const key = await keyOf(signer);
+    if (!key || rec.signer !== signer) return null;
+    try {
+      return verifyRecord(rec, { kind: "room", signer, pqPublicKey: key });
+    } catch {
+      return null;
+    }
+  };
+  // Who may revoke a link: an on-chain admin, or the member who made it.
+  const inviters = new Set<string>(admins);
+  for (const q of requests) if (q.proof?.kind === "link") inviters.add(q.proof.invite.signer);
+  const revoked = await revokedOnChain(roomId, inviters, reads);
+  // What a request proves: null (nothing), or whether it may also be let in without asking.
+  const check = async (q: JoinRequest): Promise<null | { autoOk: boolean }> => {
+    const p = q.proof;
+    if (!p) return null;
+    if (p.kind === "suggested") {
+      const s = SuggestionSchema.safeParse(await signedBy(p.suggestion, p.suggestion.signer));
+      if (!s.success || s.data.by !== p.suggestion.signer || s.data.address !== q.address || s.data.roomId !== roomId)
+        return null;
+      if (!mayAdd(s.data.by) || !notFuture(s.data.at) || !afterDeparture(q.address, s.data.at)) return null;
+      return { autoOk: true };
+    }
+    const inv = InviteRecordSchema.safeParse(await signedBy(p.invite, p.invite.signer));
+    if (!inv.success || inv.data.createdBy !== p.invite.signer || inv.data.roomId !== roomId) return null;
+    if (!mayAdd(inv.data.createdBy) || revoked.has(inv.data.invite)) return null;
+    const req = JoinRequestSchema.safeParse(await signedBy(p.request, q.address));
+    if (!req.success || req.data.address !== q.address || req.data.roomId !== roomId) return null;
+    if (req.data.invite !== inv.data.invite || q.inviteId !== inv.data.invite) return null;
+    if (!notFuture(req.data.at) || !afterDeparture(q.address, req.data.at)) return null;
+    if (inv.data.expiresAt && Date.parse(req.data.at) > Date.parse(inv.data.expiresAt)) return null;
+    if (!verifyLinkSignature(inv.data.linkKey, req.data, p.linkSignature)) return null;
+    // Automatic admission keeps to the link's expiry by QoreChain's clock, not by the time the joiner wrote.
+    return { autoOk: !inv.data.expiresAt || Number(now) <= Date.parse(inv.data.expiresAt) / 1000 };
+  };
+  const results = await Promise.all(
+    requests.map((q) =>
+      check(q).catch((e: unknown) => {
+        // QoreChain not answering is not a forgery: say so rather than drop the request as unproven.
+        if (isUnreachable(e) || isNodesDisagree(e)) throw e;
+        return null;
+      }),
+    ),
+  );
+  const proven = requests.filter((_, i) => results[i]);
+  const onChainSetting = await approvalOnChain(roomId, admins, reads);
+  return {
+    proven,
+    unproven: [...requests.filter((_, i) => !results[i]), ...waiting],
+    auto: onChainSetting.approval ? [] : requests.filter((_, i) => results[i]?.autoOk),
+    historyDefault: onChainSetting.history,
+  };
+}
+
+/**
+ * Let proven pending requests in automatically (rooms whose signed settings turn approval off), using the room's
+ * default history choice. Only requests provenRequests accepted ever reach here.
+ */
+export async function admitWaiting(
+  account: Tokened,
+  roomId: string,
+  history: "share" | "hide",
+  proven: JoinRequest[],
+): Promise<number> {
+  // Only people not already in: an admission another device (or this one, a moment ago) made is not made again.
+  const now = await getRoom(account, roomId);
+  const waiting = proven.filter((q) => !now.members.some((m) => m.address === q.address && m.status === "active"));
+  if (waiting.length === 0) return 0;
   await changeMembers(account, roomId, {
-    add: r.requests.map((q) => ({ address: q.address, history })),
+    add: waiting.map((q) => ({ address: q.address, history })),
     reason: "joined",
+    reads: UNWATCHED,
   });
-  return r.requests.length;
+  return waiting.length;
 }
 
 export async function setRole(
@@ -841,6 +1176,8 @@ export async function setRole(
   }
   await api.post(`/rooms/${roomId}/role`, { member, role, permissions }, T(account));
   await postMessage(account, roomId, { kind: "role", member, role, permissions });
+  // Rights decide who may bring people in, so they are also a note the server cannot hide.
+  await addNote(account.owner, rightsScope(roomId), packed(rightsMask(permissions), member));
 }
 
 export async function transferOwnership(account: Tokened, roomId: string, newOwner: string): Promise<void> {
@@ -857,6 +1194,9 @@ export async function deleteRoom(account: Tokened, roomId: string): Promise<void
 export async function leaveRoom(account: Tokened, roomId: string): Promise<void> {
   await postMessage(account, roomId, { kind: "left", member: account.owner.address }).catch(() => undefined);
   await api.post(`/rooms/${roomId}/leave`, {}, T(account));
+  // So an old request of theirs is never reused to bring them back. Best effort: leaving must not wait on QoreChain,
+  // and the signed "left" message still counts.
+  await memberNote(account, roomId, GONE.left, account.owner.address).catch(() => undefined);
 }
 
 export async function saveSettings(
@@ -864,6 +1204,26 @@ export async function saveSettings(
   roomId: string,
   s: { approval: boolean; autoDeleteSeconds: number; restrictSaving: boolean; historyDefault: "share" | "hide" },
 ): Promise<void> {
+  // The approval switch and history choice are decided on QoreChain (approvalOnChain), so their note is written first:
+  // a failure there leaves every setting as it was. It is compared with the newest note of every on-chain admin, from
+  // a member list first checked against QoreChain (so the server cannot leave out an admin whose note would decide it).
+  const d = await getRoom(account, roomId);
+  const onChain = await readRoom(roomIdBytes32(roomId));
+  const listed = epochMembers(d);
+  if (
+    onChain.epoch !== BigInt(d.epoch) ||
+    onChain.membershipHash.toLowerCase() !== membershipHash(roomId, onChain.epoch, listed).toLowerCase()
+  )
+    throw new RoomError(
+      "The member list Mizuhiki's server gave does not match the one recorded on QoreChain, so nothing was saved. Reopen the room and try again.",
+      "MISMATCH",
+    );
+  const admins = await chainAdmins(roomId, [
+    ...new Set([account.owner.address, ...listed.filter((m) => m.status === "active").map((m) => m.address)]),
+  ]);
+  const now = await approvalOnChain(roomId, admins);
+  if (now.approval !== s.approval || (!s.approval && now.history !== s.historyDefault))
+    await addNote(account.owner, approvalScope(roomId), approvalValue(s.approval, s.historyDefault));
   await api.post(
     `/rooms/${roomId}/settings`,
     { approval: s.approval, autoDeleteSeconds: s.autoDeleteSeconds },
@@ -921,14 +1281,38 @@ export const getRequests = (account: Tokened, roomId: string) =>
   api.get<{ requests: JoinRequest[] }>(`/rooms/${roomId}/requests`, T(account));
 export const declineRequest = (account: Tokened, roomId: string, address: string) =>
   api.patch(`/rooms/${roomId}/requests/${address}`, { status: "declined" }, T(account));
+/** Suggest people to the admins, each suggestion signed by this member (roomjoin.ts). */
 export const suggestMembers = (account: Tokened, roomId: string, addresses: string[]) =>
-  api.post(`/rooms/${roomId}/requests`, { addresses }, T(account));
+  api.post(
+    `/rooms/${roomId}/requests`,
+    {
+      suggestions: addresses.map((address) =>
+        signRecord<Suggestion>({
+          kind: "room",
+          body: SuggestionSchema.parse({
+            type: "suggest",
+            roomId,
+            address,
+            by: account.owner.address,
+            at: new Date().toISOString(),
+          }),
+          signer: account.owner.address,
+          classical: account.keys.classical,
+          pq: account.keys.pq,
+        }),
+      ),
+    },
+    T(account),
+  );
 export const markRead = (account: Tokened, roomId: string, seq: bigint) =>
   api.post(`/rooms/${roomId}/read`, { seq: seq.toString() }, T(account));
 export const setMuted = (account: Tokened, roomId: string, muted: boolean) =>
   api.patch(`/rooms/${roomId}/me`, { muted }, T(account));
-export const unblock = (account: Tokened, roomId: string, address: string) =>
-  api.del(`/rooms/${roomId}/blocked/${address}`, T(account));
+/** Unblock: the server lifts it, and an unblock note on QoreChain lets their new requests count again. */
+export async function unblock(account: Tokened, roomId: string, address: string): Promise<void> {
+  await api.del(`/rooms/${roomId}/blocked/${address}`, T(account));
+  await memberNote(account, roomId, GONE.unblocked, address);
+}
 export const forgetRoom = (account: Tokened, roomId: string) => api.del(`/rooms/${roomId}/me`, T(account));
 export const cancelRequest = (account: Tokened, roomId: string) => api.del(`/rooms/${roomId}/requests/me`, T(account));
 
@@ -957,6 +1341,21 @@ export async function createInvite(
 ): Promise<{ id: string; url: string }> {
   const id = toHex(randomBytes(10));
   const seed = newLinkSeed();
+  // The link's own signing key, named in a record the inviter signs: a join proves it holds the link (roomjoin.ts).
+  const record = signRecord<InviteRecord>({
+    kind: "room",
+    body: InviteRecordSchema.parse({
+      type: "invite-link",
+      roomId,
+      invite: id,
+      linkKey: toHex(linkSigner(seed).publicKey),
+      createdBy: account.owner.address,
+      expiresAt: o.expiresAt?.toISOString() ?? null,
+    }),
+    signer: account.owner.address,
+    classical: account.keys.classical,
+    pq: account.keys.pq,
+  });
   const sealed = sealItem({
     purpose: Purpose.roomInvite(id),
     readers: [publicRecipient(linkKeys(seed))],
@@ -972,6 +1371,7 @@ export async function createInvite(
       primary: o.primary,
       expiresAt: o.expiresAt?.toISOString() ?? null,
       maxUses: o.maxUses,
+      record,
     },
     T(account),
   );
@@ -983,8 +1383,14 @@ export const inviteUrl = (id: string, seed: Uint8Array) =>
 
 export const listInvites = (account: Tokened, roomId: string) =>
   api.get<{ invites: InviteRow[] }>(`/rooms/${roomId}/invites`, T(account));
-export const revokeInvite = (account: Tokened, roomId: string, id: string) =>
-  api.patch(`/rooms/${roomId}/invites/${id}`, { revoked: true }, T(account));
+/**
+ * Revoke a link: the server stops it, and the revocation is also written on QoreChain, so an admin's device refuses
+ * a join through it even if the server kept accepting them.
+ */
+export async function revokeInvite(account: Tokened, roomId: string, id: string): Promise<void> {
+  await api.patch(`/rooms/${roomId}/invites/${id}`, { revoked: true }, T(account));
+  await addNote(account.owner, revokedScope(roomId), stringToHex(id, { size: 32 }));
+}
 
 export interface InvitePreview {
   roomId: string;
@@ -1011,12 +1417,36 @@ export async function openInvite(
   return { preview, card };
 }
 
+/**
+ * Ask to join through a link. The request is signed by this account, and its bytes again with the link's own key, so
+ * an admin's device can tell it came from this person and from someone holding the link (roomjoin.ts).
+ */
 export async function joinWithInvite(
-  token: string,
+  account: Tokened,
   id: string,
+  roomId: string,
   seedB64: string,
 ): Promise<{ status: "member" | "pending"; roomId: string; approval?: boolean }> {
-  return api.post(`/invites/${id}/join`, { secret: inviteSecret(fromBase64Url(seedB64)) }, { token });
+  const seed = fromBase64Url(seedB64);
+  const body = JoinRequestSchema.parse({
+    type: "join-request",
+    roomId,
+    invite: id,
+    address: account.owner.address,
+    at: new Date().toISOString(),
+  });
+  const request = signRecord<SignedJoinRequest>({
+    kind: "room",
+    body,
+    signer: account.owner.address,
+    classical: account.keys.classical,
+    pq: account.keys.pq,
+  });
+  return api.post(
+    `/invites/${id}/join`,
+    { secret: inviteSecret(seed), request, linkSignature: signWithLink(seed, body) },
+    T(account),
+  );
 }
 
 // ---- people lookup and remembered room cards ------------------------------------------------

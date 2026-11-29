@@ -7,7 +7,7 @@
  * files. Closed and past-deadline requests say so, and that nothing was sent.
  */
 import { useEffect, useRef, useState } from "react";
-import { Avatar, ButtonLink, Icon, LockLine, Musubi, Skeleton, StatusChip } from "@mizuhiki/ui";
+import { Avatar, Button, ButtonLink, Icon, LockLine, Musubi, Skeleton, StatusChip } from "@mizuhiki/ui";
 import {
   requestState,
   verifyRecord,
@@ -16,7 +16,7 @@ import {
   type RecipientCard,
   type Signed,
 } from "@mizuhiki/core";
-import { assertOwnsName, isUnreachable, pqKeyViaEvm } from "@mizuhiki/chain";
+import { assertOwnsName, isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
 import { ChainUnreachable } from "@/public/ChainUnreachable";
 import { mediaUrl } from "@/lib/api";
 import { themeVars } from "@/page/theme";
@@ -37,7 +37,7 @@ export function RequestPage({
   owner: string;
   request: Signed<FileRequest>;
 }) {
-  const [check, setCheck] = useState<"checking" | "ok" | "failed" | "unreachable">("checking");
+  const [check, setCheck] = useState<"checking" | "ok" | "failed" | "unreachable" | "disagree">("checking");
   const [attempt, setAttempt] = useState(0);
   const [open, setOpen] = useState(false);
   const [dropped, setDropped] = useState<File[]>([]);
@@ -54,13 +54,13 @@ export function RequestPage({
       try {
         if (request.signer !== owner || r.owner !== owner || page.signer !== owner) throw new Error("mismatch");
         await assertOwnsName(name, owner);
-        const pq = await pqKeyViaEvm(owner);
+        const pq = await pqKeyOnChain(owner);
         if (!pq.registered || !pq.publicKey || !pq.possessionProven) throw new Error("no key");
         verifyRecord(request, { kind: "filerequest", signer: owner, pqPublicKey: pq.publicKey });
         if (life.alive) setCheck("ok");
       } catch (e) {
         // QoreChain not answering is not a mismatch: offer a retry instead.
-        if (life.alive) setCheck(isUnreachable(e) ? "unreachable" : "failed");
+        if (life.alive) setCheck(isUnreachable(e) ? "unreachable" : isNodesDisagree(e) ? "disagree" : "failed");
       }
     })();
     return () => {
@@ -110,6 +110,29 @@ export function RequestPage({
           setAttempt((n) => n + 1);
         }}
       />
+    );
+  if (check === "disagree")
+    return (
+      <div className={s.stage} style={style}>
+        <main className={s.card} role="alert">
+          <Musubi face="worried" size={110} />
+          <h1 className={s.title}>QoreChain&apos;s nodes disagree about @{name}</h1>
+          <p className={s.desc}>
+            This browser asked QoreChain&apos;s two public nodes who owns @{name} and which keys it uses, and they gave
+            different answers. Nothing can be sent to this request until they agree. Nothing was sent.
+          </p>
+          <Button
+            variant="line"
+            icon="refresh"
+            onClick={() => {
+              setCheck("checking");
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Check again
+          </Button>
+        </main>
+      </div>
     );
   if (check === "failed")
     return (

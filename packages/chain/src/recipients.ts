@@ -1,66 +1,104 @@
 /**
- * Resolve a page owner as a sealing recipient, from the visitor's browser,
- * without trusting Mizuhiki's server for the part that matters:
- *  - the owner's ML-DSA-87 key is read straight from QoreChain's EVM
- *    precompile (pqcKeyStatus, the EVM endpoint allows browsers);
- *  - the card's signature is checked against that key;
- *  - the ML-KEM-1024 key (relayed REST read) must hash to the value inside the
- *    signed card, so a relay that swaps it is caught.
+ * Resolve an account as a sealing recipient, from the visitor's browser, without trusting Mizuhiki's server for the
+ * part that matters (ARCHITECTURE 8k). The account's ML-DSA-87 key and its ML-KEM-1024 key come from the PQC module's
+ * own queries, asked of both public QoreChain nodes at one block (`snapshot`), and must be identical on both; the card
+ * our server keeps is then checked against them: its signature against the ML-DSA-87 key, its sealing key against
+ * the ML-KEM-1024 key.
  */
 import { parseAddress } from "@qorechain/qoresign";
-import { fetchKemKey } from "@qorechain/qoreseal/network";
 import { verifyRecipientCard, type RecipientCard, type SealRecipient } from "@qorechain/qoreseal";
-import { NETWORK, chainRest } from "./config";
+import { NETWORK } from "./config";
 import { ChainError } from "./errors";
-import { hexToBytes } from "viem";
-import { publicClient } from "./evm";
-import { timedFetch } from "./rest";
+import { snapshot, type NodeCheck, type ReadOpts, type Snapshot } from "./nodes";
+import { decodeAccountResponse, decodeKemResponse, encodeAddressRequest } from "./pqcproto";
 
-const KEY_STATUS = "0x0000000000000000000000000000000000000a02" as const;
-const keyStatusAbi = [
-  {
-    type: "function",
-    name: "pqcKeyStatus",
-    stateMutability: "view",
-    inputs: [{ type: "address" }],
-    outputs: [{ type: "bool" }, { type: "uint8" }, { type: "bytes" }, { type: "bool" }],
-  },
-] as const;
+/** PQC module algorithm ids (`/qorechain/pqc/v1/algorithms`): 1 is ML-DSA-87 (dilithium5), 2 is ML-KEM-1024. */
+const ML_DSA_87 = 1;
+const ML_KEM_1024 = 2;
 
-/** The ML-DSA-87 key registered for an account, read through the EVM precompile. */
-export async function pqKeyViaEvm(
-  address: string,
-): Promise<{ registered: boolean; publicKey?: Uint8Array; possessionProven: boolean }> {
-  const evm = parseAddress(address).hex as `0x${string}`;
-  const [registered, alg, key, proven] = await publicClient().readContract({
-    address: KEY_STATUS,
-    abi: keyStatusAbi,
-    functionName: "pqcKeyStatus",
-    args: [evm],
-  });
-  if (!registered || alg !== 1 || key === "0x") return { registered: false, possessionProven: false };
-  return { registered: true, publicKey: hexToBytes(key), possessionProven: proven };
+export interface PqKey {
+  registered: boolean;
+  publicKey?: Uint8Array;
+  possessionProven: boolean;
 }
 
-export async function resolveOwner(address: string, card: RecipientCard): Promise<SealRecipient> {
-  const [pq, kem] = await Promise.all([
-    pqKeyViaEvm(address),
-    fetchKemKey({ rest: chainRest(), fetch: timedFetch, address }),
-  ]);
+export interface KemKey {
+  registered: boolean;
+  publicKey?: Uint8Array;
+  algorithmName?: string;
+  registeredHeight?: bigint;
+}
+
+/** The ML-DSA-87 key registered for an account, at a snapshot's block on both nodes. */
+export async function pqKeyAt(snap: Snapshot, address: string): Promise<PqKey> {
+  const bech = parseAddress(address).bech32;
+  const r = decodeAccountResponse(await snap.abci("/qorechain.pqc.v1.Query/Account", encodeAddressRequest(bech)));
+  const a = r.account;
+  if (!r.found || !a || a.algorithmId !== ML_DSA_87 || a.publicKey.length === 0)
+    return { registered: false, possessionProven: false };
+  return { registered: true, publicKey: a.publicKey, possessionProven: a.possessionProven };
+}
+
+/** The ML-KEM-1024 key an account published, at a snapshot's block on both nodes. */
+export async function kemKeyAt(snap: Snapshot, address: string): Promise<KemKey> {
+  const bech = parseAddress(address).bech32;
+  const r = decodeKemResponse(await snap.abci("/qorechain.pqc.v1.Query/KEMKey", encodeAddressRequest(bech)));
+  const k = r.key;
+  if (!r.found || !k || k.publicKey.length === 0) return { registered: false };
+  if (k.algorithmId !== ML_KEM_1024)
+    throw new ChainError("REFUSED", "This account's sealing key is not an ML-KEM-1024 key. Nothing was sent.");
+  return {
+    registered: true,
+    publicKey: k.publicKey,
+    algorithmName: k.algorithmName,
+    registeredHeight: k.registeredHeight,
+  };
+}
+
+/** The ML-DSA-87 key registered for an account, read on both nodes at one block, with how it was checked. */
+export async function pqKeyChecked(address: string, opts: ReadOpts = {}): Promise<{ key: PqKey; check: NodeCheck }> {
+  const snap = await snapshot(opts);
+  return { key: await pqKeyAt(snap, address), check: snap.check };
+}
+
+/** The ML-DSA-87 key registered for an account (both nodes agreeing). */
+export async function pqKeyOnChain(address: string, opts: ReadOpts = {}): Promise<PqKey> {
+  return (await pqKeyChecked(address, opts)).key;
+}
+
+/** The ML-KEM-1024 key an account published (both nodes agreeing), with how it was checked. */
+export async function kemKeyChecked(address: string): Promise<{ value: KemKey; check: NodeCheck }> {
+  const snap = await snapshot();
+  return { value: await kemKeyAt(snap, address), check: snap.check };
+}
+
+/** An account as a sealing recipient, and how its keys were checked (for the sender's receipt). */
+export async function resolveOwnerChecked(
+  address: string,
+  card: RecipientCard,
+  opts: ReadOpts = {},
+): Promise<{ recipient: SealRecipient; check: NodeCheck }> {
+  const snap = await snapshot(opts);
+  const [pq, kem] = await Promise.all([pqKeyAt(snap, address), kemKeyAt(snap, address)]);
   if (!pq.registered || !pq.publicKey || !pq.possessionProven) {
     throw new ChainError("REFUSED", "This page's owner has not finished setting up their keys. Nothing was sent.");
   }
   if (!kem.registered || !kem.publicKey)
     throw new ChainError("REFUSED", "This page's owner has no sealing key on QoreChain yet. Nothing was sent.");
   try {
-    return verifyRecipientCard({
+    const recipient = verifyRecipientCard({
       card,
       chainId: NETWORK.chainId,
       address,
       pqPublicKey: pq.publicKey,
       mlkemPublicKey: kem.publicKey,
     });
+    return { recipient, check: snap.check };
   } catch {
     throw new ChainError("REFUSED", "This page's sealing key does not match the key on QoreChain. Nothing was sent.");
   }
+}
+
+export async function resolveOwner(address: string, card: RecipientCard, opts: ReadOpts = {}): Promise<SealRecipient> {
+  return (await resolveOwnerChecked(address, card, opts)).recipient;
 }

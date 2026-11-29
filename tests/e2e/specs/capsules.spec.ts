@@ -14,7 +14,7 @@ import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { planHash, type CapsulePlan, type Signed } from "@mizuhiki/core";
+import { deriveAccount, newPhrase, planHash, type CapsulePlan, type Signed } from "@mizuhiki/core";
 import { chainNow, lastCheckInOf, readCapsule } from "@mizuhiki/chain";
 import { test, expect } from "./fixtures";
 import { PSQL } from "./pg";
@@ -165,7 +165,29 @@ test("capsules: arm with a confirmed guardian; request, reject, request, cancel;
   const labelA = `Family papers ${Date.now().toString(36)}`;
   const a = await makeCapsule(o, g, labelA, "For family after a wait", false);
   await o.screenshot({ path: info.outputPath("02-guardians.png"), fullPage: true });
-  await arm(o, info, "03-confirm-plan.png");
+  // First, Mizuhiki's server lies about the guardian: the invite it returns is not the one the owner signed. The
+  // owner's device checks every guardian's signed invite and acceptance before sealing shares, and refuses.
+  const listUrl = /\/owner\/capsules$/;
+  await o.route(listUrl, async (route) => {
+    if (route.request().method() !== "GET") return route.continue(); // saving the draft goes to the same address
+    const res = await route.fetch();
+    const body = (await res.json()) as {
+      capsules: { id: string; guardians: { invite: { body: { guardian: string } } }[] }[];
+    };
+    for (const g0 of body.capsules.find((c) => c.id === a)?.guardians ?? [])
+      g0.invite.body.guardian = deriveAccount(newPhrase(24)).address.bech32;
+    await route.fulfill({ response: res, json: body });
+  });
+  await o.getByRole("button", { name: /Confirm your plan/ }).click();
+  await o.getByRole("button", { name: "Confirm and set" }).click();
+  await expect(
+    o.getByText(/The guardian list from Mizuhiki's server does not match what you and your guardians signed/),
+  ).toBeVisible({ timeout: 120_000 });
+  await o.screenshot({ path: info.outputPath("02b-guardians-refused.png"), fullPage: true });
+  expect((await chain(a)).status).toBe("none"); // nothing was sealed or recorded
+  await o.unroute(listUrl);
+  await o.getByRole("button", { name: "Try again" }).click();
+  await expect(o.getByText("Set on QoreChain.")).toBeVisible({ timeout: 240_000 });
   expect((await chain(a)).status).toBe("armed");
   await planMatchesChain(ownerToken, a);
   // Guardian requests on chain.

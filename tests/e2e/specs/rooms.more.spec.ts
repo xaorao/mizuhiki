@@ -128,16 +128,20 @@ test("a family room: page button, automatic admission with history, inbox reques
   await B.page.waitForURL(/\/join\//);
   await unlockIfAsked(B.page, /^Join$/);
   await B.page.getByRole("button", { name: "Join", exact: true }).click();
-  await expect(B.page.getByRole("heading", { name: "You’re in" })).toBeVisible({ timeout: 240_000 });
+  // "You're in" shows for a moment before the page opens the room by itself: either state means Ben was let in.
+  await expect(
+    B.page.getByRole("heading", { name: "You’re in" }).or(B.page.getByText(/Room key updated\. You joined/)),
+  ).toBeVisible({ timeout: 240_000 });
   await expect(A.page.getByText(/Room key updated\. @mzk-room-ben joined, history shared\./)).toBeVisible({
     timeout: 60_000,
   });
   expect((await readRoom(rid)).epoch).toBe(2n);
+  // The page opens the room by itself a moment later; a click on the link can lose that race, so it is optional.
   await B.page
     .getByRole("link", { name: /Open the room/ })
-    .or(B.page.getByRole("button", { name: /Open the room/ }))
-    .first()
-    .click();
+    .click({ timeout: 5_000 })
+    .catch(() => undefined);
+  await B.page.waitForURL(/\/app\/rooms\/[^/?#]+$/, { timeout: 30_000 });
   await expect(B.page.getByRole("article").filter({ hasText: "Grandma's recipes are in Files" })).toBeVisible({
     timeout: 90_000,
   });

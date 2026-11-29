@@ -11,7 +11,7 @@
  */
 import { createQorexMock } from "@qorechain/qorex-wallet-mock";
 import { test, expect } from "./fixtures";
-import { DENOMS, getTx, msgSend, sendTx } from "@mizuhiki/chain";
+import { DENOMS, NETWORK, getTx, msgSend, sendTx } from "@mizuhiki/chain";
 import { Purpose, fromUtf8, openItem, parseMemo } from "@mizuhiki/core";
 import { devWallet, personaPhrase, topUp } from "@mizuhiki/testnet";
 import { API, apiToken, ensureOwner, restoreInBrowser } from "./owner";
@@ -162,7 +162,7 @@ test("pay: QoreX left on mainnet is refused with how to switch; after switching,
   // QoreX starts on mainnet; the mock refuses with the same text as the real extension (QoreX 0.4.2, checked by hand).
   const mock = createQorexMock({
     mnemonic: personaPhrase("e2e-qorex"),
-    rest: `${API}/chain`,
+    rest: NETWORK.rest,
     chainId: "qorechain-vladi",
   });
   await topUp(mock.addresses().native, DENOMS.QOR.denom, 3_000_000n, "e2e-qorex");
@@ -202,7 +202,7 @@ test("pay: QoreX (wallet mock, real signing) pays QOR; a rejection moves nothing
   test.skip(info.project.name !== "desktop", "on-chain flow runs once");
   test.setTimeout(420_000);
   const owner = await ensureOwner("e2e-editor", OWNER);
-  const mock = createQorexMock({ mnemonic: personaPhrase("e2e-qorex"), rest: `${API}/chain` });
+  const mock = createQorexMock({ mnemonic: personaPhrase("e2e-qorex"), rest: NETWORK.rest });
   const payer = mock.addresses().native;
   await topUp(payer, DENOMS.QOR.denom, 3_000_000n, "e2e-qorex");
 

@@ -12,6 +12,7 @@ import { ChainError } from "./errors";
 import { explainEvmError, publicClient, writeContract } from "./evm";
 import type { Signer } from "./native";
 import { parseRelayCall, relayClassOf, relayEndpoint, relaySubmit } from "./relay";
+import { noteWriteBlock } from "./nodes";
 import { closeWindow, openWindow, readWindow, windowCovers, type EvmWindow } from "./window";
 
 export type Owner = Signer & { evm: Address };
@@ -114,6 +115,7 @@ async function sendOwnOnce(signer: Owner, args: WriteArgs): Promise<Submitted> {
   }
   try {
     const r = await writeContract(signer, args as never);
+    noteWriteBlock(r.blockNumber);
     return { ...r, via: "own" };
   } finally {
     const after = await readWindow(signer.address).catch(() => null);
@@ -126,6 +128,7 @@ export async function submitCall(signer: Owner, args: WriteArgs): Promise<Submit
   if (!relayEndpoint()) {
     await ensureWindow(signer, 1);
     const r = await writeContract(signer, args as never);
+    noteWriteBlock(r.blockNumber);
     return { ...r, via: "own" };
   }
   let refusal = new ChainError("REFUSED", "This copy of Mizuhiki runs no relay. Nothing was sent.", {
@@ -136,6 +139,7 @@ export async function submitCall(signer: Owner, args: WriteArgs): Promise<Submit
     const data = encodeFunctionData({ abi: args.abi as Abi, functionName: args.functionName, args: args.args });
     try {
       const r = await relaySubmit(signer.address, { to: args.address, data });
+      noteWriteBlock(r.blockNumber);
       return { txHash: r.txHash, blockNumber: r.blockNumber, gasUsed: r.gasUsed, via: "relay" };
     } catch (e) {
       if (!(e instanceof ChainError)) throw e;
