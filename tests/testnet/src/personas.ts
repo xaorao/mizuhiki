@@ -15,7 +15,6 @@ import {
   balanceOf,
   cardHashHex,
   ensureKeys,
-  ensureWindow,
   msgSend,
   registerName,
   resolveOnChain,
@@ -74,7 +73,6 @@ export async function ensurePersona(
   if (wanted) {
     const onChain = await resolveOnChain(wanted);
     if (!onChain.owner) {
-      await ensureWindow(p, 2);
       await registerName(p, wanted, cardHashHex(cardHash(card)));
     } else if (onChain.owner.toLowerCase() !== p.evm.toLowerCase()) {
       throw new Error(`@${wanted} belongs to someone else on testnet`);

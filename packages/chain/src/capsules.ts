@@ -7,8 +7,8 @@
 import type { Address, Hex } from "viem";
 import { capsuleVaultAbi } from "./abi";
 import { CONTRACTS } from "./deployment";
-import { Action, publicClient, signAction, writeContract, type CapsulePlan as ChainPlan } from "./evm";
-import { ensureWindow, type Owner } from "./registry";
+import { Action, publicClient, signAction, type CapsulePlan as ChainPlan } from "./evm";
+import { submitCall, type Owner } from "./submit";
 
 const vault = { address: CONTRACTS.vault, abi: capsuleVaultAbi } as const;
 
@@ -78,10 +78,9 @@ export async function chainNow(): Promise<bigint> {
 }
 
 export async function createCapsuleOnChain(owner: Owner, plan: ChainPlan): Promise<Hex> {
-  await ensureWindow(owner, 1);
   const sig = await signAction(owner, CONTRACTS.vault, capsuleVaultAbi, Action.capsuleCreate(plan));
   return (
-    await writeContract(owner, {
+    await submitCall(owner, {
       ...vault,
       functionName: "create",
       args: [
@@ -108,7 +107,6 @@ export async function setCapsuleGuardiansOnChain(
   threshold: number,
   planHash: Hex,
 ): Promise<Hex> {
-  await ensureWindow(owner, 1);
   const sig = await signAction(
     owner,
     CONTRACTS.vault,
@@ -116,7 +114,7 @@ export async function setCapsuleGuardiansOnChain(
     Action.setGuardians(id, guardians, threshold, planHash),
   );
   return (
-    await writeContract(owner, {
+    await submitCall(owner, {
       ...vault,
       functionName: "setGuardians",
       args: [owner.evm, id, guardians, threshold, planHash, sig],
@@ -125,37 +123,31 @@ export async function setCapsuleGuardiansOnChain(
 }
 
 export async function checkInOnChain(owner: Owner): Promise<Hex> {
-  await ensureWindow(owner, 1);
   const sig = await signAction(owner, CONTRACTS.vault, capsuleVaultAbi, Action.checkIn());
-  return (await writeContract(owner, { ...vault, functionName: "checkIn", args: [owner.evm, sig] })).txHash;
+  return (await submitCall(owner, { ...vault, functionName: "checkIn", args: [owner.evm, sig] })).txHash;
 }
 
 export async function rejectCapsuleRequest(owner: Owner, id: Hex): Promise<Hex> {
-  await ensureWindow(owner, 1);
   const sig = await signAction(owner, CONTRACTS.vault, capsuleVaultAbi, Action.reject(id));
-  return (await writeContract(owner, { ...vault, functionName: "reject", args: [owner.evm, id, sig] })).txHash;
+  return (await submitCall(owner, { ...vault, functionName: "reject", args: [owner.evm, id, sig] })).txHash;
 }
 
 export async function releaseCapsuleNow(owner: Owner, id: Hex): Promise<Hex> {
-  await ensureWindow(owner, 1);
   const sig = await signAction(owner, CONTRACTS.vault, capsuleVaultAbi, Action.releaseNow(id));
-  return (await writeContract(owner, { ...vault, functionName: "releaseNow", args: [owner.evm, id, sig] })).txHash;
+  return (await submitCall(owner, { ...vault, functionName: "releaseNow", args: [owner.evm, id, sig] })).txHash;
 }
 
 export async function cancelCapsuleOnChain(owner: Owner, id: Hex): Promise<Hex> {
-  await ensureWindow(owner, 1);
   const sig = await signAction(owner, CONTRACTS.vault, capsuleVaultAbi, Action.cancel(id));
-  return (await writeContract(owner, { ...vault, functionName: "cancel", args: [owner.evm, id, sig] })).txHash;
+  return (await submitCall(owner, { ...vault, functionName: "cancel", args: [owner.evm, id, sig] })).txHash;
 }
 
 export async function requestCapsuleRelease(guardian: Owner, id: Hex): Promise<Hex> {
-  await ensureWindow(guardian, 1);
   const sig = await signAction(guardian, CONTRACTS.vault, capsuleVaultAbi, Action.request(id));
-  return (await writeContract(guardian, { ...vault, functionName: "request", args: [guardian.evm, id, sig] })).txHash;
+  return (await submitCall(guardian, { ...vault, functionName: "request", args: [guardian.evm, id, sig] })).txHash;
 }
 
 /** Record a release whose time has come; anyone may send it. */
 export async function finalizeCapsule(sender: Owner, id: Hex): Promise<Hex> {
-  await ensureWindow(sender, 1);
-  return (await writeContract(sender, { ...vault, functionName: "finalize", args: [id] })).txHash;
+  return (await submitCall(sender, { ...vault, functionName: "finalize", args: [id] })).txHash;
 }

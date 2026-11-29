@@ -5,6 +5,8 @@ import { connection } from "next/server";
 import { ToastProvider } from "@mizuhiki/ui";
 import { AppLinks } from "@/lib/AppLinks";
 import { AccountProvider } from "@/account/AccountProvider";
+import { OwnSendConsent } from "@/account/OwnSendConsent";
+import { OldWindowCloser } from "@/account/OldWindowCloser";
 import { CONTRAST_SCRIPT, ContrastSync } from "@/lib/contrast";
 import { sans, mono } from "./fonts";
 import latinSlices from "./fonts-jp-latin.json";
@@ -45,7 +47,11 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         <ContrastSync />
         <ToastProvider>
           <AppLinks>
-            <AccountProvider>{children}</AccountProvider>
+            <AccountProvider>
+              {children}
+              <OwnSendConsent />
+              <OldWindowCloser />
+            </AccountProvider>
           </AppLinks>
         </ToastProvider>
       </body>

@@ -10,7 +10,6 @@ import {
   NETWORK,
   balanceOf,
   cardHashHex,
-  ensureWindow,
   keyState,
   registerKemKey,
   registerName,
@@ -21,12 +20,12 @@ import {
 import { api } from "@/lib/api";
 import type { Account } from "@/account/AccountProvider";
 
-export type SetupStep = "fund" | "pq" | "kem" | "card" | "window" | "name" | "publish";
+export type SetupStep = "fund" | "pq" | "kem" | "card" | "name" | "publish";
 export const SETUP_STEPS: { id: SetupStep; title: string; detail: string }[] = [
   {
     id: "fund",
     title: "Get test QOR",
-    detail: "Network fees are paid in test QOR. Setup uses about 0.12, and Mizuhiki sends you 0.2 to start.",
+    detail: "Network fees are paid in test QOR. Setup uses about 0.06, and Mizuhiki sends you 0.2 to start.",
   },
   {
     id: "pq",
@@ -40,11 +39,10 @@ export const SETUP_STEPS: { id: SetupStep; title: string; detail: string }[] = [
     detail: "So nobody can swap them for their own.",
   },
   {
-    id: "window",
-    title: "Allow on-chain actions for 2 hours",
-    detail: "Only Mizuhiki's contracts, up to 20 actions.",
+    id: "name",
+    title: "Claim your name",
+    detail: "Signed with your post-quantum key and recorded on QoreChain in two steps, so nobody can take it first.",
   },
-  { id: "name", title: "Claim your name", detail: "Recorded on QoreChain in two steps so nobody can take it first." },
   { id: "publish", title: "Publish your page", detail: "Every visitor checks it is really yours." },
 ];
 
@@ -123,16 +121,10 @@ export async function runSetup(
   await api.put("/cards", { card }, { token });
   hooks.onStep("card", "done");
 
-  // 5-6. window, then name + card hash on the registry
+  // 5. name + card hash on the registry, signed here and sent by Mizuhiki's relay (no EVM window on this account)
   const onChain = await resolveOnChain(manifest.name);
   const mine = onChain.owner?.toLowerCase() === owner.evm.toLowerCase();
   if (!mine || onChain.cardHash.toLowerCase() !== hash.toLowerCase()) {
-    live();
-    hooks.onStep("window", "running");
-    const w = await ensureWindow(owner, 2);
-    hooks.onStep("window", "done", {
-      note: `${w.remainingTxs.toString()} ${w.remainingTxs === 1n ? "action" : "actions"} left`,
-    });
     live();
     hooks.onStep("name", "running");
     if (!mine) {
@@ -143,7 +135,6 @@ export async function runSetup(
       hooks.onStep("name", "done", { tx: await setCardOnChain(owner, hash), note: "card updated" });
     }
   } else {
-    hooks.onStep("window", "done", { note: "not needed" });
     hooks.onStep("name", "done", { note: "already yours" });
   }
 

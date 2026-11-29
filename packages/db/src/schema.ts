@@ -794,3 +794,33 @@ export const starterGrants = pgTable(
   },
   (t) => [index("starter_grants_ip_idx").on(t.ipHash, t.createdAt), index("starter_grants_at_idx").on(t.createdAt)],
 );
+
+/**
+ * Relayed contract actions (ARCHITECTURE 8j): every call Mizuhiki's relay sent for a signed-in account, for the
+ * per-account, per-network and global daily limits and for the record. The network address is a keyed hash only.
+ */
+export const relayLog = pgTable(
+  "relay_log",
+  {
+    id: text("id").primaryKey(),
+    /** The signed-in account that asked (bech32). */
+    account: text("account").notNull(),
+    /** The account whose ML-DSA-87 signature authorises the call (EVM hex), or null for an unsigned call. */
+    signer: text("signer"),
+    contract: text("contract").notNull(),
+    fn: text("fn").notNull(),
+    /** protect | unsigned | signed (packages/chain relayClassOf): each has its own limits. */
+    class: text("class").notNull().default("signed"),
+    ipHash: text("ip_hash").notNull(),
+    /** queued | sent | failed | unconfirmed */
+    status: text("status").notNull(),
+    txHash: text("tx_hash"),
+    gasUsed: text("gas_used"),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("relay_log_account_idx").on(t.account, t.class, t.createdAt),
+    index("relay_log_ip_idx").on(t.ipHash, t.createdAt),
+    index("relay_log_at_idx").on(t.createdAt),
+  ],
+);

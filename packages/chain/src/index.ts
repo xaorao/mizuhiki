@@ -7,6 +7,8 @@ export * from "./window";
 export * from "./evm";
 export * from "./abi";
 export * from "./deployment";
+export * from "./submit";
+export * from "./relay";
 export * from "./registry";
 export * from "./recipients";
 export * from "./proof";

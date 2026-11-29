@@ -2,8 +2,16 @@
  * The README's "Try it in two minutes", step by step, exactly as a stranger would follow it: so the guide a judge
  * reads first can never drift from what the product does. Each step is timed; the whole path must stay short.
  */
+import { readFileSync } from "node:fs";
 import { test, expect } from "./fixtures";
 import type { Page } from "@playwright/test";
+
+// The drill record the proof page shows: every attempt that reached a contract is read back from the chain.
+const drillCalls = (
+  JSON.parse(readFileSync(new URL("../../../apps/web/public/evidence/qday-drill.json", import.meta.url), "utf8")) as {
+    attempts: { txHash?: string }[];
+  }
+).attempts.filter((a) => a.txHash?.startsWith("0x")).length;
 
 const PASS = "lantern river maple tea";
 
@@ -47,7 +55,7 @@ test("the README's two-minute judge path, followed as a stranger", async ({ brow
   await expect(visitor.getByText("Verified in your browser").first()).toBeVisible({ timeout: 120_000 });
   await expect(
     visitor.getByRole("region", { name: "A stolen classical key cannot act" }).getByText(/Refused by the contract/),
-  ).toHaveCount(2, { timeout: 90_000 });
+  ).toHaveCount(drillCalls, { timeout: 90_000 });
   mark("proof page");
 
   // 4. Your own page: no faucet, the starter test QOR arrives by itself.

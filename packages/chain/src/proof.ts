@@ -9,8 +9,8 @@ import { hexToString, type Address, type Hex } from "viem";
 import { parseAddress } from "@qorechain/qoresign";
 import { anchorBookAbi, mizuhikiRegistryAbi } from "./abi";
 import { CONTRACTS } from "./deployment";
-import { Action, bytes32Text, publicClient, signAction, writeContract } from "./evm";
-import { ensureWindow, type Owner } from "./registry";
+import { Action, bytes32Text, publicClient, signAction } from "./evm";
+import { submitCall, type Owner } from "./submit";
 import { ChainError } from "./errors";
 
 /** Anchors made before AnchorBook existed live in the first registry; the current one has none. */
@@ -137,18 +137,16 @@ export async function anchorDocument(
   owner: Owner,
   sha256Hex: string,
   kind: AnchorKind,
-  onStep?: (step: "window" | "sign" | "send") => void,
+  onStep?: (step: "sign" | "send") => void,
 ): Promise<{ record: AnchorRecord; txHash: Hex | null; fresh: boolean }> {
   const existing = await readAnchorBy(sha256Hex, owner.evm);
   if (existing) return { record: existing, txHash: await anchorTx(existing), fresh: false };
   const contentHash = toContentHash(sha256Hex);
   const k = bytes32Text(kind);
-  onStep?.("window");
-  await ensureWindow(owner, 1);
   onStep?.("sign");
   const sig = await signAction(owner, CONTRACTS.anchorBook, anchorBookAbi, Action.anchor(contentHash, k));
   onStep?.("send");
-  const { txHash } = await writeContract(owner, {
+  const { txHash } = await submitCall(owner, {
     ...book,
     functionName: "anchor",
     args: [owner.evm, contentHash, k, sig],

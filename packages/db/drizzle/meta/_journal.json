@@ -134,6 +134,20 @@
       "when": 1795321095661,
       "tag": "0018_starter_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1795950514599,
+      "tag": "0019_relay_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1795952638395,
+      "tag": "0020_relay_log_class",
+      "breakpoints": true
     }
   ]
 }

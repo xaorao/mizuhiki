@@ -305,9 +305,12 @@ function ActivityList({ attempt, retry }: { attempt: number; retry: () => void }
 
 /**
  * The Q-Day Drill rehearsal: the record `pnpm --filter @mizuhiki/testnet drill` writes after each run on testnet,
- * also served as /evidence/qday-drill.json. Calls that reached a contract are read back from the chain here.
+ * also served as /evidence/qday-drill.json. The owner's own relayed actions, and any call that reached a contract,
+ * are read back from the chain here.
  */
-type DrillRow = (typeof drill.attempts)[number];
+/** A run where nothing reached a block has no transaction fields at all, so they are optional here. */
+type DrillRow = (typeof drill.attempts)[number] & { txHash?: string; block?: string };
+const DRILL_ROWS: DrillRow[] = drill.attempts;
 const DRILL_GROUPS: { group: DrillRow["group"]; what: string }[] = [
   { group: "value", what: "Move QOR or fUSD, grant authz or a fee allowance, delegate stake" },
   { group: "keys", what: "Replace, rotate or remove the account's keys, link a spending key, consent to EIP-7702" },
@@ -316,10 +319,16 @@ const DRILL_GROUPS: { group: DrillRow["group"]; what: string }[] = [
     what: "Open an EVM window, send or approve tokens, set code, call our contracts in the owner's name",
   },
   { group: "agent", what: "Spend through the smart-account lane with the stolen key" },
+  {
+    group: "relay",
+    what: "Sign in to Mizuhiki as the owner, or have its relay send a forged, copied or token-moving call",
+  },
 ];
-const DRILL_CALLS = drill.attempts.filter(
+const DRILL_CALLS = DRILL_ROWS.filter(
   (r): r is DrillRow & { txHash: `0x${string}` } => typeof r.txHash === "string" && r.txHash.startsWith("0x"),
 );
+const DRILL_PHASES = Object.keys(drill.totals.ownerLostUqor) as (keyof typeof drill.totals.ownerLostUqor)[];
+const phaseLabel = (p: string) => (p === "owner idle" ? "While the owner was idle" : "While the owner used the relay");
 const uqor = (v: string) => `${(Number(v) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 6 })} QOR`;
 
 function DrillCall({ c, attempt }: { c: (typeof DRILL_CALLS)[number]; attempt: number }) {
@@ -330,7 +339,7 @@ function DrillCall({ c, attempt }: { c: (typeof DRILL_CALLS)[number]; attempt: n
       <span className={s.what}>
         <b>{c.attack.charAt(0).toUpperCase() + c.attack.slice(1)}</b>
         <span>
-          {c.phase === "live window" ? "During the owner's open window" : "With no window open"} · {c.chainSays}
+          {phaseLabel(c.phase)} · {c.chainSays}
         </span>
       </span>
       <span className={s.when}>
@@ -351,16 +360,49 @@ function DrillCall({ c, attempt }: { c: (typeof DRILL_CALLS)[number]; attempt: n
   );
 }
 
+/** One of the owner's own actions during the attack, read back from the chain: recorded, and sent by the relay. */
+function OwnerAction({ a, attempt }: { a: (typeof drill.ownerActions)[number]; attempt: number }) {
+  const hash = a.txHash as `0x${string}`;
+  const read = useCallback(() => evmOutcome(hash), [hash]);
+  const st = useRead(read, attempt);
+  const byRelay = st.s === "ok" && st.v.from.toLowerCase() === drill.relay.evm.toLowerCase();
+  return (
+    <li>
+      <span className={s.what}>
+        <b>The owner: {a.what}</b>
+        <span>During the attack · signed on the owner&apos;s device, sent and paid for by Mizuhiki&apos;s relay</span>
+      </span>
+      <span className={s.when}>
+        {st.s === "loading" ? (
+          "reading…"
+        ) : st.s === "ok" ? (
+          <StatusChip status={st.v.status === "success" && byRelay ? "ok" : "danger"}>
+            {st.v.status === "success"
+              ? `Recorded · block ${n(st.v.block)}${byRelay ? " · sent by the relay" : ""}`
+              : "Failed"}
+          </StatusChip>
+        ) : (
+          "could not read it now"
+        )}
+      </span>
+      <a href={explorerTx(hash)} target="_blank" rel="noreferrer" aria-label={`Transaction ${hash}`}>
+        <code>{short(hash, 10, 0)}</code> <Icon name="share" size={12} />
+      </a>
+    </li>
+  );
+}
+
 function Drill({ attempt }: { attempt: number }) {
   const t = drill.totals;
-  const lostInWindow = BigInt(t.ownerLostUqor["live window"]);
+  const lost = DRILL_PHASES.reduce((sum, p) => sum + BigInt(t.ownerLostUqor[p]), 0n);
   return (
     <>
       <p className={s.drillTotal}>
         <b>
           {t.held} of {t.attempts}
         </b>{" "}
-        attempts stopped, none got through · {t.checksPassed} of {t.checks} checks of the account afterwards passed
+        attempts stopped, {t.wentThrough === 0 ? "none" : t.wentThrough} got through · {t.checksPassed} of {t.checks}{" "}
+        checks of the account afterwards passed
       </p>
       <ul className={s.never}>
         {DRILL_GROUPS.map((g) => {
@@ -378,20 +420,25 @@ function Drill({ attempt }: { attempt: number }) {
           );
         })}
       </ul>
-      {DRILL_CALLS.length > 0 ? (
-        <ol className={s.activity}>
-          {DRILL_CALLS.map((c) => (
-            <DrillCall key={c.txHash} c={c} attempt={attempt} />
-          ))}
-        </ol>
-      ) : null}
+      <ol className={s.activity} aria-label="The owner's own actions during the attack">
+        {drill.ownerActions.map((a) => (
+          <OwnerAction key={a.txHash} a={a} attempt={attempt} />
+        ))}
+        {DRILL_CALLS.map((c) => (
+          <DrillCall key={c.txHash} c={c} attempt={attempt} />
+        ))}
+      </ol>
       <p className={s.note}>
         Every native-lane attempt ran twice, classical-only and with a forged ML-DSA-87 signature, sent straight to the
-        chain without a dry run; the whole set ran with no window open and again during a window the owner had opened.
-        The attacker&apos;s address ended with nothing and the owner&apos;s own transaction afterwards went through.{" "}
-        {lostInWindow > 0n
-          ? `The one cost: while the owner's window was open, the attacker's reverted calls used ${uqor(t.ownerLostUqor["live window"])} of its fee budget. `
-          : "The attacker cost the owner nothing. "}
+        chain without a dry run. The whole set ran while the owner was idle, and again while the owner was using
+        Mizuhiki&apos;s contracts the way the app does: signed on the device, sent by Mizuhiki&apos;s relay, with no EVM
+        window ever open on the owner&apos;s account.{" "}
+        {lost === 0n
+          ? "In both runs the owner lost 0 QOR. "
+          : `${DRILL_PHASES.map((p) => `${phaseLabel(p)}, the owner lost ${uqor(t.ownerLostUqor[p])}.`).join(" ")} `}
+        {t.checksPassed === t.checks
+          ? "The attacker's address ended with nothing and the owner's own transaction afterwards went through. "
+          : "Some checks of the account afterwards failed: see the record. "}
         <a href="/evidence/qday-drill.json">Every attempt, with the chain&apos;s answer</a> · run it yourself:{" "}
         <code>pnpm --filter @mizuhiki/testnet drill</code>.
       </p>
@@ -461,7 +508,7 @@ export function OnChain() {
           id="qday"
           jp="まもり"
           title="A stolen classical key cannot act"
-          lead="We gave an attacker the classical secp256k1 key of a fresh account with its ML-DSA-87 key registered, as the QoreChain Q-Day Drill does, and tried everything that key alone can do."
+          lead="We gave an attacker the classical secp256k1 key of a fresh account with its ML-DSA-87 key registered, as the QoreChain Q-Day Drill does, and tried everything that key alone can do, while the owner was idle and while the owner kept using the app."
         >
           <Drill attempt={attempt} />
         </Section>

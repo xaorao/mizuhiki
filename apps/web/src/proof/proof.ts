@@ -30,10 +30,9 @@ export interface ProofLabel {
   kind: AnchorKind;
 }
 
-export type ProveStep = "hash" | "window" | "sign" | "send" | "label";
+export type ProveStep = "hash" | "sign" | "send" | "label";
 export const PROVE_STEP_LABEL: Record<ProveStep, string> = {
   hash: "Hashing the file on this device",
-  window: "Opening a signing window on QoreChain",
   sign: "Signing with your post-quantum key",
   send: "Writing the anchor on QoreChain",
   label: "Sealing your private label",

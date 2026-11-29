@@ -176,3 +176,14 @@
     columns: 2;
   }
 }
+
+.relayFacts {
+  display: grid;
+  gap: 12px;
+}
+.relayFacts a {
+  color: var(--ink);
+  font-family: var(--font-mono);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

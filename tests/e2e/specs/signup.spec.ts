@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test, expect } from "./fixtures";
-import { DENOMS, resolveOnChain, keyState, waitForTx } from "@mizuhiki/chain";
+import { DENOMS, balanceOf, keyState, readWindow, resolveOnChain, waitForTx } from "@mizuhiki/chain";
 import { deriveAccount } from "@mizuhiki/core";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:4000";
@@ -127,6 +127,12 @@ test("sign up: name, goal, look, blocks, profile, key, setup on chain, live page
   expect(ks).toMatchObject({ pq: "ours", kem: "ours", possessionProven: true });
   const reg = await resolveOnChain(name);
   expect(reg.owner?.toLowerCase()).toBe(account.address.hex.toLowerCase());
+  // The name was claimed through Mizuhiki's relay (ARCHITECTURE 8j): the account never opened an EVM window, and
+  // setup cost it only its two key registrations on the native lane.
+  expect((await readWindow(account.address.bech32)).found).toBe(false);
+  const spent = 200_000n - (await balanceOf(account.address.bech32, DENOMS.QOR.denom));
+  expect(spent).toBeGreaterThan(0n);
+  expect(spent).toBeLessThan(80_000n);
   const pageRes = (await (await fetch(`${API}/pages/${name}`)).json()) as {
     record: { body: { displayName: string; blocks: { type: string }[] } };
     card: unknown;

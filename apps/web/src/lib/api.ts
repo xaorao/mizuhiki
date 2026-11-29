@@ -2,13 +2,16 @@
  * The web app's client for services/api. Every failure becomes an ApiFailure
  * whose message says what happened to the person's data first.
  */
-import { configureChain } from "@mizuhiki/chain";
+import { configureChain, configureRelay } from "@mizuhiki/chain";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:4000";
 
 // Browsers reach QoreChain's native-lane REST through the API's allowlisted relay
 // (the public endpoint sends no CORS headers). EVM JSON-RPC is called directly.
 if (typeof window !== "undefined") configureChain({ rest: `${API_URL}/chain` });
+// Contract actions go through the API's relay (ARCHITECTURE 8j): the account signs, the relay sends and pays, and no
+// account of ours ever opens an EVM window. The session getter is set by the account provider once unlocked.
+if (typeof window !== "undefined") configureRelay(`${API_URL}/relay`);
 
 export class ApiFailure extends Error {
   readonly status: number;

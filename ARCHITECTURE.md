@@ -300,8 +300,8 @@ address, then the ADR-36 signature), our sign-up funding step (`apps/web/src/onb
 drop service's proof of work (`packages/core/src/pow.ts`).
 
 - **Why a grant, not a fee grant.** A new account does not exist on chain until it receives tokens, so a fee grant
-  cannot pay its first transaction; and sign-up also opens an EVM window and claims a name on the EVM lane, whose gas a
-  fee grant does not cover. Gas abstraction accepts no other token. So the sponsor sends a small amount once.
+  cannot pay its first transaction, and it registers keys on the native lane before anything else. (Its name claim
+  goes through the relay since 8j and costs the account nothing.) Gas abstraction accepts no other token. So the sponsor sends a small amount once.
 - **Proof of control before any key is on chain.** The browser asks for a one-time challenge (the existing
   `/auth/challenge`), signs it with the new account's classical key, and adds a proof of work bound to the address
   and the challenge. The API checks it with `verifySiwq({ requirePq: false })`; the ML-DSA key cannot be checked yet
@@ -343,7 +343,100 @@ fest's drill rules (`~/qorechain/QORECHAIN_COMPETITION.md`) and two probes run o
   proof page imports it at build time and reads every listed contract call back from the chain in the visitor's
   browser, so the page cannot show a result the record does not hold.
 - **Exit code.** Non-zero if any attempt goes through, any check fails, or the owner paid any fee to the thief in any
-  phase. The last condition fails today in the live-window phase (W3.5 removes the window from user accounts).
+  phase. Since W3.5 (8j) the second phase is the owner using the relay rather than an owner window.
+
+## 8j. The relay: no EVM window on a user's account (Win plan W3.5)
+
+Read from our contracts (`contracts/src/*.sol`: no function reads `msg.sender` or `tx.origin`; every owner, actor and
+guardian action carries an ML-DSA-87 signature checked through `pqcVerify`, over a digest binding domain, chain,
+contract, signer, nonce and action; `commit` binds a secret only its maker knows), the EVM window rules
+(`repos/qorechain-sdk/packages/ts/src/pqc/evm-window.ts`, `@qorechain/evm` constants: at most 17,280 blocks, 1,000
+transactions and 16 targets), the smart-account messages (`codegen/qorechain/abstractaccount/v1/tx.ts`,
+`abstractaccount.ts`, `qorechain-core/x/abstractaccount/types`) and probes on testnet (2026-11-29).
+
+- **Why.** The drill (8i) showed one cost left: while an owner had an EVM window open, a thief with the classical key
+  could make the owner pay for reverted calls. The cure is to open no window on a user's account. Since the
+  contracts check the signature and never the sender, any account may send an owner's signed call.
+- **Smart-account lane, tested and not used.** A treasury account can link an ed25519 key with only the `evm`
+  permission (`MsgRegisterAuthenticator`, at most 30 days: 31 was refused, `authenticator TTL ... exceeds maximum
+720h`) and a separate relayer can submit `MsgExecuteEVM` for it with no window open (probe tx `DC77099C…`, anchor
+  recorded). Two findings ruled it out: the call's logs are not served by `eth_getLogs` on either testnet node (none
+  for our contracts across 25 blocks around it), and our indexer and proof page read exactly those logs; and the
+  spending rule sent with the link was not attached to the key (`hasSpendRule: false`). The transaction must also
+  provision at least the signed gas limit (`provisions 464794 gas for the call, less than the signed gas_limit`).
+- **The design.** A dedicated relay account (`RELAY_PHRASE`, git-ignored `services/api/.env.local`, keys registered,
+  provisioned by `pnpm --filter @mizuhiki/api relay:provision`) holds the only EVM window, scoped to our three
+  contracts, up to 200 actions and about 6 hours, reopened when it has under one action or 60 blocks left. The browser
+  signs each action with the owner's ML-DSA-87 key as before and posts the calldata to `POST /relay`; the API sends it
+  from the relay's window and pays the gas. Relayed calls are ordinary EVM transactions, so their logs reach the
+  indexer (checked: relayed anchor `0x6cd95bf2…` is returned by `eth_getLogs`).
+- **What the relay accepts** (`packages/chain/src/relay.ts`, `services/api/src/routes/relay.ts`). A signed-in session
+  (SIWQ, which needs the account's registered ML-DSA-87 key). A call to one of our three contracts, decoded against
+  the contract it is addressed to, naming one of the product's own write functions, in canonical ABI encoding. For a
+  signed call, the signer named in the call must be the session's own account. The call must succeed in simulation
+  from the relay's address and fit under 2,000,000 gas: a call the contract would refuse is answered with the
+  contract's error and never sent.
+- **Limits, by class** (`relayClassOf`). "protect": an owner's capsule safety actions (check in, refuse a release,
+  cancel, release now), on a budget of their own (50 a day per account, 300 per network address, 3,000 overall), with
+  5 of the queue's places kept for them and sent down to a lower relay balance than anything else. A check-in is
+  relayed only for an owner with an "if I go quiet" capsule armed on chain (the API's capsule rows, each read back
+  from the vault), and not again within an hour (the vault's shortest quiet time is a day); the others revert
+  unless a capsule is in the state they change. Each owner's first 10 safety actions a day are guaranteed: the overall
+  and network caps apply only beyond them, so others using those caps up cannot block an owner's check-in or refusal
+  (capsule churn, create then cancel, still costs the ordinary budget for every create). "unsigned": a name commitment and finalising a capsule, which always pass
+  simulation, on their own small budget (20 a day per account, 1,000 overall). "signed": everything else (100 a day
+  per account, 300 per network address, 5,000 overall). Counted and recorded inside one database transaction under
+  an advisory lock, so calls arriving together cannot pass a limit together (tested: twelve at once, two admitted).
+  30 requests a minute per signed-in account. One signed call per signer and contract in flight at a time (the next
+  needs the contract nonce this one uses), and at most 25 calls queued, beyond which the relay answers that it is busy;
+  a place is taken at the check itself, so a burst cannot pass it together.
+- **Sending.** One at a time per relay account: an in-process queue, and a Postgres advisory lock held while the
+  window is checked and the transaction signed and broadcast, so a second process on the same database cannot
+  interleave. Inside it: the balance checked, the window kept open, the call simulated again on a node that has the
+  last receipt's block, the transaction signed locally so its hash is known before it is broadcast, then broadcast
+  once, with no automatic retry (a retry of a transaction the node took would come back as "already known"). After a
+  broadcast error the hash is looked up: only a definite refusal with the transaction nowhere to be found is
+  answered "nothing was sent"; anything else hands the caller the hash to watch. The API answers as soon as the node
+  has the transaction, and the queue waits for the receipt (up to 60 s) before the next send. Accepted requests are logged
+  (`relay_log`: account, signer, contract, function, class, a keyed hash of the network address, status, transaction)
+  and the log is kept 30 days; refused requests are not stored. Errors are logged without calldata.
+- **The browser checks the chain, not the relay's word.** `relaySubmit` waits for the receipt on QoreChain's EVM
+  endpoint itself and checks that the transaction calls this contract with exactly this calldata and succeeded. A
+  relay that answers with another transaction is refused (tested with a lying relay). If the call reverted and the
+  signer's contract nonce moved, the signed step can no longer be used (it was sent another way, or another of the
+  owner's steps went first), and the owner is told exactly that, with the outcome left to the screen that reads it. A request with no answer is reported as "may still go through", never as "nothing was
+  sent". A refused session is replaced once, then the request is asked again. A refusal is believed only when the
+  contract agrees: if the relay says the contract refuses but the browser's own simulation passes, the owner is told
+  so and offered to send it themselves.
+- **Sending it yourself, only on a yes.** Whenever the relay does not deliver (this copy runs none; it is busy, low
+  on test QOR or at a limit; it gave no answer, an unconfirmed or failed send, or a transaction that is not this
+  step; it gave a refusal, or a relayed step failed on chain, that the contract does not back when the browser asks
+  it), and for a capsule owner's safety actions any reason except the relay's two final answers to a check-in
+  (nothing to protect, or one within the hour), the app asks the owner (`OwnSendConsent`), stating the reason, the cost (up to about 0.2 test QOR each
+  time, usually about 0.1) and the risk: a window for that one step (one transaction, that contract, one action's
+  fee, about two minutes), during which a classical key alone could use that transaction first. Sending the same
+  signed step again is safe even when the relay's copy may still land: the contract's nonce lets one copy take
+  effect. On a yes, `sendOwnOnce` first asks the contract whether it would accept the step (a refused step opens no
+  window), then opens the window, sends, and closes whatever is left (a used window reads as closed). With no
+  question set up (scripts), or on a no, nothing is sent. Every other answer stands: a contract refusal the browser
+  confirms, another account's action, a call the relay does not carry, or a relayed step that failed on chain.
+- **Windows left by the old app.** When an account unlocks on a copy that runs a relay, a window still open from
+  before the relay is closed with the owner's post-quantum key (`OldWindowCloser`). Settings shows any window still
+  open, with a button to close it.
+- **Proxy trust.** `X-Forwarded-For` is believed only for `TRUST_PROXY_HOPS` hops and only when the connection comes
+  from a known proxy address (`TRUST_PROXY_FROM`, default loopback, where the tunnel runs), so a direct connection
+  cannot claim another network address (`services/api/src/lib/proxy.ts`).
+- **What a relay can and cannot do.** It cannot change or invent an action: the contract checks the owner's signature
+  over the exact action. It can refuse or delay one (the owner can then send it themselves, on a yes). A signed step it
+  withholds stays valid until the owner's next action on that contract uses its nonce; a deadline inside the signed
+  action would end that, which needs a contract change (noted for W3.3). A stolen relay key can only spend the relay's
+  own test QOR. One API process sends for one relay account; a second process on another database, or the
+  integration tests, need their own (the tests use a persona of their own).
+- **Screens.** Sign-up loses its "Allow on-chain actions" step and proofs lose "Opening a signing window"; sign-up
+  now costs an account about 0.06 test QOR, its two key registrations. Settings → On-chain actions says how actions
+  are sent, today's count against the limit and the relay's address, or that this copy runs no relay.
+- **Scripts and tests** without a relay configured send from the signer's own session window, so contract tests and
+  fixtures run without the API.
 
 ## 9. Sources behind the facts used here
 

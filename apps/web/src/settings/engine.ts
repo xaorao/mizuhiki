@@ -43,8 +43,15 @@ export async function waitForNames(a: Tokened, ok: (r: { names: NameRow[] }) => 
   throw new Error("QoreChain has the change, but this page has not caught up yet. Reload in a minute.");
 }
 
-// ---- the access window ----------------------------------------------------------------------------
+// ---- on-chain actions: the relay, and any access window left from before --------------------------
 
+export interface RelayUse {
+  enabled: boolean;
+  relay: { address: string; evm: string } | null;
+  used: number;
+  limit: number;
+}
+export const relayUse = (token: string) => api.get<RelayUse>("/relay/mine", { token });
 export const myWindow = (a: Account): Promise<EvmWindow> => readWindow(a.owner.address);
 export const closeMyWindow = (a: Account) => closeWindow(a.owner);
 

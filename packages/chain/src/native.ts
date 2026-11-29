@@ -100,6 +100,11 @@ function serial<T>(key: string, fn: () => Promise<T>): Promise<T> {
 export interface SendOpts extends RestOpts {
   /** "classicalOnly" only for MsgRegisterPQCKeyV2, which the chain requires to be classical. */
   mode?: "hybrid" | "classicalOnly";
+  /**
+   * The least gas to provision, above what simulation suggests. A smart-account execution (MsgExecuteEVM) needs the
+   * transaction to provision at least the gas limit its key signed, which a simulation does not account for.
+   */
+  minGas?: bigint;
   onStage?: (stage: "simulating" | "signing" | "submitted" | "confirmed", txHash?: string) => void;
 }
 
@@ -134,7 +139,9 @@ export function sendTx(signer: Signer, messages: EncodedMsg[], memo = "", o: Sen
     o.onStage?.("simulating");
     let gasLimit: bigint;
     try {
-      gasLimit = (await simulateTx({ rest, fetch: timedFetch, txBytes: sign(400_000n, version) })).suggestedGasLimit;
+      const simulated = (await simulateTx({ rest, fetch: timedFetch, txBytes: sign(400_000n, version) }))
+        .suggestedGasLimit;
+      gasLimit = o.minGas !== undefined && o.minGas > simulated ? o.minGas : simulated;
     } catch (e) {
       const d = (e as { details?: { codespace?: string; code?: number; log?: string } }).details;
       const r = explainRefusal(d?.codespace ?? "", d?.code ?? 0, d?.log ?? String(e));

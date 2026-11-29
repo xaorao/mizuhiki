@@ -29,7 +29,7 @@ export function ProveSheet({
   const [steps, setSteps] = useState<SealStep[]>([]);
   const [result, setResult] = useState<{ fresh: boolean; othersEarlier: number; tx: string | null } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const order: ProveStep[] = ["window", "sign", "send", "label"];
+  const order: ProveStep[] = ["sign", "send", "label"];
 
   const go = async () => {
     setPhase("working");
@@ -104,7 +104,8 @@ export function ProveSheet({
             hint="Sealed to you only, with the file name, so your list makes sense later. Not on chain."
           />
           <p className={s.cost}>
-            Costs a small test-QOR fee from your account. The fingerprint is public; the file and your note are not.
+            Free: Mizuhiki&apos;s relay sends it and pays the network fee. The fingerprint is public; the file and your
+            note are not.
           </p>
           <Button variant="cord" size="lg" full icon="check" onClick={() => void go()}>
             Anchor on QoreChain

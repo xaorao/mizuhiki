@@ -1056,7 +1056,7 @@ function ReadyStep({
                 {grant === null || grant.s === "asking" ? (
                   <p role="status">
                     Sending you {fromBaseUnits(MIN_SETUP_UQOR, 6)} test QOR from Mizuhiki, free on the test network, for
-                    the network fees of setup (about 0.12)…
+                    the network fees of setup (about 0.06)…
                   </p>
                 ) : grant.s === "sent" ? (
                   <p role="status">
@@ -1069,7 +1069,7 @@ function ReadyStep({
                   <>
                     {grant.s === "refused" ? <p className={s.fine}>{grant.why}</p> : null}
                     <p>
-                      Setup spends about 0.12 test QOR in network fees; this step waits for <b>0.2</b> so there is room
+                      Setup spends about 0.06 test QOR in network fees; this step waits for <b>0.2</b> so there is room
                       to spare. The QoreChain faucet gives 100 test QOR once a day: sign in to the QoreChain dashboard
                       (free), paste this address and choose Request Tokens.
                     </p>
@@ -1107,8 +1107,7 @@ function ReadyStep({
       {taken ? (
         <div className={s.takenBox}>
           <Oops title={`@${draft.name} was just taken`}>
-            Someone claimed it a moment ago. Nothing was charged except network fees. Pick another name and setup
-            carries on.
+            Someone claimed it a moment ago. Pick another name and setup carries on.
           </Oops>
           <NameStep
             value={newName}

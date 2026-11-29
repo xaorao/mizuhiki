@@ -10,7 +10,8 @@
     "migrate": "pnpm --filter @mizuhiki/db migrate",
     "typecheck": "tsc -p tsconfig.json",
     "push:keys": "node tools/push-keys.mjs",
-    "sponsor:provision": "tsx src/tools/sponsor.ts"
+    "sponsor:provision": "tsx src/tools/provision.ts",
+    "relay:provision": "MZK_ACCOUNT_ROLE=relay tsx src/tools/provision.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.10.0",

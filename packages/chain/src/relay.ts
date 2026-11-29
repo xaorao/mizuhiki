@@ -1,0 +1,286 @@
+/**
+ * The relay (ARCHITECTURE 8j). An owner's contract action is authorised by the owner's ML-DSA-87 signature inside the
+ * call, never by who sends it, so Mizuhiki's relay account can send it from its own EVM window and the owner's account
+ * never needs a window of its own. With no window open, a stolen classical key cannot make the account pay anything.
+ *
+ * This module is the part both sides share: which calls the relay will carry, how one is read back out of its
+ * calldata, and how a client hands one over.
+ */
+import {
+  decodeErrorResult,
+  decodeFunctionData,
+  encodeFunctionData,
+  getAddress,
+  type Abi,
+  type Address,
+  type Hex,
+} from "viem";
+import { anchorBookAbi, capsuleVaultAbi, mizuhikiRegistryAbi } from "./abi";
+import { CONTRACTS } from "./deployment";
+import { ChainError } from "./errors";
+import { publicClient, revertSentence } from "./evm";
+
+export type RelayContract = "registry" | "vault" | "anchorBook";
+
+/**
+ * Every write the product makes, by contract. `signer` names the argument holding the account whose ML-DSA-87
+ * signature authorises the call; `null` for the two calls that carry no signature (a name commitment, which binds
+ * a secret only its maker knows, and finalising a capsule whose time has come, which anyone may do).
+ */
+export const RELAY_CALLS: Record<RelayContract, Record<string, { signer: string | null }>> = {
+  registry: {
+    commit: { signer: null },
+    register: { signer: "owner" },
+    claimName: { signer: "owner" },
+    releaseName: { signer: "owner" },
+    setPrimaryName: { signer: "owner" },
+    setCard: { signer: "owner" },
+    createRoom: { signer: "owner" },
+    rotateRoom: { signer: "actor" },
+    setRole: { signer: "actor" },
+    transferRoom: { signer: "owner" },
+    closeRoom: { signer: "owner" },
+  },
+  vault: {
+    create: { signer: "owner" },
+    setGuardians: { signer: "owner" },
+    checkIn: { signer: "owner" },
+    reject: { signer: "owner" },
+    releaseNow: { signer: "owner" },
+    cancel: { signer: "owner" },
+    request: { signer: "guardian" },
+    finalize: { signer: null },
+  },
+  anchorBook: { anchor: { signer: "by" } },
+};
+
+/**
+ * How the relay budgets a call. "protect": an owner's safety actions on a time capsule (check in, refuse a release,
+ * cancel, release now), which no flood of other calls may crowd out; "unsigned": the two calls that carry no
+ * signature, on a small budget of their own, since they always pass simulation; "signed": every other action.
+ */
+export type RelayClass = "protect" | "unsigned" | "signed";
+const PROTECT = new Set(["checkIn", "reject", "cancel", "releaseNow"]);
+export function relayClassOf(contract: RelayContract, functionName: string): RelayClass {
+  if (RELAY_CALLS[contract][functionName]?.signer === null) return "unsigned";
+  if (contract === "vault" && PROTECT.has(functionName)) return "protect";
+  return "signed";
+}
+
+const ABIS: Record<RelayContract, Abi> = {
+  registry: mizuhikiRegistryAbi,
+  vault: capsuleVaultAbi,
+  anchorBook: anchorBookAbi,
+};
+
+export function relayContractOf(address: string): RelayContract | undefined {
+  const a = address.toLowerCase();
+  return (Object.keys(CONTRACTS) as (keyof typeof CONTRACTS)[]).find(
+    (k): k is RelayContract =>
+      (k === "registry" || k === "vault" || k === "anchorBook") && CONTRACTS[k].toLowerCase() === a,
+  );
+}
+
+export interface RelayCall {
+  contract: RelayContract;
+  to: Address;
+  functionName: string;
+  /** The account whose signature authorises the call, or null for the two unsigned calls. */
+  signer: Address | null;
+  data: Hex;
+}
+
+/** Read a call back out of its calldata and check the relay carries it. Throws REFUSED with the reason otherwise. */
+export function parseRelayCall(to: string, data: string): RelayCall {
+  const contract = relayContractOf(to);
+  if (!contract) throw new ChainError("REFUSED", "The relay carries calls to Mizuhiki's contracts only.");
+  if (!/^0x(?:[0-9a-fA-F]{2})+$/.test(data) || data.length < 10)
+    throw new ChainError("REFUSED", "The call data is not hex.");
+  let decoded: { functionName: string; args: readonly unknown[] | undefined };
+  try {
+    const d = decodeFunctionData({ abi: ABIS[contract], data: data as Hex });
+    decoded = { functionName: d.functionName, args: d.args };
+  } catch {
+    throw new ChainError("REFUSED", "The call data does not match the contract.");
+  }
+  const rule = RELAY_CALLS[contract][decoded.functionName];
+  if (!rule) throw new ChainError("REFUSED", `The relay does not carry ${decoded.functionName}.`);
+  // Re-encode what was decoded: a call with trailing bytes or a non-canonical encoding is refused.
+  const canonical = encodeFunctionData({
+    abi: ABIS[contract],
+    functionName: decoded.functionName,
+    args: decoded.args ?? [],
+  });
+  if (canonical.toLowerCase() !== data.toLowerCase())
+    throw new ChainError("REFUSED", "The call data is not in canonical form.");
+  let signer: Address | null = null;
+  if (rule.signer) {
+    const fn = (
+      ABIS[contract] as readonly { type: string; name?: string; inputs?: readonly { name: string }[] }[]
+    ).find((f) => f.type === "function" && f.name === decoded.functionName);
+    const i = fn?.inputs?.findIndex((x) => x.name === rule.signer) ?? -1;
+    const v = i >= 0 ? decoded.args?.[i] : undefined;
+    if (typeof v !== "string") throw new ChainError("REFUSED", "The call names no signer.");
+    try {
+      signer = getAddress(v);
+    } catch {
+      throw new ChainError("REFUSED", "The call names no valid signer.");
+    }
+  }
+  return { contract, to: CONTRACTS[contract], functionName: decoded.functionName, signer, data: data as Hex };
+}
+
+/** The name of a contract error from its revert data, against our three contracts' errors. */
+export function contractErrorName(data: Hex): string | undefined {
+  try {
+    return decodeErrorResult({
+      abi: [...mizuhikiRegistryAbi, ...capsuleVaultAbi, ...anchorBookAbi].filter((x) => x.type === "error"),
+      data,
+    }).errorName;
+  } catch {
+    return undefined;
+  }
+}
+
+export interface RelayResult {
+  txHash: Hex;
+  blockNumber: bigint;
+  gasUsed: bigint;
+  /** The account that sent it (Mizuhiki's relay). */
+  from: Address;
+}
+
+/** A signed-in session for an account; `fresh` asks for a new one (after the old one was refused). */
+export type RelayToken = (address: string, fresh?: boolean) => Promise<string>;
+/** Where the relay is, and a session getter; with no URL, contract writes go from the signer's own window. */
+let relayUrl: string | undefined;
+let relayToken: RelayToken | undefined;
+export function configureRelay(url: string | undefined, token?: RelayToken): void {
+  relayUrl = url?.replace(/\/+$/, "");
+  if (token) relayToken = token;
+}
+/** The session getter changes with the unlocked account; the URL does not. */
+export function setRelayToken(token: RelayToken | undefined): void {
+  relayToken = token;
+}
+export const relayEndpoint = (): string | undefined => relayUrl;
+
+/** How long the browser watches a relayed transaction for its receipt. */
+const RECEIPT_WAIT_MS = 120_000;
+const unknown = (txHash?: Hex) =>
+  new ChainError(
+    "NETWORK",
+    txHash
+      ? "Mizuhiki's relay sent this step, but QoreChain has not confirmed it yet. It may still go through."
+      : "No answer from Mizuhiki's relay. This step may still go through.",
+    { moved: "unknown", detail: txHash ? "UNCONFIRMED" : "NO_ANSWER", ...(txHash ? { txHash } : {}) },
+  );
+
+/** The contract's action counter for a signer, or undefined for an unsigned call or a failed read. */
+async function nonceOf(call: { to: Address; data: Hex }): Promise<bigint | undefined> {
+  let parsed: RelayCall;
+  try {
+    parsed = parseRelayCall(call.to, call.data);
+  } catch {
+    return undefined;
+  }
+  if (!parsed.signer) return undefined;
+  const v: unknown = await publicClient()
+    .readContract({ address: parsed.to, abi: ABIS[parsed.contract], functionName: "nonceOf", args: [parsed.signer] })
+    .catch(() => undefined);
+  return typeof v === "bigint" ? v : undefined;
+}
+
+/**
+ * Hand a call signed by `account` to the relay, then read its receipt from QoreChain here: the relay's word is not
+ * taken for it. Nothing is sent if the contract would refuse it, and the relay pays the fee.
+ */
+export async function relaySubmit(account: string, call: { to: Address; data: Hex }): Promise<RelayResult> {
+  const url = relayUrl;
+  if (!url) throw new ChainError("NETWORK", "No relay is configured.");
+  const getToken = relayToken;
+  if (!getToken) throw new ChainError("REFUSED", "Unlock Mizuhiki on this device first. Nothing was sent.");
+  const before = await nonceOf(call);
+
+  const ask = async (fresh: boolean) => {
+    const token = await getToken(account, fresh);
+    try {
+      return await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ to: call.to, data: call.data }),
+        signal: AbortSignal.timeout(90_000),
+      });
+    } catch {
+      // A request that went out may have been taken even though no answer came back.
+      throw unknown();
+    }
+  };
+  let res = await ask(false);
+  if (res.status === 401) res = await ask(true); // the session ended: sign in again, once
+  const body = (await res.json().catch(() => ({}))) as {
+    txHash?: string;
+    error?: string | { code?: string; message?: string; reason?: string };
+  };
+
+  if (res.ok && typeof body.txHash === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.txHash)) {
+    const hash = body.txHash as Hex;
+    const pub = publicClient();
+    let receipt;
+    try {
+      receipt = await pub.waitForTransactionReceipt({ hash, timeout: RECEIPT_WAIT_MS });
+    } catch {
+      throw unknown(hash);
+    }
+    // Is this our call? The relay could only lie about it, not change it: the receipt and the transaction are read
+    // from the chain here.
+    const tx = await pub.getTransaction({ hash });
+    if (receipt.to?.toLowerCase() !== call.to.toLowerCase() || tx.input.toLowerCase() !== call.data.toLowerCase())
+      throw new ChainError("REFUSED", "Mizuhiki's relay answered with a transaction that is not this step.", {
+        moved: "unknown",
+        txHash: hash,
+        detail: "LIED",
+      });
+    if (receipt.status !== "success") {
+      const after = await nonceOf(call);
+      if (before !== undefined && after !== undefined && after > before)
+        // The nonce moved: this signed step was sent another way, or another step of yours went first. Either way
+        // it can no longer be used; which one happened is read on the screen that shows the result.
+        throw new ChainError(
+          "FAILED_IN_BLOCK",
+          "The relay's copy failed and cost you nothing: this signed step can no longer be used, because it was sent another way or another of your steps went first. Check the result before trying again.",
+          { moved: "unknown", txHash: hash },
+        );
+      throw new ChainError(
+        "FAILED_IN_BLOCK",
+        "The step failed on chain. Mizuhiki's relay paid the fee; it cost you nothing.",
+        {
+          txHash: hash,
+        },
+      );
+    }
+    return { txHash: hash, blockNumber: receipt.blockNumber, gasUsed: receipt.gasUsed, from: receipt.from };
+  }
+
+  // The rate limiter answers with a plain `error` string; the relay route with an object.
+  const e = typeof body.error === "object" ? body.error : {};
+  if (e.code === "RELAY_OFF")
+    throw new ChainError("REFUSED", "This copy of Mizuhiki runs no relay. Nothing was sent.", { detail: "RELAY_OFF" });
+  if (res.status === 503 || res.status === 429)
+    // The relay answered that it sent nothing and cannot now: busy, low on test QOR, or a limit reached.
+    throw new ChainError("REFUSED", e.message ?? "Mizuhiki's relay is busy. Nothing was sent. Try again later.", {
+      detail: e.code ?? "RATE_LIMITED",
+    });
+  if (e.code === "CONTRACT_REVERT")
+    throw new ChainError("CONTRACT_REVERT", revertSentence(e.reason ?? ""), { detail: e.reason ?? "" });
+  if (e.code === "SEND_FAILED" || e.code === "CHAIN_UNREACHABLE" || e.code === "RELAY_ERROR")
+    throw new ChainError("NETWORK", e.message ?? "Mizuhiki's relay did not send this step. Nothing was sent.", {
+      detail: e.code,
+    });
+  if (res.status >= 500 && !e.code) throw unknown(); // a proxy's error page: the relay's own answer never came
+  throw new ChainError(
+    res.status >= 500 ? "NETWORK" : "REFUSED",
+    e.message ?? "Mizuhiki's relay did not send this step. Nothing was sent.",
+    { detail: e.code ?? `HTTP_${String(res.status)}` },
+  );
+}

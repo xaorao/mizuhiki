@@ -8,7 +8,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Address } from "viem";
 import { parseVault, fromBase64Url, type AccountKeys, type Vault } from "@mizuhiki/core";
-import type { Owner } from "@mizuhiki/chain";
+import { setRelayToken, type Owner } from "@mizuhiki/chain";
 import { idb } from "@/lib/idb";
 import { api, ApiFailure } from "@/lib/api";
 import { createPasskey, passkeySecret, passkeyIdFromWrap } from "@/lib/passkey";
@@ -301,6 +301,21 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       if (signingIn.current.promise === promise) signingIn.current = undefined;
     }
   }, [account]);
+
+  // The relay sends contract actions for the unlocked account only, with its signed-in session.
+  useEffect(() => {
+    if (!account) {
+      setRelayToken(undefined);
+      return;
+    }
+    const mine = account.owner.address;
+    setRelayToken(async (address, fresh) => {
+      if (address !== mine) throw new ApiFailure(401, "LOCKED", "Unlock this account first.", "nothing-changed");
+      if (fresh) tokenRef.current = undefined;
+      return token();
+    });
+    return () => setRelayToken(undefined);
+  }, [account, token]);
 
   const value = useMemo<Ctx>(
     () => ({

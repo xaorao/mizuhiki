@@ -5,6 +5,7 @@ import { runMigrations } from "@mizuhiki/db";
 import { buildServer } from "./server";
 import { sweepBlobs } from "./routes/blobs";
 import { sweepRoomBatches } from "./routes/rooms";
+import { sweepRelayLog } from "./routes/relay";
 import { remindCheckIns } from "./lib/reminders";
 
 // Local secrets (for example ANTHROPIC_API_KEY) live in services/api/.env.local,
@@ -19,6 +20,7 @@ await app.listen({ port: cfg.API_PORT, host: cfg.API_HOST });
 const sweep = setInterval(() => {
   sweepRoomBatches(ctx.db).catch((e: unknown) => app.log.error(e, "room sweep failed"));
   sweepBlobs(ctx).catch((e: unknown) => app.log.error(e, "blob sweep failed"));
+  sweepRelayLog(ctx.db).catch((e: unknown) => app.log.error(e, "relay log sweep failed"));
 }, 10 * 60_000);
 const reminders = setInterval(() => {
   remindCheckIns(ctx.db, ctx.push).catch((e: unknown) => app.log.error(e, "check-in reminders failed"));
@@ -27,6 +29,12 @@ for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => {
     clearInterval(sweep);
     clearInterval(reminders);
-    void close().then(() => process.exit(0));
+    // Finish requests in flight for up to 10 seconds, then exit whatever is still open (a socket, a long poll), so
+    // the port is always freed for the next start.
+    setTimeout(() => process.exit(0), 10_000).unref();
+    void close().then(
+      () => process.exit(0),
+      () => process.exit(1),
+    );
   });
 }

@@ -29,6 +29,8 @@ import { recoveryRoutes } from "./routes/recovery";
 import { capsuleRoutes } from "./routes/capsules";
 import { insightRoutes } from "./routes/insights";
 import { grantRoutes } from "./routes/grants";
+import { relayRoutes } from "./routes/relay";
+import { proxyTrust } from "./lib/proxy";
 import { settingsRoutes } from "./routes/settings";
 import { fileRequestRoutes } from "./routes/filerequests";
 
@@ -61,8 +63,12 @@ export async function buildServer(
         ? false
         : { level: "info", redact: ["req.headers.authorization", 'req.headers["x-mzk-internal"]'] },
     bodyLimit: cfg.MAX_BLOB_BYTES,
-    // Trust X-Forwarded-For only through the configured number of proxies (0: none).
-    trustProxy: (_address: string, hop: number) => hop < cfg.TRUST_PROXY_HOPS,
+    // Trust X-Forwarded-For only through the configured number of proxies (0: none), and only from a known proxy's
+    // own address, so a direct connection cannot claim to be someone else.
+    trustProxy: proxyTrust(cfg.TRUST_PROXY_FROM, cfg.TRUST_PROXY_HOPS),
+    // On shutdown, end idle keep-alive connections instead of waiting for clients to drop them (a tunnel keeps
+    // them open for minutes, and a restart must not leave the old process holding the port).
+    forceCloseConnections: "idle",
   });
   await app.register(cors, {
     origin: webOrigins(cfg),
@@ -145,6 +151,7 @@ export async function buildServer(
   await app.register(fileRequestRoutes(ctx));
   await app.register(settingsRoutes(ctx));
   await app.register(grantRoutes(ctx));
+  await app.register(relayRoutes(ctx));
   return {
     app,
     ctx,

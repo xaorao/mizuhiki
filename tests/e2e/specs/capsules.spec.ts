@@ -15,7 +15,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { planHash, type CapsulePlan, type Signed } from "@mizuhiki/core";
-import { lastCheckInOf, readCapsule } from "@mizuhiki/chain";
+import { chainNow, lastCheckInOf, readCapsule } from "@mizuhiki/chain";
 import { test, expect } from "./fixtures";
 import { PSQL } from "./pg";
 import { API, apiToken, ensureOwner, restoreInBrowser } from "./owner";
@@ -242,9 +242,18 @@ test("capsules: arm with a confirmed guardian; request, reject, request, cancel;
   await arm(o, info);
   expect((await chain(c)).status).toBe("armed");
   const before = await lastCheckInOf(owner.evm);
+  // The relay sends a check-in at most once an hour (ARCHITECTURE 8j), so a second run within the hour is told so.
+  const recent = (await chainNow()) - before < 3600n;
   await o.getByRole("button", { name: "I’m here, check in" }).click();
-  await expect(o.getByText("Checked in. The quiet clock starts again.")).toBeVisible({ timeout: 180_000 });
-  expect(await lastCheckInOf(owner.evm)).toBeGreaterThan(before);
+  if (recent) {
+    await expect(o.getByText(/You checked in \d+ minutes ago, so your quiet clock has already restarted/)).toBeVisible({
+      timeout: 120_000,
+    });
+    expect(await lastCheckInOf(owner.evm)).toBe(before);
+  } else {
+    await expect(o.getByText("Checked in. The quiet clock starts again.")).toBeVisible({ timeout: 180_000 });
+    expect(await lastCheckInOf(owner.evm)).toBeGreaterThan(before);
+  }
   await o.screenshot({ path: info.outputPath("07-quiet.png"), fullPage: true });
   await nav(o, "Capsules");
   await o.screenshot({ path: info.outputPath("08-list.png"), fullPage: true });

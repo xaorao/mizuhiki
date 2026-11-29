@@ -2,14 +2,15 @@
  * 5.17 Settings on testnet: names claimed, moved and released on
  * MizuhikiRegistry; passphrase change and the 24 words behind re-auth;
  * notification toggles; a default reader invite; the export zip read back;
- * delete with Undo, then a real delete on a throwaway account; the access
- * window closed on chain.
+ * delete with Undo, then a real delete on a throwaway account; on-chain
+ * actions sent by the relay with no access window on the account, and a
+ * window left from before closed on chain.
  * Source of truth: the registry read from QoreChain, the API, the zip's files.
  */
 import { randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { unzipSync, strFromU8 } from "fflate";
-import { resolveOnChain, readWindow } from "@mizuhiki/chain";
+import { CONTRACTS, closeWindow, openWindow, resolveOnChain, readWindow } from "@mizuhiki/chain";
 import { test, expect } from "./fixtures";
 import { API, apiToken, ensureOwner, restoreInBrowser } from "./owner";
 
@@ -29,13 +30,16 @@ async function call<T>(path: string, token?: string): Promise<Reply<T>> {
   return { status: r.status, body: (await r.json().catch(() => ({}))) as T };
 }
 
-test("settings: names on chain, security behind re-auth, notifications, a default reader, export, delete with Undo, access window", async ({
+test("settings: names on chain, security behind re-auth, notifications, a default reader, export, delete with Undo, on-chain actions", async ({
   page,
 }, info) => {
   test.skip(info.project.name !== "desktop", "on-chain flow runs once, on desktop");
   test.setTimeout(1_200_000);
   const owner = await ensureOwner("e2e-settings-owner", OWNER);
   await ensureOwner("e2e-settings-reader", READER);
+  // Start with no window on the account (an older run of the fixtures may have left one), so the checks below are
+  // about the actions this test takes.
+  if ((await readWindow(owner.address)).live) await closeWindow(owner);
   const token = await apiToken(owner);
   // Start from every notification kind on.
   await fetch(`${API}/owner/notifications`, {
@@ -83,15 +87,55 @@ test("settings: names on chain, security behind re-auth, notifications, a defaul
   await expect(page.getByText(`@${second} is released.`)).toBeVisible({ timeout: 240_000 });
   expect((await resolveOnChain(second)).owner).toBeUndefined();
 
-  // ---- the access window those actions opened, closed on chain
+  // ---- those contract actions went through the relay: counted, and no window opened on the account
+  expect((await readWindow(owner.address)).live).toBe(false);
   await page.reload();
   await page.getByLabel("Device passphrase").fill(PASS);
   await page.getByRole("button", { name: "Unlock" }).click();
   const win = page.locator("#window");
-  await expect(win.getByRole("button", { name: "Close it now" })).toBeVisible({ timeout: 60_000 });
+  await expect(win.getByRole("heading", { name: "On-chain actions" })).toBeVisible({ timeout: 60_000 });
+  await expect(win.getByText(/^Today: \d+ of 100 actions$/)).toBeVisible({ timeout: 60_000 });
+  const used = Number(/Today: (\d+)/.exec((await win.getByText(/^Today:/).textContent()) ?? "")?.[1]);
+  // a name claimed, moved twice and released: four signed actions at least (the name's reservation is counted in
+  // the relay's separate budget for unsigned calls)
+  expect(used).toBeGreaterThanOrEqual(4);
+  const mine = (await call<{ used: number; relay: { address: string } }>("/relay/mine", token)).body;
+  expect(mine.used).toBe(used);
+  await expect(win.getByRole("link", { name: new RegExp(mine.relay.address.slice(0, 10)) })).toHaveAttribute(
+    "href",
+    new RegExp(`/address/${mine.relay.address}$`),
+  );
+  await expect(win.getByText("No access window is open on your account, and none is needed.")).toBeVisible();
+  await win.screenshot({ path: info.outputPath("02-onchain-actions.png") });
+
+  // ---- a window left open by an earlier version of the app: closed by itself when the account unlocks
+  await openWindow(owner, { minutes: 20, maxTxs: 2, maxValueUqor: 300_000n, targets: [CONTRACTS.registry] });
+  expect((await readWindow(owner.address)).live).toBe(true);
+  await page.reload();
+  await page.getByLabel("Device passphrase").fill(PASS);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(
+    page.getByText("Closed an access window an older version of Mizuhiki left open on your account."),
+  ).toBeVisible({ timeout: 120_000 });
+  expect((await readWindow(owner.address)).live).toBe(false);
+
+  // ---- and if that did not run (here: the closer is told there is no relay), Settings shows it and closes it
+  await openWindow(owner, { minutes: 20, maxTxs: 2, maxValueUqor: 300_000n, targets: [CONTRACTS.registry] });
+  await page.route(/\/relay$/, (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ status: 200, contentType: "application/json", body: '{"enabled":false}' })
+      : route.continue(),
+  );
+  await page.reload();
+  await page.getByLabel("Device passphrase").fill(PASS);
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await expect(win.getByText("An access window from before is still open")).toBeVisible({ timeout: 60_000 });
+  await win.screenshot({ path: info.outputPath("03-old-window.png") });
   await win.getByRole("button", { name: "Close it now" }).click();
   await expect(page.getByText("The access window is closed.")).toBeVisible({ timeout: 120_000 });
+  await expect(win.getByText("No access window is open on your account, and none is needed.")).toBeVisible();
   expect((await readWindow(owner.address)).live).toBe(false);
+  await page.unroute(/\/relay$/);
 
   // ---- security: the 24 words only after the passphrase; change it and back
   await page.locator("#security").getByRole("button", { name: "Show" }).click();

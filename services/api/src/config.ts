@@ -37,6 +37,11 @@ const Env = z.object({
    */
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   /**
+   * Which connecting addresses may be such a proxy: "loopback" (a tunnel on this machine) and/or exact addresses,
+   * comma-separated. A request from anywhere else is taken at its own address, whatever it claims.
+   */
+  TRUST_PROXY_FROM: z.string().default("loopback"),
+  /**
    * A shared secret the hosted web app's server sends with its own public reads (page, form, product lookups), so
    * every visitor's page load is not counted against the hosting provider's one address. Unset: no such allowance.
    */
@@ -46,7 +51,7 @@ const Env = z.object({
    * the faucet. Testnet only; never a phrase that holds real value.
    */
   SPONSOR_PHRASE: z.string().optional(),
-  /** Test QOR sent once to a new account, in uqor. Sign-up spends about 120,000; 200,000 leaves room. */
+  /** Test QOR sent once to a new account, in uqor. Sign-up spends about 60,000 (its two key registrations); 200,000 leaves room. */
   STARTER_GRANT_UQOR: z.coerce.number().int().min(1).max(5_000_000).default(200_000),
   /** Grants a day across everyone, and per network address. */
   STARTER_DAILY_CAP: z.coerce.number().int().min(0).default(300),
@@ -55,12 +60,46 @@ const Env = z.object({
   STARTER_REQUESTS_PER_10MIN: z.coerce.number().int().min(1).default(6),
   /** Proof-of-work bits on a grant request: a few seconds of browser work, nothing for one person. */
   STARTER_POW_BITS: z.coerce.number().int().min(0).max(28).default(18),
+  /**
+   * The relay (ARCHITECTURE 8j): the testnet relay account's 24 words. It sends every signed contract action from
+   * its own EVM window, so no user account ever opens one. Unset, the relay is off. Testnet only.
+   */
+  RELAY_PHRASE: z.string().optional(),
+  /** Signed actions relayed a day per signed-in account, per network address, and across everyone. */
+  RELAY_PER_ACCOUNT_DAY: z.coerce.number().int().min(0).default(100),
+  RELAY_PER_IP_DAY: z.coerce.number().int().min(0).default(300),
+  RELAY_DAILY_CAP: z.coerce.number().int().min(0).default(5000),
+  /** The two unsigned calls (a name commitment, finalising a capsule) have a small budget of their own. */
+  RELAY_UNSIGNED_PER_ACCOUNT_DAY: z.coerce.number().int().min(0).default(20),
+  RELAY_UNSIGNED_DAILY_CAP: z.coerce.number().int().min(0).default(1000),
+  /**
+   * A capsule owner's safety actions (check in, refuse a release, cancel, release now): per account only, never held
+   * back by the network or global limits, and sent down to a lower balance than other calls.
+   */
+  RELAY_PROTECT_PER_ACCOUNT_DAY: z.coerce.number().int().min(0).default(50),
+  /** Safety actions a day across everyone and per network address: they keep a budget of their own. */
+  RELAY_PROTECT_DAILY_CAP: z.coerce.number().int().min(0).default(3000),
+  RELAY_PROTECT_PER_IP_DAY: z.coerce.number().int().min(0).default(300),
+  /** Safety actions each owner may have relayed a day before the overall and network caps apply to them at all. */
+  RELAY_PROTECT_GUARANTEED: z.coerce.number().int().min(0).default(10),
+  /** Queue places only safety actions may take, so a busy queue never turns away a check-in or a refusal. */
+  RELAY_PROTECT_SLOTS: z.coerce.number().int().min(0).default(5),
+  /** Test QOR the relay keeps back for safety actions: other calls stop below it. */
+  RELAY_RESERVE_UQOR: z.coerce.number().int().min(0).default(2_000_000),
+  /** Calls waiting to be sent at once, beyond which the relay answers that it is busy. */
+  RELAY_QUEUE_MAX: z.coerce.number().int().min(1).default(25),
+  /** Largest gas one relayed call may use. */
+  RELAY_MAX_GAS: z.coerce.number().int().min(100_000).default(2_000_000),
+  /** Relay requests per signed-in account (or, unsigned, per network address) per minute. */
+  RELAY_REQUESTS_PER_MIN: z.coerce.number().int().min(1).default(30),
 });
 
 export type Config = z.infer<typeof Env>;
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const cfg = Env.parse(env);
   if (webOrigins(cfg).length === 0) throw new Error("WEB_ORIGIN must name at least one origin");
+  if (cfg.RELAY_PROTECT_SLOTS >= cfg.RELAY_QUEUE_MAX)
+    throw new Error("RELAY_PROTECT_SLOTS must be smaller than RELAY_QUEUE_MAX, or ordinary actions get no place");
   for (const o of webOrigins(cfg))
     if (new URL(o).origin !== o)
       throw new Error(`WEB_ORIGIN must list bare origins like https://example.com, not ${o}`);

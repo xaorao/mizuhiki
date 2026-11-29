@@ -11,6 +11,8 @@ const env = {
   // On a laptop every request comes from one loopback address, so the per-network starter-grant limit (5 a day,
   // THREAT_MODEL A9) would stop local sign-ups after five; the daily cap and every other check still apply.
   STARTER_PER_IP_DAY: process.env.STARTER_PER_IP_DAY ?? "100000",
+  // The same for the relay's per-network limit (ARCHITECTURE 8j); per account and overall still apply.
+  RELAY_PER_IP_DAY: process.env.RELAY_PER_IP_DAY ?? "100000",
 };
 // Postgres client tools: PG_BIN if set, else Homebrew's postgresql@17, else whatever is on PATH.
 const HOMEBREW_PG = "/opt/homebrew/opt/postgresql@17/bin";

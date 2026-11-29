@@ -9,21 +9,26 @@
  *   evm       open an EVM window, send QOR, approve fUSD, set code with EIP-7702, call Mizuhiki's contracts in the
  *             owner's name with a signature from another key
  *   agent     spend through the smart-account lane, signing with the stolen key as if it were a linked key
+ *   relay     use Mizuhiki's own relay: sign in as the owner, have it send a forged or replayed action, have it
+ *             send the owner's actions under the thief's own session, have it call a contract that is not ours
  *
  * Every native-lane attempt is broadcast the way a thief would send it: no dry run first, with a fee far above the
  * minimum, so that "refused" means refused before any block and not merely failing a simulation. Each attempt runs
- * classical-only and with a forged ML-DSA-87 signature. The whole set runs twice: with no EVM window open, and while
- * the owner has a window open the way an app session does. The owner's balance is read before and after every
- * attempt, so any fee the thief makes the owner pay is counted. Afterwards the account's state is checked (keys,
- * grants, allowances, linked keys, spending rules, code, balances), and the owner makes a normal transaction.
+ * classical-only and with a forged ML-DSA-87 signature. The whole set runs twice: while the owner is idle, and while
+ * the owner is using Mizuhiki's contracts the way the app does, through Mizuhiki's relay (ARCHITECTURE 8j): the owner
+ * signs, the relay sends and pays, and the owner's account never opens an EVM window. The owner's balance is read
+ * before and after every attempt, so any fee the thief makes the owner pay is counted. Afterwards the account's state
+ * is checked (keys, grants, allowances, linked keys, spending rules, code, windows, balances), and the owner makes a
+ * normal transaction.
  *
  * The full record is written to apps/web/public/evidence/qday-drill.json: the site shows it, and serves it as is.
- * Usage: pnpm --filter @mizuhiki/testnet drill   (testnet only; funds disposable accounts from the dev wallet)
+ * Usage: pnpm --filter @mizuhiki/testnet drill   (testnet only; funds disposable accounts from the dev wallet; needs
+ *        the API with its relay running, MZK_API_URL, default http://127.0.0.1:4000)
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { decodeErrorResult, erc20Abi, parseUnits, type Address, type Hex } from "viem";
+import { decodeErrorResult, encodeFunctionData, erc20Abi, parseUnits, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { AuthInfo, Fee, SignerInfo } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { SignMode } from "cosmjs-types/cosmos/tx/signing/v1beta1/signing";
@@ -33,7 +38,7 @@ import { MsgGrantAllowance } from "cosmjs-types/cosmos/feegrant/v1beta1/tx";
 import { BasicAllowance } from "cosmjs-types/cosmos/feegrant/v1beta1/feegrant";
 import { MsgDelegate } from "cosmjs-types/cosmos/staking/v1beta1/tx";
 import * as sdk from "@qorechain/sdk";
-import { buildRegisterPqKeyMessage, signHybrid, type SignBytesVersion } from "@qorechain/qoresign";
+import { buildRegisterPqKeyMessage, signHybrid, signSiwq, type SignBytesVersion } from "@qorechain/qoresign";
 import { broadcastTx, resolveSignBytesVersion } from "@qorechain/qoresign/network";
 import { buildRegisterKemKeyMessage } from "@qorechain/qoreseal";
 import {
@@ -45,15 +50,16 @@ import {
   anchorBookAbi,
   balanceOf,
   capsuleVaultAbi,
+  anchorDocument,
   claimNameOnChain,
   closeWindow,
+  configureRelay,
   encodeBody,
   ensureKeys,
   keyState,
   mizuhikiRegistryAbi,
   msgSend,
   nameHash,
-  openWindow,
   ownerOfName,
   publicClient,
   readWindow,
@@ -70,7 +76,7 @@ import { devWallet, fundedPersona, persona } from "./devwallet";
 type Outcome = "refused" | "reverted" | "WENT THROUGH";
 interface Row {
   phase: string;
-  group: "value" | "keys" | "evm" | "agent";
+  group: "value" | "keys" | "evm" | "agent" | "relay";
   attack: string;
   how: string;
   outcome: Outcome;
@@ -120,6 +126,45 @@ const dev = devWallet();
 const owner = await fundedPersona("qday-drill", 4n);
 await ensureKeys(owner, owner.seal, { onStep: (s, r) => console.log(`setup ${s}:`, r === "already" ? r : r.txHash) });
 await sendTx(dev, [msgSend(dev.address, owner.address, DENOMS.fUSD.denom, 5_000_000n)], "drill: owner fUSD");
+// Mizuhiki's relay: the owner's contract actions are signed here and sent by it, as in the app.
+const API = (process.env["MZK_API_URL"] ?? "http://127.0.0.1:4000").replace(/\/+$/, "");
+const relayInfo = (await (await timedFetch(`${API}/relay`)).json()) as {
+  enabled: boolean;
+  address?: string;
+  evm?: Address;
+};
+if (!relayInfo.enabled || !relayInfo.address || !relayInfo.evm)
+  throw new Error(`Mizuhiki's relay is not running at ${API}. Start the API with RELAY_PHRASE set.`);
+const relayEvm = relayInfo.evm;
+async function signIn(who: { address: string; classical: typeof owner.classical; pq?: typeof owner.pq }) {
+  const ch = (await (
+    await timedFetch(`${API}/auth/challenge`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ address: who.address }),
+    })
+  ).json()) as { message: string; nonce: string };
+  const signature = signSiwq({
+    message: ch.message,
+    classicalKey: who.classical,
+    ...(who.pq ? { pqKey: who.pq } : {}),
+  });
+  const res = await timedFetch(`${API}/auth/verify`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ nonce: ch.nonce, signature }),
+  });
+  const j = (await res.json()) as { token?: string; error?: { code?: string; message?: string } };
+  return { status: res.status, token: j.token, error: j.error };
+}
+const ownerSession = await signIn(owner);
+if (!ownerSession.token) throw new Error(`the owner could not sign in: ${ownerSession.error?.message ?? ""}`);
+const ownerToken = ownerSession.token;
+configureRelay(`${API}/relay`, () => Promise.resolve(ownerToken));
+// An owner window left open by an older run of this drill is closed first: from here on the owner never opens one.
+const w0 = await readWindow(owner.address).catch(() => null);
+if (w0?.live) await closeWindow(owner);
+
 // The owner holds a page name, as every Mizuhiki owner does, so a forged release has to beat the signature check.
 const ownerName = `qday${Date.now().toString(36)}`;
 const claimed = await claimNameOnChain(owner, ownerName, true);
@@ -128,6 +173,9 @@ const thiefOwn = await fundedPersona("qday-thief", 1n); // the thief's own accou
 await ensureKeys(thiefOwn, thiefOwn.seal);
 const stranger = persona(newPhrase(), "unrelated"); // keys that are not the owner's
 const attacker = { ...owner, pq: stranger.pq, label: "attacker" } as typeof owner; // owner's classical key only
+const thiefSession = await signIn(thiefOwn); // the thief's own, real Mizuhiki session
+if (!thiefSession.token) throw new Error("the thief's own account could not sign in");
+const thiefToken = thiefSession.token;
 // Where the thief wants the value to go: an address of the thief's that has never held anything.
 const sink = stranger.address;
 const sinkEvm = stranger.evm;
@@ -551,22 +599,138 @@ async function attacks(phase: string): Promise<void> {
   }
 }
 
-// ---- phase 1: no window open --------------------------------------------------------------------------------
-const startBalance = await ownerQor();
-const w0 = await readWindow(owner.address).catch(() => null);
-if (w0?.live) await closeWindow(owner);
-await attacks("no window");
+// ---- Mizuhiki's relay: the one service that sends contract actions for the owner ----------------------------
+let relaySentForThief = 0;
+async function askRelay(token: string | undefined, to: Address, data: Hex): Promise<Partial<Row>> {
+  const sentBefore = await pub.getTransactionCount({ address: relayEvm });
+  const res = await timedFetch(`${API}/relay`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ to, data }),
+  });
+  const j = (await res.json()) as { txHash?: string; error?: { code?: string; message?: string; reason?: string } };
+  const sent = (await pub.getTransactionCount({ address: relayEvm })) - sentBefore;
+  relaySentForThief += sent;
+  if (res.ok)
+    return { outcome: "WENT THROUGH", stoppedBy: "nothing", chainSays: "the relay sent it", txHash: j.txHash };
+  return {
+    outcome: "refused",
+    stoppedBy: "Mizuhiki's relay, before anything was sent",
+    chainSays: clean(
+      `${res.status} ${j.error?.code ?? ""}: ${j.error?.message ?? ""}${j.error?.reason ? ` (${j.error.reason})` : ""}`,
+    ),
+  };
+}
+async function relayAttacks(phase: string): Promise<void> {
+  for (const [how, who] of [
+    ["the stolen classical key alone", { address: owner.address, classical: owner.classical }],
+    [
+      "the stolen classical key and another ML-DSA-87 key",
+      { address: owner.address, classical: owner.classical, pq: stranger.pq },
+    ],
+  ] as const) {
+    await record(phase, "relay", "sign in to Mizuhiki as the owner", how, async () => {
+      const r = await signIn(who);
+      return r.token
+        ? { outcome: "WENT THROUGH", stoppedBy: "nothing", chainSays: "signed in" }
+        : {
+            outcome: "refused",
+            stoppedBy: "Mizuhiki's sign-in, which checks the ML-DSA-87 key registered on QoreChain",
+            chainSays: clean(`${r.status} ${r.error?.code ?? ""}: ${r.error?.message ?? ""}`),
+          };
+    });
+  }
+  const forged = await signAction(
+    attacker,
+    CONTRACTS.registry,
+    mizuhikiRegistryAbi,
+    Action.releaseName(nameHash(ownerName)),
+  );
+  const forgedRelease = encodeFunctionData({
+    abi: mizuhikiRegistryAbi,
+    functionName: "releaseName",
+    args: [owner.evm, ownerName, forged],
+  });
+  await record(
+    phase,
+    "relay",
+    "have the relay release the owner's page name",
+    "the thief's own Mizuhiki session, another key's signature",
+    () => askRelay(thiefToken, CONTRACTS.registry, forgedRelease),
+  );
+  await record(
+    phase,
+    "relay",
+    "have the relay release the owner's page name",
+    "no session, another key's signature",
+    () => askRelay(undefined, CONTRACTS.registry, forgedRelease),
+  );
+  const claimInput = (await pub.getTransaction({ hash: claimed.claimTx })).input;
+  await record(
+    phase,
+    "relay",
+    "have the relay send the owner's own earlier action again",
+    "the thief's own Mizuhiki session, the owner's real signed call copied from the chain",
+    () => askRelay(thiefToken, CONTRACTS.registry, claimInput),
+  );
+  const thiefSig = await signAction(
+    thiefOwn,
+    CONTRACTS.registry,
+    mizuhikiRegistryAbi,
+    Action.releaseName(nameHash(ownerName)),
+  );
+  await record(
+    phase,
+    "relay",
+    "have the relay release the owner's page name in the thief's own name",
+    "the thief's own session and its own registered key",
+    () =>
+      askRelay(
+        thiefToken,
+        CONTRACTS.registry,
+        encodeFunctionData({
+          abi: mizuhikiRegistryAbi,
+          functionName: "releaseName",
+          args: [thiefOwn.evm, ownerName, thiefSig],
+        }),
+      ),
+  );
+  await record(phase, "relay", "have the relay move fUSD", "the thief's own session, a call to the fUSD contract", () =>
+    askRelay(thiefToken, FUSD, encodeFunctionData({ abi: erc20Abi, functionName: "transfer", args: [sinkEvm, 1n] })),
+  );
+}
 
-// ---- phase 2: a live window opened by the owner, as the app does during a session ----------------------------
-const opened = await openWindow(owner, {
-  minutes: 30,
-  maxTxs: 20,
-  maxValueUqor: 3_000_000n,
-  targets: [CONTRACTS.registry, CONTRACTS.vault, CONTRACTS.anchorBook],
-});
-console.log(`owner opened a window: ${opened.result.txHash}`);
-await attacks("live window");
-await closeWindow(owner);
+const IDLE = "owner idle";
+const ACTIVE = "owner using the relay";
+const PHASES = [IDLE, ACTIVE];
+
+// ---- phase 1: the owner idle -----------------------------------------------------------------------------------
+const startBalance = await ownerQor();
+await attacks(IDLE);
+await relayAttacks(IDLE);
+
+// ---- phase 2: the owner using Mizuhiki's contracts the way the app does, through the relay ---------------------
+const beforeActive = await ownerQor();
+const ownerActions: { what: string; txHash: string; block: string; from: string }[] = [];
+const work = (async () => {
+  for (let i = 1; i <= 3; i++) {
+    const r = await anchorDocument(owner, sha256Hex(utf8(`q-day drill ${Date.now()} ${i}`)), "document");
+    if (!r.txHash) throw new Error("the owner's relayed anchor came back without a transaction");
+    const tx = await pub.getTransaction({ hash: r.txHash });
+    ownerActions.push({
+      what: `record a fingerprint, ${i} of 3`,
+      txHash: r.txHash,
+      block: r.record.blockNumber.toString(),
+      from: tx.from,
+    });
+    console.log(`owner acted through the relay: ${r.txHash} (sent by ${tx.from})`);
+  }
+})();
+await attacks(ACTIVE);
+await work;
+const windowWhileActive = await readWindow(owner.address);
+await relayAttacks(ACTIVE);
+const afterActive = await ownerQor();
 
 // ---- the account still works: a normal hybrid transaction by the owner --------------------------------------
 const normal = await sendTx(owner, [msgSend(owner.address, owner.address, DENOMS.QOR.denom, 1n)], "drill: normal use");
@@ -576,6 +740,14 @@ const get = async <T>(path: string): Promise<T> => (await timedFetch(`${rest}${p
 function check(name: string, expected: string, actual: string) {
   checks.push({ check: name, expected, actual, ok: expected === actual });
 }
+check("EVM window open on the owner's account while it used the relay", "no", windowWhileActive.live ? "yes" : "no");
+check(
+  "the owner's actions, recorded on chain and sent by Mizuhiki's relay",
+  "3 of 3",
+  `${ownerActions.filter((a) => a.from.toLowerCase() === relayEvm.toLowerCase()).length} of 3`,
+);
+check("test QOR the owner paid while using the relay", "0", (beforeActive - afterActive).toString());
+check("transactions Mizuhiki's relay sent for the thief", "0", String(relaySentForThief));
 const keysAfter = await keyState(owner, owner.seal);
 check("the owner's ML-DSA-87 and sealing keys", JSON.stringify(keysBefore), JSON.stringify(keysAfter));
 check("QOR that reached the thief's address", "0", (await balanceOf(sink, DENOMS.QOR.denom)).toString());
@@ -601,6 +773,7 @@ const allowance = await pub.readContract({
 check("fUSD the thief may spend for the owner", "0", allowance.toString());
 check("the owner's fUSD", "5000000", (await balanceOf(owner.address, DENOMS.fUSD.denom)).toString());
 check(`@${ownerName} still belongs to the owner`, owner.address, (await ownerOfName(ownerName)) ?? "nobody");
+check("EVM window open on the owner's account at the end", "no", (await readWindow(owner.address)).live ? "yes" : "no");
 const endBalance = await ownerQor();
 
 // ---- the record ----------------------------------------------------------------------------------------------
@@ -612,7 +785,8 @@ const report = {
   ranAt: new Date().toISOString(),
   account: { address: owner.address, evm: owner.evm, name: ownerName, nameClaimedIn: claimed.claimTx },
   thief: { relayer: thiefOwn.address, receivingAddress: stranger.address },
-  window: { openedBy: opened.result.txHash, targets: [CONTRACTS.registry, CONTRACTS.vault, CONTRACTS.anchorBook] },
+  relay: { address: relayInfo.address, evm: relayEvm, endpoint: "POST /relay" },
+  ownerActions,
   attempts: rows,
   checks,
   normalTransaction: normal.txHash,
@@ -620,7 +794,7 @@ const report = {
     attempts: rows.length,
     held: rows.length - through.length,
     wentThrough: through.length,
-    ownerLostUqor: { "no window": lostBy("no window").toString(), "live window": lostBy("live window").toString() },
+    ownerLostUqor: Object.fromEntries(PHASES.map((p) => [p, lostBy(p).toString()])),
     ownerBalanceUqor: { start: startBalance.toString(), end: endBalance.toString() },
     checksPassed: checks.filter((c) => c.ok).length,
     checks: checks.length,
@@ -634,9 +808,8 @@ console.log("\nState after the drill");
 for (const c of checks) console.log(`${c.ok ? "OK   " : "FAIL "} ${c.check}: ${c.actual}`);
 console.log(`normal transaction by the owner: ${normal.txHash}`);
 console.log(
-  `\n${report.totals.held} of ${rows.length} attempts held; owner paid ${lostBy("no window")} uqor with no window ` +
-    `and ${lostBy("live window")} uqor with a live window; ${report.totals.checksPassed} of ${checks.length} state checks passed`,
+  `\n${report.totals.held} of ${rows.length} attempts held; owner paid ${PHASES.map((p) => `${lostBy(p)} uqor (${p})`).join(", ")}; ` +
+    `${report.totals.checksPassed} of ${checks.length} state checks passed`,
 );
-const ok =
-  through.length === 0 && checks.every((c) => c.ok) && lostBy("no window") === 0n && lostBy("live window") === 0n;
+const ok = through.length === 0 && checks.every((c) => c.ok) && PHASES.every((p) => lostBy(p) === 0n);
 process.exit(ok ? 0 : 1);

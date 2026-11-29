@@ -1,7 +1,7 @@
 "use client";
 /**
  * Settings and account (spec 5.17): profile, names, security, notifications,
- * readers, data, legal and the QoreChain access window, on one page with a
+ * readers, data, legal and how on-chain actions are sent, on one page with a
  * section list (Linktree's settings layout, Bitwarden's re-auth before secrets).
  */
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -23,7 +23,7 @@ import {
   ToggleRow,
   useToast,
 } from "@mizuhiki/ui";
-import { DENOMS, fromBaseUnits } from "@mizuhiki/chain";
+import { DENOMS, explorerAddress, fromBaseUnits } from "@mizuhiki/chain";
 import {
   nameProblem,
   normalizeNameInput,
@@ -55,6 +55,8 @@ import {
   makePrimary,
   myNames,
   myWindow,
+  relayUse,
+  type RelayUse,
   notifySettings,
   pushSupport,
   releaseName,
@@ -79,7 +81,7 @@ const SECTIONS = [
   { id: "readers", label: "Readers" },
   { id: "display", label: "Display" },
   { id: "data", label: "Data" },
-  { id: "window", label: "QoreChain access" },
+  { id: "window", label: "On-chain actions" },
   { id: "legal", label: "Legal" },
 ] as const;
 
@@ -339,7 +341,7 @@ function ClaimSheet({
       onClose();
       await onDone();
     } catch (e) {
-      setErr(failureText(e, "The name was not claimed. Nothing was charged beyond network fees already shown."));
+      setErr(failureText(e, "The name was not claimed."));
     } finally {
       setStage(null);
     }
@@ -1045,59 +1047,100 @@ function DataSection({ tokened }: { tokened: () => Promise<Tokened> }) {
   );
 }
 
-// ---- the QoreChain access window -------------------------------------------------------------------
+// ---- on-chain actions: the relay, and no access window -------------------------------------------
 
 function WindowSection() {
   const owner = useOwner();
   const toast = useToast();
   const [w, setW] = useState<Awaited<ReturnType<typeof myWindow>> | null>(null);
+  const [use, setUse] = useState<RelayUse | null>(null);
   const [busy, setBusy] = useState(false);
+  const { account, token } = owner;
   const load = useCallback(async () => {
-    setW(await myWindow(owner.account));
-  }, [owner.account]);
+    const [win, mine] = await Promise.all([myWindow(account), token().then((t) => relayUse(t))]);
+    setW(win);
+    setUse(mine);
+  }, [account, token]);
   useEffect(() => {
-    void load().catch(() => setW(null));
+    void load().catch(() => {
+      setW(null);
+      setUse(null);
+    });
   }, [load]);
   return (
-    <Section id="window" title="QoreChain access">
-      <p>
-        Before Mizuhiki records anything on QoreChain for you (a name, a room change, a capsule, a proof), you give it
-        permission with your post-quantum key: for a short time, a set number of actions and a fee limit. Nothing else
-        can use it.
-      </p>
-      {w === null ? (
-        <Skeleton lines={1} />
-      ) : w.found && w.live ? (
-        <div className={s.pushBox}>
-          <span className={s.rowText}>
-            <b>Open</b>
-            <small>
-              {w.remainingTxs.toString()} {w.remainingTxs === 1n ? "action" : "actions"} left · up to{" "}
-              {fromBaseUnits(w.remainingValue, DENOMS.QOR.decimals)} QOR · closes on its own in{" "}
-              {w.remainingBlocks.toString()} blocks
-            </small>
-          </span>
-          <Button
-            size="sm"
-            variant="line"
-            icon="x"
-            busy={busy}
-            onClick={() => {
-              setBusy(true);
-              void closeMyWindow(owner.account)
-                .then(async () => {
-                  toast.show("The access window is closed.");
-                  await load();
-                })
-                .catch((e: unknown) => toast.show(failureText(e, "It was not closed."), { tone: "error" }))
-                .finally(() => setBusy(false));
-            }}
-          >
-            Close it now
-          </Button>
-        </div>
+    <Section id="window" title="On-chain actions">
+      {use === null || w === null ? (
+        <Skeleton lines={3} />
       ) : (
-        <p className={p.hint}>No window is open. One opens by itself the next time an action needs it.</p>
+        <>
+          {use.enabled ? (
+            <p>
+              Your names, room changes, capsules and proofs are signed on this device with your post-quantum key, then
+              sent to QoreChain by Mizuhiki&apos;s relay, which pays the fee. The contract checks your signature, so the
+              relay cannot change an action or make one up. Mizuhiki opens no access window on your account, so a stolen
+              classical key has nothing to spend from. If the relay ever cannot send a step, you are asked first before
+              a window is opened for that one step.
+            </p>
+          ) : (
+            <p>
+              This copy of Mizuhiki runs no relay, so each on-chain action is sent from your own account, through an
+              access window opened with your post-quantum key for that one action and closed right after. The contracts
+              still check your post-quantum signature on every action.
+            </p>
+          )}
+          <div className={s.relayFacts}>
+            {use.relay ? (
+              <span className={s.rowText}>
+                <b>
+                  Today: {use.used} of {use.limit} actions
+                </b>
+                <small>
+                  Sent by{" "}
+                  <a href={explorerAddress(use.relay.address)} target="_blank" rel="noreferrer">
+                    {use.relay.address.slice(0, 10)}…{use.relay.address.slice(-6)}
+                  </a>
+                  , Mizuhiki&apos;s relay account on QoreChain.
+                </small>
+              </span>
+            ) : null}
+            {w.found && w.live && w.remainingTxs > 0n ? (
+              <div className={s.pushBox}>
+                <span className={s.rowText}>
+                  <b>{use.enabled ? "An access window from before is still open" : "Your access window is open"}</b>
+                  <small>
+                    {w.remainingTxs.toString()} {w.remainingTxs === 1n ? "action" : "actions"} left · up to{" "}
+                    {fromBaseUnits(w.remainingValue, DENOMS.QOR.decimals)} QOR · closes on its own in{" "}
+                    {w.remainingBlocks.toString()} blocks.{use.enabled ? " Mizuhiki no longer needs it." : ""}
+                  </small>
+                </span>
+                <Button
+                  size="sm"
+                  variant="line"
+                  icon="x"
+                  busy={busy}
+                  onClick={() => {
+                    setBusy(true);
+                    void closeMyWindow(account)
+                      .then(async () => {
+                        toast.show("The access window is closed.");
+                        await load();
+                      })
+                      .catch((e: unknown) => toast.show(failureText(e, "It was not closed."), { tone: "error" }))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Close it now
+                </Button>
+              </div>
+            ) : (
+              <p className={p.hint}>
+                {use.enabled
+                  ? "No access window is open on your account, and none is needed."
+                  : "No window is open. One opens by itself the next time an action needs it."}
+              </p>
+            )}
+          </div>
+        </>
       )}
     </Section>
   );
