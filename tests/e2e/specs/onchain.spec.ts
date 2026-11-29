@@ -5,7 +5,12 @@
  * with Try again, never inventing anything. Reached from the landing page.
  */
 import AxeBuilder from "@axe-core/playwright";
+import { readFileSync } from "node:fs";
 import { test, expect } from "./fixtures";
+
+const record = JSON.parse(
+  readFileSync(new URL("../../../apps/web/public/evidence/qday-drill.json", import.meta.url), "utf8"),
+) as { attempts: { txHash?: string }[]; totals: { held: number; attempts: number } };
 
 // QoreChain itself, and our API's chain relay wherever the API runs (local or hosted).
 const CHAIN = /qore\.host|:\/\/[^/]+\/chain(\/|\?|$)/;
@@ -32,10 +37,14 @@ test("proof page: contracts, keys, a signature verified here, and live activity"
   await expect(sigs.getByText("Verified in your browser")).toBeVisible({ timeout: 120_000 });
   await expect(sigs.getByText("Signature did not verify")).toHaveCount(0);
 
-  // The Q-Day Drill rehearsal: both calls that reached a contract read back from the chain as refused.
+  // The Q-Day Drill rehearsal, from its own record: every call that reached a contract is read back from the chain
+  // as refused, and the totals shown are the record's.
   const drill = page.getByRole("region", { name: "A stolen classical key cannot act" });
-  await expect(drill.getByText(/Refused by the contract · block/)).toHaveCount(2, { timeout: 90_000 });
+  const reached = record.attempts.filter((a) => a.txHash?.startsWith("0x")).length;
+  await expect(drill.getByText(`${record.totals.held} of ${record.totals.attempts}`, { exact: true })).toBeVisible();
+  await expect(drill.getByText(/Refused by the contract · block/)).toHaveCount(reached, { timeout: 90_000 });
   await expect(drill.getByText("Went through", { exact: true })).toHaveCount(0);
+  expect((await page.request.get("/evidence/qday-drill.json")).ok()).toBe(true);
   const activity = page.getByRole("region", { name: "Latest activity on our contracts" });
   await expect(activity.getByText(/blocks ago/).first()).toBeVisible({ timeout: 180_000 });
   // Every row links to its transaction on the explorer.

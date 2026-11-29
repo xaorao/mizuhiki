@@ -345,12 +345,21 @@ importers:
       '@mizuhiki/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@noble/curves':
+        specifier: 2.4.0
+        version: 2.4.0
       '@qorechain/qoreseal':
         specifier: 0.1.0
         version: 0.1.0
       '@qorechain/qoresign':
         specifier: 0.2.0
         version: 0.2.0
+      '@qorechain/sdk':
+        specifier: 0.14.0
+        version: 0.14.0(viem@2.58.0(typescript@6.0.3)(zod@4.6.7))
+      cosmjs-types:
+        specifier: 0.11.0
+        version: 0.11.0
       viem:
         specifier: 2.58.0
         version: 2.58.0(typescript@6.0.3)(zod@4.6.7)

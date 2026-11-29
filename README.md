@@ -45,19 +45,19 @@ Runs on the **QoreChain test network** (`qorechain-diana`, EVM chain id 9800). C
   </tr>
   <tr>
     <td>Invoices turn paid from the chain, not from anyone's say-so.</td>
-    <td>An attacker with a stolen classical key tried 16 attacks. All 16 were refused.</td>
+    <td>An attacker with a stolen classical key tried 72 attacks. All 72 were stopped.</td>
   </tr>
 </table>
 
 ## Proof, in numbers
 
-| What                     | Result                                                                                                                                                       |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Q-Day Drill rehearsal    | 16 of 16 attacks with only the classical key refused by the chain or the contracts (`pnpm --filter @mizuhiki/testnet drill`)                                 |
-| Contracts                | 3 on testnet, no funds, no admin key; 41 Foundry tests; Slither on all three, the QoreChain Dashboard auditor on the registry ([review](SECURITY_REVIEW.md)) |
-| Tests                    | 167 unit; 96 integration and 102 end-to-end runs (Chrome, Firefox, Safari, a phone) against the live testnet                                                 |
-| Real wallet              | Every QoreX payment path driven through the shipped QoreX extension, each payment read back from the chain                                                   |
-| QoreChain kits, verified | QoreChain SDK, QoreSign, QoreSeal and QoreX integrations, marked verified on the [fest project page](https://build.qorechain.io/p/mizuhiki)                  |
+| What                     | Result                                                                                                                                                                                                               |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q-Day Drill rehearsal    | 72 of 72 attacks with only the classical key stopped by the chain or the contracts; 11 of 11 account checks afterwards ([record](apps/web/public/evidence/qday-drill.json), `pnpm --filter @mizuhiki/testnet drill`) |
+| Contracts                | 3 on testnet, no funds, no admin key; 41 Foundry tests; Slither on all three, the QoreChain Dashboard auditor on the registry ([review](SECURITY_REVIEW.md))                                                         |
+| Tests                    | 167 unit; 96 integration and 102 end-to-end runs (Chrome, Firefox, Safari, a phone) against the live testnet                                                                                                         |
+| Real wallet              | Every QoreX payment path driven through the shipped QoreX extension, each payment read back from the chain                                                                                                           |
+| QoreChain kits, verified | QoreChain SDK, QoreSign, QoreSeal and QoreX integrations, marked verified on the [fest project page](https://build.qorechain.io/p/mizuhiki)                                                                          |
 
 ## Try it in two minutes
 
@@ -98,7 +98,7 @@ seven times, then choose **Switch to testnet (diana)**. If you forget, the payme
 | ML-DSA key binding                    | The ML-DSA-87 key is registered with a proof of possession; the page, the recipient card and every contract action are signed with it, and the contracts verify it through QoreChain's precompile | [`contracts/src`](contracts/src), Foundry tests in [`contracts/test`](contracts/test), signatures verified live on `/onchain`                                             |
 | Client-side encryption and decryption | Sealing and opening run only in the browser; keys exist only on the owner's devices                                                                                                               | [`apps/web`](apps/web), [THREAT_MODEL.md](THREAT_MODEL.md)                                                                                                                |
 
-**Beyond the brief: a stolen classical key cannot act as you.** Every change on our contracts needs the account's ML-DSA-87 signature, and EVM transactions need a window opened with the post-quantum key. In a rehearsal of the fest's Q-Day Drill on testnet, an attacker holding only an account's secp256k1 key tried 16 attacks (native transfers, opening a window, EVM transfers, a token approval, drain calls on all three contracts); all 16 were refused by the chain or reverted by the contracts. Run it yourself: `pnpm --filter @mizuhiki/testnet drill`.
+**Beyond the brief: a stolen classical key cannot act as you.** Every change on our contracts needs the account's ML-DSA-87 signature, and EVM transactions need a window opened with the post-quantum key. In a rehearsal of the fest's Q-Day Drill on testnet, an attacker holding an account's secp256k1 key tried 72 attacks: moving QOR and fUSD, authz and fee grants, staking, replacing, rotating or removing the account's keys, linking a spending key, EIP-7702 delegation, EVM transfers and approvals, forged calls to all three contracts and the smart-account lane, each classical-only and with a forged ML-DSA-87 signature, sent without a dry run, with no window and during a live one. All 72 were stopped by the chain or the contracts (the contracts with `BadSignature`), and 11 checks of the account afterwards found nothing changed. One cost remains while an owner has a window open: the attacker's reverted calls spend part of the window's fee budget (0.1 test QOR in the drill). Every attempt with the chain's answer is in [the record](apps/web/public/evidence/qday-drill.json); run it yourself: `pnpm --filter @mizuhiki/testnet drill`.
 
 **See it checked live:** the `/onchain` page reads our contracts, the demo account's keys, post-quantum signatures and the latest contract activity straight from QoreChain in your browser.
 

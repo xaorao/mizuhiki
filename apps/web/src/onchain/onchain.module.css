@@ -215,6 +215,23 @@
   font-family: var(--font-round);
   font-weight: 800;
 }
+.what span {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-muted);
+  font-size: 13px;
+}
+.drillTotal {
+  margin: 0;
+  font-family: var(--font-round);
+  font-size: 18px;
+  font-weight: 700;
+}
+.drillTotal b {
+  color: var(--ok);
+  font-size: 22px;
+  font-weight: 900;
+}
 .when {
   color: var(--ink-muted);
   font-size: 13px;

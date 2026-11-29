@@ -6,9 +6,9 @@ rules and the quality bar, and made every decision that was his to make. The age
 tests and documents, ran them against the QoreChain testnet, and reported back with proof. This file covers the
 workflow, the tools the agent used, what it produced, how its work was checked, and where it went wrong.
 
-**In numbers:** about 126,000 lines of TypeScript, Solidity and CSS; 160 unit, 93 integration and 41 contract tests,
-plus about 100 end-to-end runs in real browsers against the live testnet; 30 product videos and 1,736 frames studied
-before a screen was drawn; 16 of 16 Q-Day Drill attacks refused in rehearsal.
+**In numbers:** about 126,000 lines of TypeScript, Solidity and CSS; 167 unit, 96 integration and 41 contract tests,
+plus 102 end-to-end runs in real browsers against the live testnet; 30 product videos and 1,736 frames studied
+before a screen was drawn; 72 of 72 Q-Day Drill attacks stopped in rehearsal.
 
 ## Who decided what
 
@@ -110,7 +110,7 @@ AI output is checked like anyone else's, by things that do not take its word for
 - **Independent reviewers.** Separate agent instances, given only what a judge or a designer would see, reviewed the
   landing page, the README and every screen; their findings were fixed or answered.
 - **Attacks, not only happy paths.** Forged, replayed, cross-contract and cross-chain signatures; a rehearsal of the
-  Q-Day Drill where an attacker holds an account's classical key (16 of 16 attacks refused); Slither and QCAIA over the
+  Q-Day Drill where an attacker holds an account's classical key (72 of 72 attacks stopped, 11 account checks clean); Slither and QCAIA over the
   contracts.
 - **The real wallet, not only its test double.** Every QoreX payment path was also driven through the shipped QoreX
   extension on testnet: payments in QOR and fUSD, a rejection, a shop purchase, a gift, a commission in two payments,

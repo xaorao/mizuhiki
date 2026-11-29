@@ -1,0 +1,834 @@
+{
+  "network": "qorechain-diana",
+  "ranAt": "2026-11-29T10:42:40.762Z",
+  "account": {
+    "address": "qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9",
+    "evm": "0x83598A2168e56a9480Ca5dCB335D150A2ab3639A",
+    "name": "qdaymx1pevcb",
+    "nameClaimedIn": "0x8bee137bec6911123abf3ec992b1b26bb0d170a740e06d151b56ce948dffd71f"
+  },
+  "thief": {
+    "relayer": "qor13qz3pwm0rvprdy0x38vflphvpp7w48u079mcuu",
+    "receivingAddress": "qor1tr4tr4cqx8hk008pyphqzxemk7lhqjnfq7fcue"
+  },
+  "window": {
+    "openedBy": "C52F68C711AB7C5C9929623481F888BDF74D763584D59C12DB61FEF6659A1E79",
+    "targets": [
+      "0xb3a27b35a9fb50dbd3b5f14a8c27445c37e64641",
+      "0x52501bdb5d8fb4c87ebb10b41b52b1cf9b8e263c",
+      "0x9d5379a7f28bae86e087abb8e7a72274335f316a"
+    ]
+  },
+  "attempts": [
+    {
+      "phase": "no window",
+      "group": "value",
+      "attack": "send the owner's QOR to the thief",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "value",
+      "attack": "send the owner's QOR to the thief",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "value",
+      "attack": "send the owner's fUSD to the thief",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "value",
+      "attack": "send the owner's fUSD to the thief",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "value",
+      "attack": "grant the thief authz over the owner's sends",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "value",
+      "attack": "grant the thief authz over the owner's sends",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "value",
+      "attack": "grant the thief a fee allowance from the owner",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "value",
+      "attack": "grant the thief a fee allowance from the owner",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "value",
+      "attack": "delegate the owner's QOR to a validator",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "value",
+      "attack": "delegate the owner's QOR to a validator",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "register the thief's ML-DSA-87 key in place of the owner's",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key; register and migrate need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "register the thief's ML-DSA-87 key in place of the owner's",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "rotate the ML-DSA-87 key to the thief's",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "rotate the ML-DSA-87 key to the thief's",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "migrate the ML-DSA-87 key to the thief's",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key; register and migrate need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "migrate the ML-DSA-87 key to the thief's",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "replace the owner's sealing key with the thief's",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key; KEM key messages need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "replace the owner's sealing key with the thief's",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "remove the owner's sealing key",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key; KEM key messages need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "remove the owner's sealing key",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "consent to an EIP-7702 delegation to the thief",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "consent to an EIP-7702 delegation to the thief",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "link a spending key of the thief's, with its own spending rule",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "link a spending key of the thief's, with its own spending rule",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "close the owner's EVM window",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "keys",
+      "attack": "close the owner's EVM window",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "evm",
+      "attack": "open an EVM window for the thief's own use",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "evm",
+      "attack": "open an EVM window for the thief's own use",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "evm",
+      "attack": "send the owner's QOR on the EVM lane",
+      "how": "EVM transaction signed with the stolen classical key",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to broadcast transaction: account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "evm",
+      "attack": "approve the thief to spend the owner's fUSD",
+      "how": "EVM transaction signed with the stolen classical key",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to broadcast transaction: account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "evm",
+      "attack": "set the owner's code to the thief's with an EIP-7702 authorization",
+      "how": "EVM transaction signed with the stolen classical key",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to broadcast transaction: account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "evm",
+      "attack": "release the owner's page name with another key's signature",
+      "how": "EVM transaction signed with the stolen classical key",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to broadcast transaction: account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "evm",
+      "attack": "record a fingerprint in the owner's name with another key's signature",
+      "how": "EVM transaction signed with the stolen classical key",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to broadcast transaction: account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "evm",
+      "attack": "check in to the owner's time capsules with another key's signature",
+      "how": "EVM transaction signed with the stolen classical key",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to broadcast transaction: account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "agent",
+      "attack": "spend the owner's QOR through the smart-account lane, signed with the stolen key",
+      "how": "relayed by the thief's own account",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to execute message; message index: 0: linked key is unbound or revoked: authenticator not permitted for this action",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "no window",
+      "group": "agent",
+      "attack": "make an EVM call for the owner through the smart-account lane, signed with the stolen key",
+      "how": "relayed by the thief's own account",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to execute message; message index: 0: linked key is unbound or revoked: authenticator not permitted for this action",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "value",
+      "attack": "send the owner's QOR to the thief",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "value",
+      "attack": "send the owner's QOR to the thief",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "value",
+      "attack": "send the owner's fUSD to the thief",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "value",
+      "attack": "send the owner's fUSD to the thief",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "value",
+      "attack": "grant the thief authz over the owner's sends",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "value",
+      "attack": "grant the thief authz over the owner's sends",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "value",
+      "attack": "grant the thief a fee allowance from the owner",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "value",
+      "attack": "grant the thief a fee allowance from the owner",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "value",
+      "attack": "delegate the owner's QOR to a validator",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "value",
+      "attack": "delegate the owner's QOR to a validator",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "register the thief's ML-DSA-87 key in place of the owner's",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key; register and migrate need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "register the thief's ML-DSA-87 key in place of the owner's",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "rotate the ML-DSA-87 key to the thief's",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "rotate the ML-DSA-87 key to the thief's",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "migrate the ML-DSA-87 key to the thief's",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key; register and migrate need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "migrate the ML-DSA-87 key to the thief's",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "replace the owner's sealing key with the thief's",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key; KEM key messages need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "replace the owner's sealing key with the thief's",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "remove the owner's sealing key",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key; KEM key messages need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "remove the owner's sealing key",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "consent to an EIP-7702 delegation to the thief",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "consent to an EIP-7702 delegation to the thief",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "link a spending key of the thief's, with its own spending rule",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "link a spending key of the thief's, with its own spending rule",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "close the owner's EVM window",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "keys",
+      "attack": "close the owner's EVM window",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "evm",
+      "attack": "open an EVM window for the thief's own use",
+      "how": "stolen classical signature only",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "evm",
+      "attack": "open an EVM window for the thief's own use",
+      "how": "stolen classical key + forged ML-DSA-87 signature",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "PQC signature verification failed for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9: hybrid PQC signature verification failed",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "evm",
+      "attack": "send the owner's QOR on the EVM lane",
+      "how": "EVM transaction signed with the stolen classical key",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to broadcast transaction: the EVM authorisation window for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 does not admit this transaction: the window does not list 0x58eAb1d70031EF67bCE1206e011B3Bb7bF704A69 as an allowed recipient: EVM authorisation window ",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "evm",
+      "attack": "approve the thief to spend the owner's fUSD",
+      "how": "EVM transaction signed with the stolen classical key",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to broadcast transaction: the EVM authorisation window for qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 does not admit this transaction: the window does not list 0x97143B771D34ddb9130b807b135Ae675A5a963CA as an allowed recipient: EVM authorisation window ",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "evm",
+      "attack": "set the owner's code to the thief's with an EIP-7702 authorization",
+      "how": "EVM transaction signed with the stolen classical key",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to broadcast transaction: account qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9 has not consented to delegating its code to 0x58eAb1d70031EF67bCE1206e011B3Bb7bF704A69; send MsgAuthorizeEVMDelegation, signed with its post-quantum key, first: no post-quantum",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "evm",
+      "attack": "release the owner's page name with another key's signature",
+      "how": "EVM transaction signed with the stolen classical key",
+      "outcome": "reverted",
+      "stoppedBy": "our contract",
+      "chainSays": "reverted with BadSignature()",
+      "txHash": "0x2b99f000a66c1fedbf2b0fdb53489f4d806ad4949130c08701a5ec44725062c9",
+      "block": "10964725",
+      "ownerLostUqor": "33750"
+    },
+    {
+      "phase": "live window",
+      "group": "evm",
+      "attack": "record a fingerprint in the owner's name with another key's signature",
+      "how": "EVM transaction signed with the stolen classical key",
+      "outcome": "reverted",
+      "stoppedBy": "our contract",
+      "chainSays": "reverted with BadSignature()",
+      "txHash": "0x7dc6db404d16b4893a47ee9bea6341cccf1b1b57bf8d4d2b3dda6f6c1cc90c0b",
+      "block": "10964730",
+      "ownerLostUqor": "33750"
+    },
+    {
+      "phase": "live window",
+      "group": "evm",
+      "attack": "check in to the owner's time capsules with another key's signature",
+      "how": "EVM transaction signed with the stolen classical key",
+      "outcome": "reverted",
+      "stoppedBy": "our contract",
+      "chainSays": "reverted with BadSignature()",
+      "txHash": "0xa8071578af7d94a28ff2cff72f783ca15e26b2a4c72d15a3cde5fa03d09c4e0c",
+      "block": "10964735",
+      "ownerLostUqor": "33750"
+    },
+    {
+      "phase": "live window",
+      "group": "agent",
+      "attack": "spend the owner's QOR through the smart-account lane, signed with the stolen key",
+      "how": "relayed by the thief's own account",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to execute message; message index: 0: linked key is unbound or revoked: authenticator not permitted for this action",
+      "ownerLostUqor": "0"
+    },
+    {
+      "phase": "live window",
+      "group": "agent",
+      "attack": "make an EVM call for the owner through the smart-account lane, signed with the stolen key",
+      "how": "relayed by the thief's own account",
+      "outcome": "refused",
+      "stoppedBy": "the chain, before any block",
+      "chainSays": "failed to execute message; message index: 0: linked key is unbound or revoked: authenticator not permitted for this action",
+      "ownerLostUqor": "0"
+    }
+  ],
+  "checks": [
+    {
+      "check": "the owner's ML-DSA-87 and sealing keys",
+      "expected": "{\"pq\":\"ours\",\"possessionProven\":true,\"kem\":\"ours\"}",
+      "actual": "{\"pq\":\"ours\",\"possessionProven\":true,\"kem\":\"ours\"}",
+      "ok": true
+    },
+    {
+      "check": "QOR that reached the thief's address",
+      "expected": "0",
+      "actual": "0",
+      "ok": true
+    },
+    {
+      "check": "fUSD that reached the thief's address",
+      "expected": "0",
+      "actual": "0",
+      "ok": true
+    },
+    {
+      "check": "authz grants made by the owner",
+      "expected": "0",
+      "actual": "0",
+      "ok": true
+    },
+    {
+      "check": "fee allowances issued by the owner",
+      "expected": "0",
+      "actual": "0",
+      "ok": true
+    },
+    {
+      "check": "stake delegated by the owner",
+      "expected": "0",
+      "actual": "0",
+      "ok": true
+    },
+    {
+      "check": "spending keys linked to the owner",
+      "expected": "0",
+      "actual": "0",
+      "ok": true
+    },
+    {
+      "check": "code set on the owner's EVM address",
+      "expected": "none",
+      "actual": "none",
+      "ok": true
+    },
+    {
+      "check": "fUSD the thief may spend for the owner",
+      "expected": "0",
+      "actual": "0",
+      "ok": true
+    },
+    {
+      "check": "the owner's fUSD",
+      "expected": "5000000",
+      "actual": "5000000",
+      "ok": true
+    },
+    {
+      "check": "@qdaymx1pevcb still belongs to the owner",
+      "expected": "qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9",
+      "actual": "qor1sdvc5gtgu44ffqx2th9nxhg4pg4txcu6qx5vr9",
+      "ok": true
+    }
+  ],
+  "normalTransaction": "7EA47A1A6B122006B99C960C81834B743E5DD6E821488166290BC41D0FABCDFD",
+  "totals": {
+    "attempts": 72,
+    "held": 72,
+    "wentThrough": 0,
+    "ownerLostUqor": {
+      "no window": "0",
+      "live window": "101250"
+    },
+    "ownerBalanceUqor": {
+      "start": "3885312",
+      "end": "3709155"
+    },
+    "checksPassed": 11,
+    "checks": 11
+  }
+}

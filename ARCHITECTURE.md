@@ -317,6 +317,34 @@ drop service's proof of work (`packages/core/src/pow.ts`).
 - **Screens.** The funding step asks for the grant by itself, says "Sending you 0.2 test QOR, free on the test
   network", links the transaction, and continues as the balance arrives.
 
+## 8i. The Q-Day Drill record (Win plan W0.1)
+
+Read from the SDK's message registry and codegen (`repos/qorechain-sdk/packages/ts/src/messages/qorechain.ts`,
+`codegen/qorechain/pqc/v1/tx.ts`, `codegen/qorechain/abstractaccount/v1/tx.ts`, `wallet/authenticator.ts`), the
+fest's drill rules (`~/qorechain/QORECHAIN_COMPETITION.md`) and two probes run on testnet before the drill changed.
+
+- **The threat.** An attacker has the classical secp256k1 key of an account that registered ML-DSA-87 and ML-KEM-1024,
+  holds QOR and fUSD and owns a page name. They do not have the post-quantum key.
+- **What it tries** (`tests/testnet/src/qday-drill.live.ts`), in four groups: moving value (QOR and fUSD sends, an
+  authz grant, a fee allowance, a delegation); keys and authority (register, rotate and migrate the ML-DSA-87 key,
+  replace and remove the sealing key, EIP-7702 consent, linking a spending key with its own rule, closing the window);
+  the EVM lane (opening a window, a QOR send, an fUSD approval, an EIP-7702 set-code transaction, forged calls to all
+  three contracts); and the smart-account lane (`MsgExecuteCosmos` and `MsgExecuteEVM` signed with the stolen key as
+  if it were a linked secp256k1 key, relayed by the thief's own account).
+- **How it sends.** Every native-lane attempt is signed with the stolen key, classical-only and again with a forged
+  ML-DSA-87 signature, and broadcast without a dry run with a 0.3 QOR fee, as a thief burning the balance would. The
+  set runs with no window and again during a window the owner opened for our three contracts.
+- **What it measures.** The owner's QOR balance before and after each attempt (any fee the thief makes the owner pay),
+  the contract's own error name for any call that reached a contract (the call replayed with `eth_call` at the block
+  before it, decoded against our ABIs), and eleven checks of the account afterwards: keys, QOR and fUSD at the thief's
+  address, authz grants, fee allowances, delegations, linked keys, code at the EVM address, the fUSD allowance, the
+  owner's fUSD and the page name.
+- **The record.** `apps/web/public/evidence/qday-drill.json`, committed and served at `/evidence/qday-drill.json`. The
+  proof page imports it at build time and reads every listed contract call back from the chain in the visitor's
+  browser, so the page cannot show a result the record does not hold.
+- **Exit code.** Non-zero if any attempt goes through, any check fails, or the owner paid any fee to the thief in any
+  phase. The last condition fails today in the live-window phase (W3.5 removes the window from user accounts).
+
 ## 9. Sources behind the facts used here
 
 - QoreSign 0.2.0 source: `repos/qoresign/packages/ts/src` (`sign.ts`, `message.ts`, `network.ts`, `siwq.ts`).

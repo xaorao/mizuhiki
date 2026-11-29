@@ -365,7 +365,7 @@ const CHAPTERS: Chapter[] = [
       {
         img: chain4,
         title: "A stolen classical key cannot act",
-        text: "The Q-Day Drill rehearsal: 16 attacks with only the classical key, all refused by the chain or the contracts.",
+        text: "The Q-Day Drill rehearsal, read back from the chain: every attack with only the classical key was stopped by the chain or the contracts.",
       },
     ],
   },

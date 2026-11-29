@@ -27,6 +27,7 @@ import { SiteFooter } from "@/site/SiteFooter";
 import { API_URL } from "@/lib/api";
 import { PROOFS } from "@/landing/ProofCards";
 import s from "./onchain.module.css";
+import drill from "../../public/evidence/qday-drill.json";
 
 const DEMO = "aria";
 const RPC = `${API_URL}/chain/rpc`;
@@ -302,33 +303,35 @@ function ActivityList({ attempt, retry }: { attempt: number; retry: () => void }
   );
 }
 
-/** The Q-Day Drill rehearsal (`pnpm --filter @mizuhiki/testnet drill`, last run 2026-11-24 against the current contracts): the two calls that reached a contract. */
-const DRILL_CALLS: { hash: `0x${string}`; what: string }[] = [
+/**
+ * The Q-Day Drill rehearsal: the record `pnpm --filter @mizuhiki/testnet drill` writes after each run on testnet,
+ * also served as /evidence/qday-drill.json. Calls that reached a contract are read back from the chain here.
+ */
+type DrillRow = (typeof drill.attempts)[number];
+const DRILL_GROUPS: { group: DrillRow["group"]; what: string }[] = [
+  { group: "value", what: "Move QOR or fUSD, grant authz or a fee allowance, delegate stake" },
+  { group: "keys", what: "Replace, rotate or remove the account's keys, link a spending key, consent to EIP-7702" },
   {
-    hash: "0x28788dff2251fe906bdc004774155190eb7511ab67d9b4146f7067dd0e2afd0c",
-    what: "Release the owner's page name, signed with a key that is not the owner's",
+    group: "evm",
+    what: "Open an EVM window, send or approve tokens, set code, call our contracts in the owner's name",
   },
-  {
-    hash: "0x60e76d9b0ffc11cffe58c105a9025bf92e0fefc07bcd1b4fd59827e75b48d0fd",
-    what: "Record a fingerprint in the owner's name, with the same forged signature",
-  },
+  { group: "agent", what: "Spend through the smart-account lane with the stolen key" },
 ];
-
-const DRILL_REFUSED = [
-  "A transfer signed with the classical key alone: refused, the account must add its ML-DSA-87 signature.",
-  "A transfer with a forged ML-DSA-87 signature: refused, the post-quantum signature did not verify.",
-  "Opening an EVM window with the classical key: refused, only the post-quantum key can open one.",
-  "With no window open, every EVM transfer, token approval and contract call: refused by the chain before it ran.",
-  "During a live window the owner had opened for our contracts: a transfer and a token approval to anyone else were refused, the window does not list them.",
-];
+const DRILL_CALLS = drill.attempts.filter(
+  (r): r is DrillRow & { txHash: `0x${string}` } => typeof r.txHash === "string" && r.txHash.startsWith("0x"),
+);
+const uqor = (v: string) => `${(Number(v) / 1e6).toLocaleString("en-US", { maximumFractionDigits: 6 })} QOR`;
 
 function DrillCall({ c, attempt }: { c: (typeof DRILL_CALLS)[number]; attempt: number }) {
-  const read = useCallback(() => evmOutcome(c.hash), [c.hash]);
+  const read = useCallback(() => evmOutcome(c.txHash), [c.txHash]);
   const st = useRead(read, attempt);
   return (
     <li>
       <span className={s.what}>
-        <b>{c.what}</b>
+        <b>{c.attack.charAt(0).toUpperCase() + c.attack.slice(1)}</b>
+        <span>
+          {c.phase === "live window" ? "During the owner's open window" : "With no window open"} · {c.chainSays}
+        </span>
       </span>
       <span className={s.when}>
         {st.s === "loading" ? (
@@ -341,31 +344,55 @@ function DrillCall({ c, attempt }: { c: (typeof DRILL_CALLS)[number]; attempt: n
           "could not read it now"
         )}
       </span>
-      <a href={explorerTx(c.hash)} target="_blank" rel="noreferrer" aria-label={`Transaction ${c.hash}`}>
-        <code>{short(c.hash, 10, 0)}</code> <Icon name="share" size={12} />
+      <a href={explorerTx(c.txHash)} target="_blank" rel="noreferrer" aria-label={`Transaction ${c.txHash}`}>
+        <code>{short(c.txHash, 10, 0)}</code> <Icon name="share" size={12} />
       </a>
     </li>
   );
 }
 
 function Drill({ attempt }: { attempt: number }) {
+  const t = drill.totals;
+  const lostInWindow = BigInt(t.ownerLostUqor["live window"]);
   return (
     <>
+      <p className={s.drillTotal}>
+        <b>
+          {t.held} of {t.attempts}
+        </b>{" "}
+        attempts stopped, none got through · {t.checksPassed} of {t.checks} checks of the account afterwards passed
+      </p>
       <ul className={s.never}>
-        {DRILL_REFUSED.map((x) => (
-          <li key={x}>
-            <Icon name="lock" size={16} /> {x}
-          </li>
-        ))}
+        {DRILL_GROUPS.map((g) => {
+          const all = drill.attempts.filter((r) => r.group === g.group);
+          return (
+            <li key={g.group}>
+              <Icon name="lock" size={16} />
+              <span>
+                <b>
+                  {all.filter((r) => r.outcome !== "WENT THROUGH").length} of {all.length} stopped.
+                </b>{" "}
+                {g.what}
+              </span>
+            </li>
+          );
+        })}
       </ul>
-      <ol className={s.activity}>
-        {DRILL_CALLS.map((c) => (
-          <DrillCall key={c.hash} c={c} attempt={attempt} />
-        ))}
-      </ol>
+      {DRILL_CALLS.length > 0 ? (
+        <ol className={s.activity}>
+          {DRILL_CALLS.map((c) => (
+            <DrillCall key={c.txHash} c={c} attempt={attempt} />
+          ))}
+        </ol>
+      ) : null}
       <p className={s.note}>
-        16 attempts in all, none got through, and the attacker&apos;s address ended with nothing. The owner&apos;s own
-        transaction afterwards went through as normal. Run it yourself:{" "}
+        Every native-lane attempt ran twice, classical-only and with a forged ML-DSA-87 signature, sent straight to the
+        chain without a dry run; the whole set ran with no window open and again during a window the owner had opened.
+        The attacker&apos;s address ended with nothing and the owner&apos;s own transaction afterwards went through.{" "}
+        {lostInWindow > 0n
+          ? `The one cost: while the owner's window was open, the attacker's reverted calls used ${uqor(t.ownerLostUqor["live window"])} of its fee budget. `
+          : "The attacker cost the owner nothing. "}
+        <a href="/evidence/qday-drill.json">Every attempt, with the chain&apos;s answer</a> · run it yourself:{" "}
         <code>pnpm --filter @mizuhiki/testnet drill</code>.
       </p>
     </>
