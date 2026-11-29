@@ -25,6 +25,7 @@
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@qorechain/mcp": "0.1.1",
     "@types/node": "26.6.6",
     "@vitest/coverage-v8": "5.1.1",
     "eslint": "10.15.0",
@@ -35,5 +36,14 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.73.0",
     "vitest": "5.1.1"
+  },
+  "pnpm": {
+    "overrides": {
+      "@qorechain/qoreseal": "0.1.0",
+      "@qorechain/qoresign": "0.2.0",
+      "@qorechain/qorex-types": "0.1.0",
+      "@qorechain/qorex-wallet-mock": "0.1.0",
+      "@qorechain/sdk": "0.14.0"
+    }
   }
 }

@@ -1,8 +1,11 @@
 {
   "mcpServers": {
     "qorechain": {
-      "command": "npx",
-      "args": ["-y", "@qorechain/mcp"]
+      "command": "pnpm",
+      "args": [
+        "exec",
+        "qorechain-mcp"
+      ]
     }
   }
 }
