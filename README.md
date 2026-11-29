@@ -234,7 +234,7 @@ The integration and end-to-end suites make real testnet transactions. They fund 
 
 ## Built with
 
-QoreChain's own kits: [`@qorechain/sdk`](https://github.com/qorechain/qorechain-sdk), [QoreSign](https://github.com/qorechain/qoresign) (hybrid signing and key registration), [QoreSeal](https://github.com/qorechain/qoreseal) (ML-KEM-1024 sealing) and the [QoreX types](https://github.com/qorechain/qorex-integrations). Also Next.js and React, Fastify, Drizzle ORM with PostgreSQL, viem, `@noble/hashes`, `@scure/bip39`, `shamir-secret-sharing`, `fflate`, `pdf-lib`, `qrcode`, `motion`, `web-push`, `zod`, Foundry for the contracts, and Playwright and Vitest for tests. The writing helpers use the Anthropic API (Claude).
+QoreChain's own kits: [`@qorechain/sdk`](https://github.com/qorechain/qorechain-sdk), [QoreSign](https://github.com/qorechain/qoresign) (hybrid signing and key registration), [QoreSeal](https://github.com/qorechain/qoreseal) (ML-KEM-1024 sealing) and the [QoreX types](https://github.com/qorechain/qorex-integrations). Also Next.js and React, Fastify, Drizzle ORM with PostgreSQL, viem, `@noble/hashes`, `@scure/bip39`, `shamir-secret-sharing`, `fflate`, `pdf-lib`, `qrcode`, `motion`, `web-push`, `zod`, Foundry for the contracts, and Playwright and Vitest for tests. The writing helpers use the Anthropic API (Claude). During development the agent checked every chain result through the [QoreChain MCP server](https://github.com/qorechain) (`@qorechain/mcp`, read-only, configured in [`.mcp.json`](.mcp.json)); see [AI_USAGE.md](AI_USAGE.md).
 
 ## Security
 
