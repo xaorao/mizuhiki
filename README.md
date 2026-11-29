@@ -8,7 +8,7 @@
 
 Freelancers, lawyers, clinics and families give out one link. Through it people pay, send messages and files, fill in forms, buy from a shop, join a group room or leave a time capsule. Before anything leaves the sender's device it is sealed with ML-KEM-1024 to the owner's key, which the sender's browser reads from QoreChain. Our server stores sealed bytes it cannot open, so a breach of the server reveals nothing that was sent.
 
-**Live: <https://mizuhiki-app.vercel.app>** · Aria's page: <https://mizuhiki-app.vercel.app/@aria> · Product tour: <https://mizuhiki-app.vercel.app/tour> · Proof: <https://mizuhiki-app.vercel.app/onchain>
+**Demo video (1:42): <https://youtu.be/qeyVT2j-dvs>** · **Live: <https://mizuhiki-app.vercel.app>** · Aria's page: <https://mizuhiki-app.vercel.app/@aria> · Product tour: <https://mizuhiki-app.vercel.app/tour> · Proof: <https://mizuhiki-app.vercel.app/onchain>
 
 Runs on the **QoreChain test network** (`qorechain-diana`, EVM chain id 9800). Category: **Encrypted Apps**.
 
