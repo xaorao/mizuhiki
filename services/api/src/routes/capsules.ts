@@ -24,6 +24,23 @@ import {
   type Signed,
 } from "@mizuhiki/core";
 import { chainNow, readCapsule } from "@mizuhiki/chain";
+
+/**
+ * A capsule read right after its owner's (or a guardian's) transaction: the block that holds it can take a moment to
+ * reach both QoreChain nodes, so read again, about once a second for up to ten, until `until` holds. A capsule that
+ * never gets there is answered as it is, and the caller refuses with nothing stored.
+ */
+async function chainCapsule(
+  id: string,
+  until: (c: Awaited<ReturnType<typeof readCapsule>>) => boolean,
+): Promise<Awaited<ReturnType<typeof readCapsule>>> {
+  let c = await readCapsule(`0x${id}`);
+  for (let i = 0; i < 10 && !until(c); i++) {
+    await new Promise((ok) => setTimeout(ok, 1000));
+    c = await readCapsule(`0x${id}`);
+  }
+  return c;
+}
 import { blobs, cards, capsuleGuardians, capsuleReleases, capsules } from "@mizuhiki/db";
 import type { Ctx } from "../server";
 import { sessionAddress } from "../lib/auth";
@@ -362,8 +379,13 @@ export const capsuleRoutes =
           "Some sealed parts did not arrive. Nothing was armed.",
           "nothing-stored",
         );
-      // The chain is the source of truth: the plan we keep must be the one it holds.
-      const chain = await readCapsule(`0x${id}`);
+      // The chain is the source of truth: the plan we keep must be the one it holds. The owner's transaction has just
+      // landed, and the block may not be on both nodes yet: read again for a moment before saying it is not there.
+      const want = planHash(plan).toLowerCase();
+      const chain = await chainCapsule(
+        id,
+        (c) => c.owner?.toLowerCase() === evmOf(me) && c.planHash.toLowerCase() === want,
+      );
       if (!chain.owner || chain.owner.toLowerCase() !== evmOf(me))
         return fail(
           reply,
@@ -412,7 +434,7 @@ export const capsuleRoutes =
       const { id } = req.params as { id: string };
       const c = await own(id, me);
       if (!c) return fail(reply, 404, "NOT_FOUND", "No such capsule.");
-      const chain = await readCapsule(`0x${id}`);
+      const chain = await chainCapsule(id, (c) => c.status === "cancelled");
       if (chain.status !== "cancelled")
         return fail(reply, 409, "NOT_CANCELLED", "QoreChain does not show this capsule as cancelled yet.");
       await db.update(capsules).set({ state: "cancelled", updatedAt: new Date() }).where(eq(capsules.id, id));
@@ -560,7 +582,7 @@ export const capsuleRoutes =
         );
       if (!b.data.items.every((i) => plan.body.recipients.some((r) => r.address === i.recipient)))
         return fail(reply, 400, "NOT_A_RECIPIENT", "Pieces go only to the recipients in the plan.", "nothing-stored");
-      const chain = await readCapsule(`0x${id}`);
+      const chain = await chainCapsule(id, (c) => c.status === "released");
       if (chain.status !== "released")
         return fail(
           reply,

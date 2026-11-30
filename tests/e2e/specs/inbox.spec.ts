@@ -273,12 +273,16 @@ test("inbox: signed message with a picture, verified sender, preview, save, seal
 
   // ---- an item not sealed to the owner's key says so and opens nothing
   await dropRaw(owner.address, [recipientOf(generateSealKeys())], "not for you");
-  const wrong = list.getByRole("button", { name: /Message Anonymous Sealed · tap to open/ }).first();
-  await expect(wrong).toBeVisible({ timeout: 15_000 });
-  await wrong.click();
-  await expect(detail.getByText("This was not sealed to your key, so it cannot be opened here.")).toBeVisible({
-    timeout: 30_000,
-  });
+  // Other specs drop messages into this account too, so open the not-yet-opened items until this one is found: the
+  // one sealed to someone else says so, and every other one opens.
+  const unopened = list.getByRole("button", { name: /Message Anonymous Sealed · tap to open/ });
+  await expect(unopened.first()).toBeVisible({ timeout: 15_000 });
+  const refusal = detail.getByText("This was not sealed to your key, so it cannot be opened here.");
+  await expect(async () => {
+    await unopened.first().click();
+    await expect(detail.getByText(/not sealed to your key|Readers: you/).first()).toBeVisible({ timeout: 15_000 });
+    await expect(refusal).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 120_000 });
 
   // ---- local search reads opened items only
   await list.getByLabel("Search").fill(liveText.slice(0, 14));
