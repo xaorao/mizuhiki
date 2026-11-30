@@ -22,6 +22,12 @@ if (existsSync(secretFile)) {
     }
   }
 }
+// The published stolen key's ML-DSA-87 seed must never be published with its classical key: the claim rests on it.
+const stolenSecret = `${home}/.secrets/qorechain/published-stolen-key.json`;
+if (existsSync(stolenSecret)) {
+  const seed = JSON.parse(readFileSync(stolenSecret, "utf8")).pqSeed;
+  if (typeof seed === "string" && seed.length >= 32) known.push(seed);
+}
 const patterns = [
   [/(^|\/)\.env(\.|$)(?!example)/, "env file"],
   [/\.(pem|key|p12)$/, "key file"],

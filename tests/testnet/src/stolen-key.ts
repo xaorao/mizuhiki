@@ -81,7 +81,8 @@ const record = {
   },
   note:
     "Testnet only. This is the account's real classical secp256k1 private key. Its ML-DSA-87 key is registered with " +
-    "proof of possession and is not published, so the chain refuses anything signed with this key alone. Try it.",
+    "proof of possession and is not published, so the chain refuses anything signed with this key alone. Try it. " +
+    "Never send real funds to this address on any network: on chains without that rule, anyone can take them.",
 };
 writeFileSync(PUBLIC, `${JSON.stringify(record, null, 2)}\n`);
 console.log(`published stolen key: ${record.address} (${record.evm}), ML-DSA-87 key registered`);

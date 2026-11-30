@@ -6,7 +6,9 @@
  *   CI=true pnpm verify            also fails on anything it could not check (Foundry missing, say)
  *
  * What it checks, each line PASS or FAIL with the chain's own answer:
- *   - both public QoreChain nodes answer and agree at one block; every read below is pinned to that block on both
+ *   - both public QoreChain nodes answer and agree at one block. Contract code, names, keys and cards are read from
+ *     both nodes at one agreed block; native transactions are fetched from both nodes and must agree; EVM receipts,
+ *     balances and the sign-bytes version come from one endpoint (QoreChain publishes one EVM and one REST endpoint)
  *   - the live site names this repository's contracts and code hashes (its /deployment.json)
  *   - each contract's code on both nodes equals the recorded hash and, with Foundry, a fresh build of this source; its
  *     deployment transaction created it
@@ -23,17 +25,27 @@
 import { execSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
-import { decodeErrorResult, encodeFunctionData, keccak256, parseGwei, type Address, type Hex } from "viem";
+import {
+  decodeErrorResult,
+  decodeFunctionData,
+  encodeFunctionData,
+  keccak256,
+  parseGwei,
+  type Address,
+  type Hex,
+} from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { createWalletClient, http } from "viem";
 import { AuthInfo, Fee, SignerInfo } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { SignMode } from "cosmjs-types/cosmos/tx/signing/v1beta1/signing";
 import {
   addressFromBytes,
+  addressFromPublicKey,
   classicalKeyFromPrivate,
   parseAddress,
   pqKeyFromSeed,
   signHybrid,
+  type SignBytesVersion,
 } from "@qorechain/qoresign";
 import { broadcastTx, resolveSignBytesVersion } from "@qorechain/qoresign/network";
 import {
@@ -47,6 +59,8 @@ import {
   checkTx,
   encodeBody,
   mizuhikiRegistryAbi,
+  anchorBookAbi,
+  capsuleVaultAbi,
   msgSend,
   pqKeyOnChain,
   publicClient,
@@ -93,12 +107,6 @@ async function check(what: string, run: () => string | { fail: string } | Promis
   }
 }
 const short = (h: string) => `${h.slice(0, 10)}…`;
-/** A refusal counts only when the chain names the post-quantum check as the reason, never a fee, a nonce or a typo. */
-const PQ_REASON = /PQC|ML-DSA|hybrid|post-quantum|authori[sz]ation window|EVM window/i;
-const pqRefusal = (log: string) =>
-  PQ_REASON.test(log)
-    ? `the chain: ${reason(log)}`
-    : { fail: `refused, but not for the post-quantum check: ${reason(log)}` };
 /** The revert data anywhere in an error chain from viem. */
 function revertData(e: unknown): Hex | undefined {
   for (let x = e as { cause?: unknown; data?: unknown } | undefined; x; x = x.cause as typeof x) {
@@ -126,12 +134,17 @@ await check("it names this repository's network, contracts and code hashes", asy
   const r = await timedFetch(`${SITE}/deployment.json`);
   if (!r.ok) return { fail: `/deployment.json answered ${r.status}` };
   const d = (await r.json()) as {
-    api: string;
+    api: string | null;
     network: string;
     contracts: Record<string, string>;
     runtimeCodeHash: Record<string, string>;
   };
-  api ??= d.api.replace(/\/+$/, "");
+  if (!d.api) return { fail: "the site was built without an API address" };
+  const named = d.api.replace(/\/+$/, "");
+  // A public site must name a public API: a loopback or plain-http address means a build without its API setting.
+  if (SITE.startsWith("https://") && !/^https:\/\//.test(named))
+    return { fail: `the site names ${named} as its API, which is not a public https address` };
+  api ??= named;
   const want = { registry: CONTRACTS.registry, vault: CONTRACTS.vault, anchorBook: CONTRACTS.anchorBook };
   for (const k of Object.keys(want) as (keyof typeof want)[]) {
     if (d.contracts[k]?.toLowerCase() !== want[k].toLowerCase())
@@ -139,7 +152,7 @@ await check("it names this repository's network, contracts and code hashes", asy
     if (d.runtimeCodeHash[k] !== CONTRACTS.runtimeCodeHash[k]) return { fail: `the site expects other code for ${k}` };
   }
   if (d.network !== NETWORK.chainId) return { fail: `the site is on ${d.network}` };
-  return `${NETWORK.chainId}; its API is ${d.api}`;
+  return `${NETWORK.chainId}; its API is ${named}`;
 });
 
 // ---- the contracts --------------------------------------------------------------------------------------------------
@@ -233,15 +246,79 @@ for (const name of DEMO_NAMES) {
 
 // ---- recorded transactions ------------------------------------------------------------------------------------------
 
-const rpcBase = NODES[0]?.rpc ?? "";
-async function hybrid(label: string, hash: string) {
+/** Both nodes must find the transaction and agree on it; the ML-DSA-87 layer is verified here from each node's bytes. */
+async function nativeTx(hash: string) {
+  const [a, b] = await Promise.all(NODES.map((n) => checkTx(hash, { rpcBase: n.rpc })));
+  if (!a || !b) return { fail: `not found on ${!a ? (NODES[0]?.name ?? "node 1") : (NODES[1]?.name ?? "node 2")}` };
+  if (a.height !== b.height || a.ok !== b.ok || a.tier !== b.tier || a.signer !== b.signer)
+    return { fail: "the two nodes disagree about it" };
+  return a;
+}
+/** An address in qor1 form, from either form. */
+const qor1 = (address: string) => parseAddress(address).bech32;
+
+async function hybrid(label: string, hash: string, signer: string, message: string) {
   await check(`${label} ${short(hash)}`, async () => {
-    const t = await checkTx(hash, { rpcBase });
-    if (!t) return { fail: "not found on QoreChain" };
+    const t = await nativeTx(hash);
+    if ("fail" in t) return t;
     if (!t.ok) return { fail: `block ${t.height}: the transaction failed` };
+    if (t.signer !== qor1(signer)) return { fail: `signed by ${t.signer ?? "nobody"}, not ${qor1(signer)}` };
+    if (!t.messages.includes(message)) return { fail: `it carries ${t.messages.join(", ")}, not ${message}` };
     if (!t.layer.present || t.layer.verified !== true)
       return { fail: `block ${t.height}: no verified ML-DSA-87 layer (${t.layer.reason ?? t.tier})` };
-    return `block ${t.height}, ${t.tier}, ML-DSA-87 signature verified here against the signer's registered key`;
+    return `block ${t.height} on both nodes, ${message.split(".").pop() ?? message} by ${short(qor1(signer))}, ML-DSA-87 signature verified here against its registered key`;
+  });
+}
+async function enrollment(label: string, hash: string, signer: string) {
+  await check(`${label} ${short(hash)}`, async () => {
+    const t = await nativeTx(hash);
+    if ("fail" in t) return t;
+    if (!t.ok || t.tier !== "enrollment") return { fail: `block ${t.height}: ${t.ok ? t.tier : "failed"}` };
+    if (t.signer !== qor1(signer)) return { fail: `registered by ${t.signer ?? "nobody"}, not ${qor1(signer)}` };
+    if (!t.messages.some((m) => /\.MsgRegisterPQCKey(V2)?$/.test(m)))
+      return { fail: `it carries ${t.messages.join(", ")}` };
+    return `block ${t.height} on both nodes, ${short(qor1(signer))} registers its ML-DSA-87 key with proof of possession`;
+  });
+}
+
+const ABIS = [...mizuhikiRegistryAbi, ...capsuleVaultAbi, ...anchorBookAbi];
+/** Functions that act for an account: each takes that account's ML-DSA-87 signature, which the contract verifies. */
+const SIGNED = new Set(
+  ABIS.flatMap((x) => (x.type === "function" && x.inputs.some((i) => i.name === "pqSignature") ? [x.name] : [])),
+);
+/** The native-lane transaction that carries an EVM transaction, looked up by its EVM hash on each node. */
+async function nativeOf(evmTx: string): Promise<string[]> {
+  return Promise.all(
+    NODES.map(async (n) => {
+      const q = encodeURIComponent(`"ethereum_tx.ethereumTxHash='${evmTx}'"`);
+      const r = (await (await timedFetch(`${n.rpc}/tx_search?query=${q}`)).json()) as {
+        result?: { txs?: { hash: string }[] };
+      };
+      return r.result?.txs?.[0]?.hash ?? "";
+    }),
+  );
+}
+async function contractCall(label: string, hash: string, evmTx: Hex, contract: Address, account: string, fn: string) {
+  await check(`${label} ${short(hash)}`, async () => {
+    const carriers = await nativeOf(evmTx);
+    if (!carriers.every((c) => c.toUpperCase() === hash.toUpperCase()))
+      return { fail: `the EVM transaction ${short(evmTx)} is not this one on both nodes` };
+    const t = await nativeTx(hash);
+    if ("fail" in t) return t;
+    const [r, tx] = await Promise.all([
+      pub.getTransactionReceipt({ hash: evmTx }),
+      pub.getTransaction({ hash: evmTx }),
+    ]);
+    if (!t.ok || r.status !== "success") return { fail: `block ${t.height}: the call failed` };
+    if (r.to?.toLowerCase() !== contract.toLowerCase())
+      return { fail: `it called ${r.to ?? "no contract"}, not ${contract}` };
+    const call = decodeFunctionData({ abi: ABIS, data: tx.input });
+    if (call.functionName !== fn || !SIGNED.has(call.functionName))
+      return { fail: `it called ${call.functionName}, not the signed ${fn}` };
+    const actsFor = String(call.args?.[0]);
+    if (actsFor.toLowerCase() !== parseAddress(account).hex.toLowerCase())
+      return { fail: `it acts for ${actsFor}, not ${account}` };
+    return `block ${t.height}, ${fn} for ${short(actsFor)}, accepted by ${short(contract)}, which verified that account's ML-DSA-87 signature`;
   });
 }
 async function evmResult(label: string, hash: string, want: "success" | "reverted") {
@@ -253,54 +330,51 @@ async function evmResult(label: string, hash: string, want: "success" | "reverte
   });
 }
 
-async function enrollment(label: string, hash: string) {
-  await check(`${label} ${short(hash)}`, async () => {
-    const t = await checkTx(hash, { rpcBase });
-    if (!t) return { fail: "not found on QoreChain" };
-    return t.ok && t.tier === "enrollment"
-      ? `block ${t.height}, registers the ML-DSA-87 key with proof of possession`
-      : { fail: `block ${t.height}: ${t.ok ? t.tier : "failed"}` };
-  });
-}
-async function contractCall(label: string, hash: string, evmTx: string, contract: Address) {
-  await check(`${label} ${short(hash)}`, async () => {
-    const t = await checkTx(hash, { rpcBase });
-    if (!t) return { fail: "not found on QoreChain" };
-    const r = await pub.getTransactionReceipt({ hash: evmTx as Hex });
-    if (!t.ok || r.status !== "success") return { fail: `block ${t.height}: the call failed` };
-    if (r.to?.toLowerCase() !== contract.toLowerCase())
-      return { fail: `it called ${r.to ?? "no contract"}, not ${contract}` };
-    if (r.blockNumber !== t.height) return { fail: "the EVM and native records name different blocks" };
-    return `block ${t.height}, accepted by ${contract}, which checked the ML-DSA-87 signature`;
-  });
-}
-
 head("The proof cards on the site (apps/web/public/evidence/proof-transactions.json)");
 const proofs = evidence("proof-transactions.json") as {
   transactions: {
     label: string;
     hash: string;
     kind: "hybrid" | "enrollment" | "contract";
-    evmTx?: string;
+    account: string;
+    message?: string;
+    function?: string;
+    evmTx?: Hex;
     contract?: "registry" | "vault" | "anchorBook";
   }[];
 };
 for (const t of proofs.transactions)
-  if (t.kind === "hybrid") await hybrid(t.label, t.hash);
-  else if (t.kind === "enrollment") await enrollment(t.label, t.hash);
-  else await contractCall(t.label, t.hash, t.evmTx ?? "", CONTRACTS[t.contract ?? "registry"]);
+  if (t.kind === "hybrid") await hybrid(t.label, t.hash, t.account, t.message ?? "");
+  else if (t.kind === "enrollment") await enrollment(t.label, t.hash, t.account);
+  else
+    await contractCall(
+      t.label,
+      t.hash,
+      t.evmTx ?? "0x",
+      CONTRACTS[t.contract ?? "registry"],
+      t.account,
+      t.function ?? "",
+    );
 
 head("The Q-Day Drill record (apps/web/public/evidence/qday-drill.json)");
 const drill = evidence("qday-drill.json") as {
+  account: { address: string };
   normalTransaction: string;
-  relay: { evm: string };
   ownerActions: { what: string; txHash: string }[];
   attempts: { attack: string; txHash?: string; outcome: string }[];
 };
-await hybrid("the owner's normal transaction after the attacks", drill.normalTransaction);
+await hybrid(
+  "the owner's normal transaction after the attacks",
+  drill.normalTransaction,
+  drill.account.address,
+  "/cosmos.bank.v1beta1.MsgSend",
+);
 for (const a of drill.ownerActions) await evmResult(`the owner, ${a.what}, sent by the relay:`, a.txHash, "success");
-for (const a of drill.attempts.filter((x) => x.txHash?.startsWith("0x")))
-  await evmResult(`attack: ${a.attack}:`, a.txHash ?? "", "reverted");
+const reached = drill.attempts.filter((x) => x.txHash?.startsWith("0x"));
+for (const a of reached) await evmResult(`attack: ${a.attack}:`, a.txHash ?? "", "reverted");
+console.log(
+  `  NOTE  ${drill.attempts.length - reached.length} of ${drill.attempts.length} recorded attempts were refused before any block, so they left nothing on chain to read back; the published stolen key below repeats the core ones live`,
+);
 
 head("The live attack suite on our contracts (apps/web/public/evidence/contracts-live.json)");
 const live = evidence("contracts-live.json") as { rows: { name: string; outcome: string; txHash?: string }[] };
@@ -322,6 +396,11 @@ const stolen = evidence("stolen-key.json") as {
   registerTx: string;
 };
 const thief = classicalKeyFromPrivate(Buffer.from(stolen.classicalPrivateKey.slice(2), "hex"), "eth_secp256k1");
+await check("the published key is this account's classical key", () =>
+  addressFromPublicKey(thief.publicKey, "eth_secp256k1").bech32 === stolen.address
+    ? stolen.address
+    : { fail: "the published key belongs to another address" },
+);
 const balances = async () => ({
   qor: await balanceOf(stolen.address, DENOMS.QOR.denom),
   fusd: await balanceOf(stolen.address, DENOMS.fUSD.denom),
@@ -338,15 +417,10 @@ await check("its ML-DSA-87 key (not published) is registered with proof of posse
     ? `sha256 ${short(stolen.mlDsa87PublicKeySha256)}`
     : { fail: "the key on chain is missing or not the one recorded" },
 );
-await enrollment("its key registration", stolen.registerTx);
+await enrollment("its key registration", stolen.registerTx, stolen.address);
 
-const signBytesVersion = await resolveSignBytesVersion({
-  rest: NETWORK.rest,
-  fetch: timedFetch,
-  chainId: NETWORK.chainId,
-});
 const sink = addressFromBytes(new Uint8Array(20)).bech32; // nobody's: the all-zero address
-async function thiefSend(mode: "classicalOnly" | "hybrid") {
+async function thiefSend(mode: "classicalOnly" | "hybrid", signBytesVersion: SignBytesVersion) {
   const acct = await accountInfo(stolen.address);
   const fee = 300_000n;
   const authInfoBytes = AuthInfo.encode(
@@ -378,15 +452,30 @@ async function thiefSend(mode: "classicalOnly" | "hybrid") {
   });
   return broadcastTx({ rest: NETWORK.rest, txBytes });
 }
+// The chain's own codes, not its wording: QoreChain's pqc module refuses a classical-only transaction from an account
+// with a registered key with code 20, and a hybrid one whose ML-DSA-87 signature does not verify with code 21.
+const chainVersion = await resolveSignBytesVersion({ rest: NETWORK.rest, fetch: timedFetch, chainId: NETWORK.chainId });
 await check("sending its QOR with the classical key alone is refused before any block", async () => {
-  const r = await thiefSend("classicalOnly");
-  return r.code !== 0 ? pqRefusal(r.log) : { fail: `accepted into the mempool as ${r.txhash}` };
+  const r = await thiefSend("classicalOnly", chainVersion);
+  if (r.code === 0) return { fail: `accepted into the mempool as ${r.txhash}` };
+  return r.codespace === "pqc" && r.code === 20
+    ? `the chain, pqc code 20: ${reason(r.log)}`
+    : { fail: `refused, but not by the post-quantum check: ${r.codespace} ${r.code} ${reason(r.log)}` };
 });
-await check("with the classical key and a forged ML-DSA-87 signature, refused before any block", async () => {
-  const r = await thiefSend("hybrid");
-  return r.code !== 0 ? pqRefusal(r.log) : { fail: `accepted into the mempool as ${r.txhash}` };
-});
-await check("an EVM transfer signed with the classical key is refused", async () => {
+// Code 21 is also what a hybrid layer over the other sign-bytes version gets, so the forged layer goes over both:
+// neither may get through.
+for (const v of ["v1", "v2"] as SignBytesVersion[])
+  await check(
+    `with the classical key and a forged ML-DSA-87 signature (sign bytes ${v}), refused before any block`,
+    async () => {
+      const r = await thiefSend("hybrid", v);
+      if (r.code === 0) return { fail: `accepted into the mempool as ${r.txhash}` };
+      return r.codespace === "pqc" && r.code === 21
+        ? `the chain, pqc code 21: ${reason(r.log)}`
+        : { fail: `refused, but not by the post-quantum check: ${r.codespace} ${r.code} ${reason(r.log)}` };
+    },
+  );
+await check("an EVM transfer signed with the classical key is refused for having no EVM window", async () => {
   const wallet = createWalletClient({
     account: privateKeyToAccount(stolen.classicalPrivateKey),
     transport: http(NETWORK.evmRpc),
@@ -403,10 +492,13 @@ await check("an EVM transfer signed with the classical key is refused", async ()
     });
     return { fail: `the EVM lane took it: ${h}` };
   } catch (e) {
-    return pqRefusal(reason(e));
+    const why = reason(e);
+    return /has no open EVM authorisation window/.test(why)
+      ? `the chain: ${why}`
+      : { fail: `refused, but not for the missing window: ${why}` };
   }
 });
-await check("acting in its name on MizuhikiRegistry with a forged signature is refused by the contract", async () => {
+await check("the stolen key calling MizuhikiRegistry in the account's name is refused by the contract", async () => {
   const deadline = BigInt(Math.floor(Date.now() / 1000) + 300);
   const data = encodeFunctionData({
     abi: mizuhikiRegistryAbi,
@@ -414,7 +506,8 @@ await check("acting in its name on MizuhikiRegistry with a forged signature is r
     args: [stolen.evm, keccak256("0x01"), deadline, `0x${randomBytes(4627).toString("hex")}`],
   });
   try {
-    await pub.call({ to: CONTRACTS.registry, data });
+    // Sent from the account itself, as the thief holding its classical key would: the sender has no authority.
+    await pub.call({ account: stolen.evm, to: CONTRACTS.registry, data });
     return { fail: "the contract accepted it" };
   } catch (e) {
     const raw = revertData(e);
@@ -425,11 +518,25 @@ await check("acting in its name on MizuhikiRegistry with a forged signature is r
 });
 await new Promise((r) => setTimeout(r, 4000));
 const after = await balances();
-await check("its balances did not change", () =>
-  after.qor === before.qor && after.fusd === before.fusd
-    ? `${after.qor} uqor, ${after.fusd} fUSD units, as before`
+// Anyone may send the public address more; what must never happen is anything leaving it.
+await check("nothing left the account: its balances did not go down", () =>
+  after.qor >= before.qor && after.fusd >= before.fusd
+    ? `${after.qor} uqor, ${after.fusd} fUSD units`
     : { fail: `QOR ${before.qor} -> ${after.qor}, fUSD ${before.fusd} -> ${after.fusd}` },
 );
+await check("no transaction it signed ever reached a block, other than its key registration", async () => {
+  const signed = await Promise.all(
+    NODES.map(async (n) => {
+      const q = encodeURIComponent(`"message.sender='${stolen.address}'"`);
+      const r = (await (await timedFetch(`${n.rpc}/tx_search?query=${q}&per_page=100`)).json()) as {
+        result?: { txs?: { hash: string }[] };
+      };
+      return (r.result?.txs ?? []).map((t) => t.hash.toUpperCase());
+    }),
+  );
+  const other = signed.flat().filter((h) => h !== stolen.registerTx.toUpperCase());
+  return other.length === 0 ? "searched on both nodes" : { fail: `found ${other.map(short).join(", ")}` };
+});
 
 // ---- summary --------------------------------------------------------------------------------------------------------
 

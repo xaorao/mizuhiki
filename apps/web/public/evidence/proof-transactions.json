@@ -7,14 +7,18 @@
       "title": "ML-DSA-87",
       "detail": "The post-quantum key that signs @aria's page, now on QoreChain.",
       "hash": "0821042CA8C9B4F860B2A0509ABB9AD9C68F0B0ED45C699DD5017765DFE72928",
-      "kind": "enrollment"
+      "kind": "enrollment",
+      "account": "qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
+      "message": "/qorechain.pqc.v1.MsgRegisterPQCKeyV2"
     },
     {
       "label": "Sealing key registered, hybrid-signed",
       "title": "ML-KEM-1024",
       "detail": "The key visitors seal to. The transaction carries a verified ML-DSA-87 signature.",
       "hash": "FB32F67622C7F7B37CDD58FB068341AAD092856387FCD02716A7063AA3BC95DE",
-      "kind": "hybrid"
+      "kind": "hybrid",
+      "account": "qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
+      "message": "/qorechain.pqc.v1.MsgRegisterKEMKey"
     },
     {
       "label": "Page name claimed on MizuhikiRegistry",
@@ -23,7 +27,9 @@
       "hash": "5C69B6EB902C0221452640C76D1127496A6048230F64EB7F3FC94D143F9045EE",
       "kind": "contract",
       "contract": "registry",
-      "evmTx": "0x0f0041c2b2f0fab49038376210af246a4bae424a3420fe888db5f29e097a1fb8"
+      "evmTx": "0x0f0041c2b2f0fab49038376210af246a4bae424a3420fe888db5f29e097a1fb8",
+      "account": "qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
+      "function": "register"
     },
     {
       "label": "Capsule check-in, checked by a contract",
@@ -32,7 +38,9 @@
       "hash": "14A04F2BAA5552F1CF5504746680842B1EA2F5C70153AC32C3FE1D321B558A29",
       "kind": "contract",
       "contract": "vault",
-      "evmTx": "0x5d17414371a65259213bc9d89a92ba504c8a25ee6782779cd598fb4f024a3547"
+      "evmTx": "0x5d17414371a65259213bc9d89a92ba504c8a25ee6782779cd598fb4f024a3547",
+      "account": "0xD7A8702B416D29b56b4A285F97C25E107F91049E",
+      "function": "checkIn"
     }
   ],
   "kinds": {

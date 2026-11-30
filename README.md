@@ -54,6 +54,7 @@ Runs on the **QoreChain test network** (`qorechain-diana`, EVM chain id 9800). C
 | What                     | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Q-Day Drill rehearsal    | 86 of 86 attacks with only the classical key stopped, while the owner was idle and while it was using our contracts; the owner lost 0 QOR; 16 of 16 account checks afterwards ([record](apps/web/public/evidence/qday-drill.json), `pnpm --filter @mizuhiki/testnet drill`)                                                                                                                                                                                                   |
+| Checked from outside     | `pnpm verify`: 72 checks against both QoreChain nodes with no wallet (contracts, demo pages and keys, every cited transaction, a published stolen key), run in CI on every push                                                                                                                                                                                                                                                                                               |
 | Contracts                | 3 on testnet, no funds, no admin key, code checked against this source on both nodes (`pnpm verify:contracts`); 166 Foundry tests and 10 invariants, all also run on real ML-DSA-87 signatures; fuzzing, shared vectors with the app, mutation testing; 43 live checks with real keys, 27 attacks refused, each on-chain refusal read back on `/onchain` (`pnpm --filter @mizuhiki/testnet contracts:live`); four rounds of independent review ([review](SECURITY_REVIEW.md)) |
 | Tests                    | 269 unit; 114 integration and 115 end-to-end runs (Chrome, Firefox, Safari, a phone) against the live testnet                                                                                                                                                                                                                                                                                                                                                                 |
 | Real wallet              | Every QoreX payment path driven through the shipped QoreX extension, each payment read back from the chain                                                                                                                                                                                                                                                                                                                                                                    |
@@ -75,16 +76,23 @@ QoreChain faucet for the first test QOR unless you provision the starter sponsor
 2. **Send Aria something sealed.** Press **Message**, write a line, attach a file, **Seal and send**. It is sealed in
    your browser with ML-KEM-1024 to Aria's key read from the chain; the receipt shows what was sealed, for whom, and
    that nothing readable went on chain.
-3. **Open `/onchain`.** Our contracts and Aria's registered keys, read from the chain, and four of her transactions,
-   each fetched as the exact bytes the chain committed: hybrid signatures are verified in your browser against her
-   registered ML-DSA-87 key; her key's own registration is shown as the one step the chain requires to be classical;
-   her capsule check-in is shown as accepted by the contract, which checked her ML-DSA-87 signature itself. Below
-   that, the Q-Day Drill rehearsal: both attack calls read back from the chain as refused.
+3. **Open `/onchain`.** Our contracts read from both QoreChain nodes and compared with this build; the live attack
+   suite on them, each attack sent as a transaction read back as refused; Aria's registered keys; and four
+   transactions fetched as the exact bytes the chain committed: a hybrid signature verified in your browser against
+   Aria's registered ML-DSA-87 key, her key's own registration (the one step the chain requires to be classical), her
+   name's claim and a capsule check-in, each accepted by our contract, which checked the ML-DSA-87 signature itself.
+   Below that, the Q-Day Drill rehearsal, with the owner's own actions during the attack read back from the chain.
 4. **Make your own page at `/signup`.** Pick a name, a goal and a look, then save your 24 words. No faucet: Mizuhiki
    sends the account 0.3 test QOR by itself, then registers your ML-DSA-87 and ML-KEM-1024 keys and claims your name
    on chain. The on-chain part takes under a minute.
 5. **Message yourself from a private window** (step 2 on your own `/@name`), then open it in your **Inbox**. It opens
    on your device only: our server holds sealed bytes it cannot read.
+
+6. **Check it all from a terminal.** In a clone, `pnpm install`, then `pnpm verify`: no wallet, no account, no
+   secret. It checks every claim above against both QoreChain nodes and plays the thief with
+   [a stolen key we published on purpose](apps/web/public/evidence/stolen-key.json): a real testnet account holding
+   test QOR and fUSD, whose classical key is in the repository and whose ML-DSA-87 key is not. With that key alone the
+   chain refuses to move anything, and our contracts refuse to act in its name. CI runs the same command on every push.
 
 Paying with the QoreX extension: QoreX starts on mainnet. To use it here, tap the version number at the bottom of QoreX
 seven times, then choose **Switch to testnet (diana)**. If you forget, the payment screen says so and nothing is sent.

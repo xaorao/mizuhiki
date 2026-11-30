@@ -10,7 +10,8 @@ export const dynamic = "force-static";
 export function GET(): Response {
   return Response.json(
     {
-      api: (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:4000").replace(/\/+$/, ""),
+      // Null when the build was given no API address: an outside checker must not be pointed at a loopback default.
+      api: process.env.NEXT_PUBLIC_API_URL ? process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, "") : null,
       network: NETWORK.chainId,
       evmChainId: NETWORK.evmChainId,
       nodes: NODES.map((n) => ({ name: n.name, rpc: n.rpc })),

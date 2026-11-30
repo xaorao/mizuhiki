@@ -1110,9 +1110,10 @@ function ReadyStep({
                   <>
                     {grant.s === "refused" ? <p className={s.fine}>{grant.why}</p> : null}
                     <p>
-                      Setup spends about 0.06 test QOR in network fees; this step waits for <b>0.2</b> so there is room
-                      to spare. The QoreChain faucet gives 100 test QOR once a day: sign in to the QoreChain dashboard
-                      (free), paste this address and choose Request Tokens.
+                      Setup spends about 0.06 test QOR in network fees; this step waits for{" "}
+                      <b>{fromBaseUnits(MIN_SETUP_UQOR, 6)}</b> so there is room to spare. The QoreChain faucet gives
+                      100 test QOR once a day: sign in to the QoreChain dashboard (free), paste this address and choose
+                      Request Tokens.
                     </p>
                     <CopyValue value={acct.account.owner.address} label="address" />
                     <div className={s.actions}>

@@ -80,6 +80,8 @@ async function cardFor(p: ReadyPersona): Promise<Hex> {
 // reserved and claimed from its own account, so the two-minute reservations run side by side. With --align-cards,
 // a name already claimed gets the stored card's hash if the registry holds another.
 const align = process.argv.includes("--align-cards");
+// Without the database there is no published card to align to: a fresh card's hash would replace the published one.
+if (align && !url) throw new Error("--align-cards needs DATABASE_URL: the published cards are read from it");
 const named = namedPersonas();
 const ready: ReadyPersona[] = [];
 for (const { label } of named) ready.push(await ensurePersona(label));

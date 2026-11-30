@@ -56,6 +56,13 @@ test("the README's two-minute judge path, followed as a stranger", async ({ brow
   await expect(
     visitor.getByRole("region", { name: "A stolen classical key cannot act" }).getByText(/Refused by the contract/),
   ).toHaveCount(drillCalls, { timeout: 90_000 });
+  // As step 3 words it: the attack suite's on-chain attacks refused, one key registration, two contract-checked calls.
+  await expect(
+    visitor.getByRole("region", { name: "Our contracts, attacked on chain" }).getByText(/Refused by the contract/),
+  ).not.toHaveCount(0, { timeout: 90_000 });
+  const sigs = visitor.getByRole("region", { name: "Signatures you can check yourself" });
+  await expect(sigs.getByText("Registers the key itself")).toHaveCount(1, { timeout: 90_000 });
+  await expect(sigs.getByText("Accepted by the contract")).toHaveCount(2, { timeout: 90_000 });
   mark("proof page");
 
   // 4. Your own page: no faucet, the starter test QOR arrives by itself.

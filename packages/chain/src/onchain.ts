@@ -74,6 +74,8 @@ export interface TxCheck {
   /** "pqc" (hybrid, ML-DSA-87 layer), "enrollment" (registers the key itself), "classical" (EVM lane). */
   tier: string;
   layer: { present: boolean; verified?: boolean; signBytesVersion?: string; reason?: string };
+  /** The first signer (qor1), when the transaction carries signer infos; EVM-lane transactions do not. */
+  signer?: string;
 }
 
 /**
@@ -124,6 +126,7 @@ export async function checkTx(hash: string, o: { rest?: string; rpcBase: string 
     ok: t.code === 0,
     messages: t.messages.map((m) => m.typeUrl),
     tier: t.tier,
+    ...(t.signer ? { signer: t.signer.address } : {}),
     layer: {
       present: t.pqLayer.present,
       ...(t.pqLayer.verified !== undefined ? { verified: t.pqLayer.verified } : {}),
