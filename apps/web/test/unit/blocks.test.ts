@@ -11,6 +11,7 @@ const room = (roomId: string): Block => ({
   on: true,
   archived: false,
   title: "Join our room",
+  subtitle: "",
   roomId,
   invite: `/join/abcdefabcdef#k=${"A".repeat(43)}`,
 });
