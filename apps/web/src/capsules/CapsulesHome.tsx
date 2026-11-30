@@ -36,6 +36,7 @@ import {
   declineGuarding,
   finalize,
   guardedCapsules,
+  keepOutageRecorded,
   openCapsule,
   ownedCapsules,
   phaseOf,
@@ -102,6 +103,7 @@ export function CapsulesHome() {
   const [live, setLive] = useState<Record<string, Live>>({});
   const [names, setNames] = useState<Record<string, string | null>>({});
   const [error, setError] = useState<string | null>(null);
+  const [outage, setOutage] = useState(false);
 
   const tokened = useCallback(
     async (): Promise<Tokened> => ({ ...owner.account, token: await owner.token() }),
@@ -115,6 +117,11 @@ export function CapsulesHome() {
       setGuard(g);
       setForMe(f);
       setError(null);
+      // An owner with a live capsule keeps a QoreChain outage recorded while it lasts (engine keepOutageRecorded).
+      if (m.some((c) => c.state === "armed"))
+        void keepOutageRecorded(owner.account)
+          .then(setOutage)
+          .catch(() => undefined);
       const armed = [
         ...m.filter((c) => c.state !== "draft").map((c) => c.id),
         ...g.filter((c) => c.state !== "draft").map((c) => c.id),
@@ -134,7 +141,7 @@ export function CapsulesHome() {
     } catch (e) {
       setError(failureText(e, "Your capsules could not be loaded. Nothing changed."));
     }
-  }, [tokened]);
+  }, [tokened, owner.account]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -166,6 +173,12 @@ export function CapsulesHome() {
           <Icon name="plus" size={20} /> New capsule
         </Link>
       </header>
+      {outage ? (
+        <Oops title="QoreChain's post-quantum service is not answering.">
+          While it is down, check-ins and cancels cannot be signed, so nothing opens: the outage is recorded on
+          QoreChain, and none of your capsules can open until a day after the service answers again.
+        </Oops>
+      ) : null}
       <Tabs
         label="Capsules"
         value={tab}

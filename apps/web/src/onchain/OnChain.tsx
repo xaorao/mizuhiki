@@ -136,8 +136,14 @@ function Contracts({ attempt, retry }: { attempt: number; retry: () => void }) {
           <p>{CONTRACT_TEXT[c.key].does}</p>
           <dl className={s.facts}>
             <div>
-              <dt>Code on chain</dt>
+              <dt>Code on both nodes</dt>
               <dd>{c.codeBytes > 0 ? `${n(c.codeBytes)} bytes` : "None"}</dd>
+            </div>
+            <div>
+              <dt>Its keccak256</dt>
+              <dd>
+                <code title={c.codeHash}>{short(c.codeHash, 10, 6)}</code>
+              </dd>
             </div>
             <div>
               <dt>Created in</dt>
@@ -148,6 +154,11 @@ function Contracts({ attempt, retry }: { attempt: number; retry: () => void }) {
             <StatusChip status="ok">Deployed, receipt confirms</StatusChip>
           ) : (
             <StatusChip status="danger">The chain does not confirm this deploy</StatusChip>
+          )}
+          {c.matchesBuild ? (
+            <StatusChip status="ok">Same bytes as this repository&apos;s build</StatusChip>
+          ) : (
+            <StatusChip status="danger">Not the build this repository records</StatusChip>
           )}
           <a className={s.link} href={explorerAddress(c.address)} target="_blank" rel="noreferrer">
             <code>{short(c.address, 12, 8)}</code> <Icon name="share" size={12} />
@@ -478,7 +489,7 @@ export function OnChain() {
           id="contracts"
           jp="けいやく"
           title="Our contracts"
-          lead="Three contracts on QoreChain's EVM lane. Every change made for an account, such as a name, a fingerprint, a room or a capsule, must carry that account's ML-DSA-87 signature, which the contract checks."
+          lead="Three contracts on QoreChain's EVM lane. Every change made for an account, such as a name, a fingerprint, a room or a capsule, must carry that account's ML-DSA-87 signature and a deadline, which the contract checks. Your browser reads each contract's code from both QoreChain nodes and compares it with the build this repository records; pnpm --filter @mizuhiki/testnet verify:contracts rebuilds it from source and compares again."
         >
           <Contracts attempt={attempt} retry={retry} />
         </Section>

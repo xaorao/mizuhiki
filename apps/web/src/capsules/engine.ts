@@ -46,6 +46,11 @@ import {
   checkInOnChain,
   lastCheckInOf,
   createCapsuleOnChain,
+  newCapsuleId,
+  capsuleIdOf,
+  noteOutageOnChain,
+  pqcOutageAtOnChain,
+  pqcSilent,
   finalizeCapsule,
   isNodesDisagree,
   isUnreachable,
@@ -102,10 +107,11 @@ export interface CapsuleDraft {
   recipients: DraftRecipient[];
 }
 
-export function newDraft(): CapsuleDraft {
+/** A new draft for `owner` (EVM address): its id starts with that address, as CapsuleVault requires. */
+export function newDraft(owner: Address): CapsuleDraft {
   return {
     v: 1,
-    id: toHex(randomBytes(32)),
+    id: newCapsuleId(owner).slice(2),
     label: "",
     mode: "after-wait",
     releaseAt: null,
@@ -437,6 +443,12 @@ export async function arm(
 ): Promise<Hex> {
   const problems = armProblems(d, confirmed, prior !== null);
   if (problems.length) throw new Error(problems[0]);
+  // A new capsule's id must start with its owner's address (CapsuleVault BadId); a draft made before that rule
+  // would be refused on chain after everything was sealed, so it is caught here first.
+  if (!prior && !capsuleIdOf(hexId(d.id), a.owner.evm))
+    throw new Error(
+      "This draft was started before Mizuhiki's contracts changed, and QoreChain would refuse it. Start a new capsule. Nothing was sent.",
+    );
   onStep("check");
   await proveGuardians(a, d.id, confirmed);
   onStep("content");
@@ -537,20 +549,50 @@ export async function arm(
  * time is a day, so an hour never matters), so one within the last hour is answered here, from QoreChain's own record,
  * with nothing sent.
  */
+/**
+ * An owner's safety action (check in, refuse a request, release now, cancel). When QoreChain refuses it because its
+ * post-quantum service is silent, the outage is recorded on CapsuleVault (which checks for itself), so no capsule can
+ * open until a day after the service answers again, and the owner is told so.
+ */
+async function safetyAction(a: Pick<Account, "owner">, act: () => Promise<Hex>): Promise<Hex> {
+  try {
+    return await act();
+  } catch (e) {
+    if (!(await pqcSilent())) throw e;
+    await noteOutageOnChain(a.owner);
+    throw new Error(
+      "QoreChain's post-quantum service is not answering, so this step cannot be signed right now. The outage is now recorded on QoreChain: none of your capsules can open until a day after the service answers again, so you can try again then.",
+      { cause: e },
+    );
+  }
+}
+
 export async function checkIn(a: Account): Promise<Hex> {
   const [last, now] = await Promise.all([lastCheckInOf(a.owner.evm), chainNow()]);
   if (last > 0n && now - last < 3600n)
     throw new Error(
       `You checked in ${String(Math.max(1, Math.round(Number(now - last) / 60)))} minutes ago, so your quiet clock has already restarted. Nothing was sent.`,
     );
-  return checkInOnChain(a.owner);
+  return safetyAction(a, () => checkInOnChain(a.owner));
 }
-export const reject = (a: Account, id: string) => rejectCapsuleRequest(a.owner, hexId(id));
-export const approveNow = (a: Account, id: string) => releaseCapsuleNow(a.owner, hexId(id));
+export const reject = (a: Account, id: string) => safetyAction(a, () => rejectCapsuleRequest(a.owner, hexId(id)));
+export const approveNow = (a: Account, id: string) => safetyAction(a, () => releaseCapsuleNow(a.owner, hexId(id)));
 export async function cancel(a: Tokened, id: string): Promise<Hex> {
-  const tx = await cancelCapsuleOnChain(a.owner, hexId(id));
+  const tx = await safetyAction(a, () => cancelCapsuleOnChain(a.owner, hexId(id)));
   await api.post(`/owner/capsules/${id}/cancelled`, {}, T(a));
   return tx;
+}
+
+/**
+ * While QoreChain's post-quantum service is silent, an owner with a live capsule keeps the outage recorded: once on
+ * opening their capsules, and again whenever the last record is more than half a day old, so a long outage never runs
+ * past its grace day unseen. Returns whether the service is silent now.
+ */
+export async function keepOutageRecorded(a: Pick<Account, "owner">): Promise<boolean> {
+  if (!(await pqcSilent())) return false;
+  const [last, now] = await Promise.all([pqcOutageAtOnChain(), chainNow()]);
+  if (last === 0n || now - last > 12n * 3600n) await noteOutageOnChain(a.owner);
+  return true;
 }
 export const requestRelease = (a: Account, id: string) => requestCapsuleRelease(a.owner, hexId(id));
 /**

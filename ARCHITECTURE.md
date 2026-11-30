@@ -314,7 +314,7 @@ drop service's proof of work (`packages/core/src/pow.ts`).
   phrase is unset.
 - **Failing honestly.** Sponsor too low, cap reached, account already funded, or the network unreachable: the API says
   which, records nothing, and the funding step shows the faucet path as before, with that reason.
-- **Screens.** The funding step asks for the grant by itself, says "Sending you 0.2 test QOR, free on the test
+- **Screens.** The funding step asks for the grant by itself, says "Sending you 0.3 test QOR, free on the test
   network", links the transaction, and continues as the balance arrives.
 
 ## 8i. The Q-Day Drill record (Win plan W0.1)
@@ -583,6 +583,90 @@ design is the rewrite that closes it.
   write), the protobuf reader against the SDK codec, the layout pin. Integration: the live cross-check above.
   End-to-end: node 2 made to lie in the browser about the signing key, the owner, the sealing key and the chain head;
   node 2 down with "Wait" and with "Go on with one node".
+
+## 8l. Contracts, second release: deadlines, a timed reservation, owner-bound ids (Win plan W3.3)
+
+Read from the four contracts and their tests, QoreChain's precompile docs (`docs/developer-guide/evm-precompiles.md`,
+`build-before-qday/workshop-2`), the EVM module's query service (checked on testnet: `/cosmos.evm.vm.v1.Query/Code`
+answers the same bytes on both nodes, equal to `eth_getCode`), QoreSign's signing functions, and the strongest
+rival's contract suite (Ava: fuzz, ten invariants, shared vectors, four real-signature tests). An independent review
+of the first draft found one high, two medium and eight low or informational issues; every one is handled below or
+in "What stays".
+
+- **A deadline in every signed action.** `PqAuth` signs `keccak256(DOMAIN_V2, chainid, contract, signer, nonce,
+deadline, actionHash)`. A call after its deadline is refused (`Expired`), and so is one whose deadline is more than
+  an hour ahead of the block (`DeadlineTooFar`). The app signs for ten minutes of chain time, with the time and the
+  action counter read on both nodes at one block (8k), never one node's word. So a step a relay holds back dies on
+  its own; before, it stayed usable until the owner's next action on that contract used its nonce, and could then be
+  landed in place of a newer one (a held "release now" instead of the owner's later "cancel").
+- **The signed bytes say what they are.** The key signs `"Mizuhiki signed action v2\n"` followed by the digest, not
+  a bare 32 bytes, so no tool that signs raw bytes with that key can be led into signing a Mizuhiki action, and a
+  Mizuhiki signature cannot pass for another protocol's message. Signatures must be exactly 4,627 bytes and keys
+  2,592 (FIPS 204, ML-DSA-87).
+- **One copy only, even when the owner sends it.** `sendSigned` (packages/chain/src/submit.ts) signs and hands the call
+  to the relay; if the owner is asked to send it themselves, the own copy is signed again with a fresh deadline for the
+  same action counter, and refused if the counter has moved (the first copy, or another step, already went through).
+- **Name reservations last two minutes, and are made the moment a name is chosen.** A reveal needs a reservation
+  between two minutes and a day old (`MIN_COMMIT_AGE`, `MAX_COMMIT_AGE`, chain time). The case it is for: a relay that
+  holds a claim back learns the name; to claim it for itself it must reserve afresh and wait two minutes, while the
+  owner's reservation is already usable. The browser gives the relay 15 seconds (answer and receipt) for a name claim,
+  then asks the owner to send it themselves, which leaves them about a minute and a half to say yes. Sign-up reserves
+  the name when it is chosen, through the relay without a session (the relay takes only `commit` that way, ten a day
+  per network), so the two minutes pass while the person goes through the rest; only the fastest sign-up waits, with
+  a countdown. Whether a name is free is read from the registry in the browser, on both nodes (apps/web/src/lib/names.ts),
+  so Mizuhiki's server never sees a name before it is reserved.
+  - _Considered and not adopted:_ letting an older reservation win over a claim already made (the reviewer's first
+    suggestion). It removes the time pressure, but anyone holding rolling reservations of popular names could then take
+    a name from a new user after they claimed it and began sharing it, which is worse than plain squatting. First claim
+    wins; the reservation age is what protects it.
+- **Room and capsule ids start with their creator's address** (`BadId` otherwise), so nobody who learns an id before
+  it is on chain (the relay sending the create, anyone watching the mempool, the server holding a capsule's guardian
+  invites) can create one under it first. A room's app id is the creator's address and 10 random bytes; its on-chain
+  id is the address and 12 bytes of SHA-256 of the app id. Anyone holding an id learns who created it, which members
+  and guardians are shown anyway.
+- **Capsules fail closed.** If QoreChain's post-quantum precompiles stopped answering, owners could not sign the
+  check-in or cancel that would stop a release. So `finalize` probes both (with at least 120,000 gas left, so nobody can
+  fake silence by starving the probe; checked on testnet at the floor) and on silence records the outage and releases
+  nothing; anyone may also record one with `noteOutage`, and the owner's app does when a check-in fails that way. Once
+  the precompiles answer again nothing opens until a day after the last outage recorded, and `opensAt` says so, so the
+  owner's screen shows how long they have. Finalising and recording an outage are safety actions to the relay. A plan carrying another
+  mode's time is refused, so what is signed, stored and logged is one plan. Replacing guardians ends a pending request
+  from a guardian who is no longer one. A room is handed over only to an account that has a post-quantum key.
+- **The relay's check-in answers are checked.** "You checked in within the hour" is believed only when both nodes show
+  it; "not needed" never is (the app checks in only for an owner it has seen holding an armed "if I go quiet" capsule).
+  Otherwise the owner is offered to send the check-in themselves. Before, a relay saying either to every check-in could
+  have kept an owner's quiet clock from ever restarting.
+- **The move.** All three contracts were deployed again (`tests/testnet/src/deploy-v2.ts`, which checks each one's code
+  on both nodes against this build before recording it). The first release stays in the deployment record as `v1`:
+  proof anchors made in its AnchorBook are still read, and notes written there count up to `v1.until`, the block at
+  which the product moved; a v1 note from a later block is ignored, so an old open tab or a held-back write cannot
+  change what counts. Its names, rooms and capsules were test data and were made again (`cutover-v2.ts`). The relay
+  refuses calls to the old addresses (they are not in `CONTRACTS`).
+- **Checkable by anyone.** `pnpm --filter @mizuhiki/testnet verify:contracts` builds the contracts and compares them
+  with the code on both nodes; the proof page does the same comparison against the recorded build in the visitor's
+  browser.
+- **What stays.** One action counter per account per contract, shared by all of an owner's capsules: within a step's
+  ten minutes a relay holding two steps signed for the same counter chooses which lands. A guardian may ask again right
+  after a refusal (the owner's remedy is removing them, which now also ends their request). An owner whose reveal is
+  held back and who does not answer the question within about a minute and a half can lose the name to the relay; the
+  claim is public and the relay's reservation visibly younger. QoreChain's precompile code is not public; it was
+  exercised on testnet with real keys, not read.
+
+### Tests (contracts/test)
+
+- Unit tests for every function and refusal, and `Authority.t.sol`: every signed function the same five ways (another
+  account's key, another action's signature, expired, too far ahead, the honest call and its replay).
+- Fuzz tests for every external function (1,024 runs; 20,000 under `FOUNDRY_PROFILE=deep`).
+- Invariants: a handler drives the three contracts with random sequences of every action from four honest accounts and
+  an attacker, against its own model; the model must agree with every call (fail_on_revert) and ten invariants must
+  hold after each (256 runs of 128 calls; 2,000 of 256 under `deep`).
+- Shared vectors: packages/chain writes a scripted sequence of every signed action with the app's own code (call data,
+  digests, real ML-DSA-87 signatures); `Vectors.t.sol` replays it and each call must compute the same digest and land.
+- Real signatures: `FOUNDRY_PROFILE=realsig` runs every unit, fuzz and vector test with real ML-DSA-87 keys and
+  signatures, made and verified through `vm.ffi` by the QoreSign functions the app uses.
+- Mutation testing (slither-mutate): see SECURITY_REVIEW.md.
+- Live: `pnpm --filter @mizuhiki/testnet test` attacks the deployed contracts with real keys; the most important
+  refusals are sent as real transactions (record in `apps/web/public/evidence/contracts-live.json`).
 
 ## 9. Sources behind the facts used here
 

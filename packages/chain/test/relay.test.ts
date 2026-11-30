@@ -2,12 +2,13 @@ import { describe, expect, it } from "vitest";
 import { encodeFunctionData, erc20Abi, getAddress, type Hex } from "viem";
 import { anchorBookAbi, capsuleVaultAbi, mizuhikiRegistryAbi } from "../src/abi";
 import { CONTRACTS } from "../src/deployment";
-import { RELAY_CALLS, parseRelayCall, relayContractOf } from "../src/relay";
+import { RELAY_CALLS, parseRelayCall, relayClassOf, relayContractOf } from "../src/relay";
 
 const owner = getAddress("0x1111111111111111111111111111111111111111");
 const other = getAddress("0x2222222222222222222222222222222222222222");
 const h32 = (b: string): Hex => `0x${b.repeat(32)}`;
 const sig: Hex = `0x${"ab".repeat(4627)}`;
+const deadline = 1_796_083_800n;
 
 const refused = (to: string, data: string) => {
   try {
@@ -23,7 +24,7 @@ describe("parseRelayCall: the calls the relay carries", () => {
     const data = encodeFunctionData({
       abi: anchorBookAbi,
       functionName: "anchor",
-      args: [owner, h32("11"), h32("22"), sig],
+      args: [owner, h32("11"), h32("22"), deadline, sig],
     });
     expect(parseRelayCall(CONTRACTS.anchorBook, data)).toEqual({
       contract: "anchorBook",
@@ -38,25 +39,30 @@ describe("parseRelayCall: the calls the relay carries", () => {
     const rotate = encodeFunctionData({
       abi: mizuhikiRegistryAbi,
       functionName: "rotateRoom",
-      args: [other, h32("01"), 2n, h32("02"), h32("03"), h32("04"), sig],
+      args: [other, h32("01"), 2n, h32("02"), h32("03"), h32("04"), deadline, sig],
     });
     expect(parseRelayCall(CONTRACTS.registry, rotate).signer).toBe(other);
     const request = encodeFunctionData({
       abi: capsuleVaultAbi,
       functionName: "request",
-      args: [other, h32("05"), sig],
+      args: [other, h32("05"), deadline, sig],
     });
     expect(parseRelayCall(CONTRACTS.vault, request).signer).toBe(other);
   });
 
-  it("carries the two unsigned calls with no signer", () => {
+  it("carries the three unsigned calls with no signer, finalise and outage as safety actions", () => {
     const commit = encodeFunctionData({ abi: mizuhikiRegistryAbi, functionName: "commit", args: [h32("aa")] });
     expect(parseRelayCall(CONTRACTS.registry, commit).signer).toBeNull();
     const finalize = encodeFunctionData({ abi: capsuleVaultAbi, functionName: "finalize", args: [h32("bb")] });
     expect(parseRelayCall(CONTRACTS.vault, finalize).signer).toBeNull();
+    const outage = encodeFunctionData({ abi: capsuleVaultAbi, functionName: "noteOutage", args: [] });
+    expect(parseRelayCall(CONTRACTS.vault, outage).signer).toBeNull();
+    expect(relayClassOf("vault", "finalize")).toBe("protect");
+    expect(relayClassOf("vault", "noteOutage")).toBe("protect");
+    expect(relayClassOf("registry", "commit")).toBe("unsigned");
   });
 
-  it("covers every write function the product makes: all of them except two the app never calls", () => {
+  it("covers every write function the product makes: all of them except publish, which the app never calls", () => {
     for (const [contract, abi] of [
       ["registry", mizuhikiRegistryAbi],
       ["vault", capsuleVaultAbi],
@@ -65,9 +71,8 @@ describe("parseRelayCall: the calls the relay carries", () => {
       const writes = (abi as readonly { type: string; name?: string; stateMutability?: string }[])
         .filter((f) => f.type === "function" && f.stateMutability !== "view" && f.stateMutability !== "pure")
         .map((f) => f.name)
-        // Fingerprints moved to AnchorBook (security review M2), so the registry's anchors are only read; and the
-        // registry's `publish` is not used by the app.
-        .filter((n) => !(contract === "registry" && (n === "anchor" || n === "publish")))
+        // The registry's `publish` is not used by the app.
+        .filter((n) => !(contract === "registry" && n === "publish"))
         .sort();
       expect(Object.keys(RELAY_CALLS[contract]).sort()).toEqual(writes);
     }
@@ -78,7 +83,7 @@ describe("parseRelayCall: what it refuses", () => {
   const good = encodeFunctionData({
     abi: anchorBookAbi,
     functionName: "anchor",
-    args: [owner, h32("11"), h32("22"), sig],
+    args: [owner, h32("11"), h32("22"), deadline, sig],
   });
 
   it("a contract that is not ours, such as the fUSD token", () => {
@@ -107,12 +112,12 @@ describe("parseRelayCall: what it refuses", () => {
     expect(refused(CONTRACTS.anchorBook, "")).toBe("The call data is not hex.");
   });
 
-  it("the registry's retired anchor, and its publish, which the app never calls", () => {
-    expect(refused(CONTRACTS.registry, good)).toBe("The relay does not carry anchor.");
+  it("an AnchorBook call sent to the registry, and the registry's publish, which the app never calls", () => {
+    expect(refused(CONTRACTS.registry, good)).toBe("The call data does not match the contract.");
     const publish = encodeFunctionData({
       abi: mizuhikiRegistryAbi,
       functionName: "publish",
-      args: [owner, h32("01"), h32("02"), h32("03"), true, sig],
+      args: [owner, h32("01"), h32("02"), h32("03"), true, deadline, sig],
     });
     expect(refused(CONTRACTS.registry, publish)).toBe("The relay does not carry publish.");
   });

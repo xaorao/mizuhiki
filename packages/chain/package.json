@@ -9,7 +9,8 @@
     "./abi": "./src/abi.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "vectors": "tsx test/vectors/write.ts"
   },
   "dependencies": {
     "@mizuhiki/core": "workspace:*",

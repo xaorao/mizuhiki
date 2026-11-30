@@ -84,6 +84,13 @@ export async function ensurePersona(
   return out;
 }
 
+/** Every stored persona that has a name: labels and names only (the phrases stay in the file). */
+export function namedPersonas(): { label: string; name: string }[] {
+  return Object.entries(load())
+    .filter((e): e is [string, { phrase: string; name: string }] => typeof e[1].name === "string")
+    .map(([label, v]) => ({ label, name: v.name }));
+}
+
 /**
  * A stored 24-word phrase for a label, created on first use (gitignored file,
  * mode 600). For wallets derived elsewhere, such as the QoreX test wallet.

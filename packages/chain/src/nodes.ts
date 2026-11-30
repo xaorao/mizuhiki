@@ -370,6 +370,8 @@ export interface Snapshot {
   abci(path: string, data: Uint8Array): Promise<Uint8Array>;
   /** A contract storage word at this block. */
   storage(contract: Address, slot: Hex): Promise<Hex>;
+  /** A contract's runtime code at this block (empty: no contract there). */
+  code(contract: Address): Promise<Hex>;
 }
 
 const hexOf = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -401,6 +403,26 @@ function protoString(field: number, s: string): number[] {
   const b = new TextEncoder().encode(s);
   return [(field << 3) | 2, ...varint(b.length), ...b];
 }
+/**
+ * QueryCodeResponse { code = 1 } (bytes), the answer to the EVM module's code query, QueryCodeRequest { address = 1 }.
+ * Checked on testnet: both nodes answer the same bytes, and they equal eth_getCode for the same contract.
+ */
+export function decodeCodeValue(b: Uint8Array): Hex {
+  if (b.length === 0) return "0x";
+  if (b[0] !== 0x0a) throw new Error("unexpected code answer");
+  let len = 0;
+  let shift = 0;
+  let i = 1;
+  for (; i < b.length; i++) {
+    const byte = b[i] ?? 0;
+    len += (byte & 0x7f) * 2 ** shift;
+    if ((byte & 0x80) === 0) break;
+    shift += 7;
+  }
+  if (i + 1 + len !== b.length) throw new Error("unexpected code answer");
+  return `0x${hexOf(b.slice(i + 1))}`;
+}
+
 /** QueryStorageResponse { value = 1 } (a 0x string). */
 export function decodeStorageValue(b: Uint8Array): Hex {
   if (b.length === 0) return pad("0x0");
@@ -544,6 +566,8 @@ export async function takeSnapshot(nodes: readonly ChainNode[], mode: "ask" | "n
       abci,
       storage: async (contract, slot) =>
         decodeStorageValue(await abci("/cosmos.evm.vm.v1.Query/Storage", encodeStorageRequest(contract, slot))),
+      code: async (contract) =>
+        decodeCodeValue(await abci("/cosmos.evm.vm.v1.Query/Code", new Uint8Array(protoString(1, contract)))),
     };
   }
 }

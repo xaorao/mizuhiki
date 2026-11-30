@@ -9,7 +9,40 @@ evm_version = "cancun"
 optimizer = true
 optimizer_runs = 200
 via_ir = true
-fs_permissions = [{ access = "read", path = "./deployments" }]
+# Storage layouts are written with every build: tools/storage-layout.mjs pins the slots the browser's reads use.
+extra_output = ["storageLayout"]
+# The vector test reads the digests packages/chain writes (pnpm --filter @mizuhiki/chain vectors).
+fs_permissions = [{ access = "read", path = "./deployments" }, { access = "read", path = "./test/vectors" }]
+
+[fuzz]
+runs = 1024
+seed = "0x6d697a7568696b69"
+
+[invariant]
+# Every campaign checks all of its invariants after every call. The handlers catch every refused
+# contract call themselves, so a revert that reaches the fuzzer is a handler bug and fails the run.
+runs = 256
+depth = 128
+fail_on_revert = true
+show_metrics = true
+
+# FOUNDRY_PROFILE=deep forge test: the long campaign.
+[profile.deep.fuzz]
+runs = 20000
+
+[profile.deep.invariant]
+runs = 2000
+depth = 256
+fail_on_revert = true
+
+# FOUNDRY_PROFILE=realsig forge test: every test with real ML-DSA-87 keys and signatures, made and checked by
+# packages/chain/test/ffi/mldsa.mjs (QoreSign). ffi runs commands on this machine, so it is on only here.
+[profile.realsig]
+ffi = true
+no_match_path = "test/invariant/*"
+
+[profile.realsig.fuzz]
+runs = 12
 
 [fmt]
 line_length = 120

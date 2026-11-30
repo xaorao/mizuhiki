@@ -128,8 +128,8 @@ test("demo content on @aria", async ({ browser }) => {
     await aria.getByRole("button", { name: /Next · 2 people/ }).click();
     await aria.getByLabel("Room name").fill("Spring launch");
     await aria.getByRole("button", { name: "Seal and create room" }).click();
-    await aria.waitForURL(/\/app\/rooms\/[0-9a-f]{20}\?new=1/, { timeout: 240_000 });
-    s.room = /rooms\/([0-9a-f]{20})/.exec(aria.url())?.[1] ?? "";
+    await aria.waitForURL(/\/app\/rooms\/[0-9a-f]{60}\?new=1/, { timeout: 240_000 });
+    s.room = /rooms\/([0-9a-f]{60})/.exec(aria.url())?.[1] ?? "";
     save(s);
     const box = aria.getByRole("textbox", { name: "Message" });
     await box.fill("Packaging v4 is in. Changes are on page 2.");

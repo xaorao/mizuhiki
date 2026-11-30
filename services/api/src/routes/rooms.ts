@@ -14,6 +14,7 @@ import { z } from "zod";
 import { parseBatchHeader } from "@qorechain/qoreseal";
 import { parseAddress } from "@qorechain/qoresign";
 import {
+  ROOM_ID_RE,
   InviteRecordSchema,
   JoinRequestSchema,
   SuggestionSchema,
@@ -51,7 +52,8 @@ import { fail, isAddress, isHash, CHAIN_READ_LIMIT } from "../lib/http";
 import { hold, release, releaseAll } from "../lib/holds";
 import { MAX_CHUNKS } from "./drop";
 
-const ROOM_ID = /^[a-z0-9]{12,32}$/;
+/** core ROOM_ID_RE: the creator's address and 10 random bytes, in hex. */
+const ROOM_ID = ROOM_ID_RE;
 const INVITE_ID = /^[a-z0-9]{12,32}$/;
 const HASH = /^[0-9a-f]{64}$/;
 const TX = /^(0x)?[0-9a-fA-F]{64}$/;

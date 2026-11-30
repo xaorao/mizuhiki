@@ -17,9 +17,10 @@ import { pqKeyFromSeed, pqSign, pqVerify, type PqKeyPair } from "@qorechain/qore
 import { canonicalJson } from "./canonical";
 import { fromHex, toHex, utf8 } from "./bytes";
 import type { Signed } from "./signed";
+import { ROOM_ID_RE } from "./rooms";
 
 const addr = z.string().regex(/^qor1[02-9ac-hj-np-z]{38}$/);
-const roomId = z.string().regex(/^[A-Za-z0-9_-]{6,40}$/);
+const roomId = z.string().regex(ROOM_ID_RE);
 const inviteId = z.string().regex(/^[a-z0-9]{12,32}$/);
 const hex = (bytes: number) => z.string().regex(new RegExp(`^[0-9a-f]{${String(bytes * 2)}}$`));
 

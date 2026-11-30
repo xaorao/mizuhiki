@@ -29,6 +29,7 @@ import {
   type CapsulePlan,
 } from "@mizuhiki/core";
 import {
+  newCapsuleId,
   cancelCapsuleOnChain,
   chainNow,
   createCapsuleOnChain,
@@ -88,7 +89,8 @@ const blob = async (h: string) => new Uint8Array((await app.inject({ url: `/blob
 const sign = (x: P, body: unknown) =>
   signRecord({ kind: "capsule", body, signer: x.address, classical: x.classical, pq: x.pq });
 const code = (r: { json: () => unknown }) => (r.json() as { error: { code: string } }).error.code;
-const newId = () => toHex(randomBytes(32));
+/** A capsule id the owner can create: it starts with the owner's address (CapsuleVault BadId). */
+const newId = () => newCapsuleId(owner.evm).slice(2);
 
 beforeAll(async () => {
   await runMigrations(DB);

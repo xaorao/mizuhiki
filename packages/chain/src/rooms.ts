@@ -6,8 +6,8 @@
 import { getAddress, type Address, type Hex } from "viem";
 import { mizuhikiRegistryAbi } from "./abi";
 import { CONTRACTS } from "./deployment";
-import { Action, bytes32Text, signAction } from "./evm";
-import { submitCall, type Owner } from "./submit";
+import { Action, bytes32Text } from "./evm";
+import { sendSigned, type Owner } from "./submit";
 import { addressOf, bitsOf, mapSlot, plusSlot, snapshot, type ReadOpts } from "./nodes";
 import { REGISTRY_SLOTS } from "./registry";
 
@@ -58,18 +58,16 @@ export async function createRoomOnChain(
   membershipHash: Hex,
   distributionHash: Hex,
 ): Promise<Hex> {
-  const sig = await signAction(
-    owner,
-    CONTRACTS.registry,
-    mizuhikiRegistryAbi,
-    Action.createRoom(roomId, membershipHash, distributionHash),
-  );
   return (
-    await submitCall(owner, {
-      ...reg,
-      functionName: "createRoom",
-      args: [owner.evm, roomId, membershipHash, distributionHash, sig],
-    })
+    await sendSigned(
+      owner,
+      {
+        ...reg,
+        functionName: "createRoom",
+        args: [owner.evm, roomId, membershipHash, distributionHash],
+      },
+      Action.createRoom(roomId, membershipHash, distributionHash),
+    )
   ).txHash;
 }
 
@@ -82,36 +80,43 @@ export async function rotateRoomOnChain(
   reason: string,
 ): Promise<Hex> {
   const r = bytes32Text(reason.slice(0, 32));
-  const sig = await signAction(
-    actor,
-    CONTRACTS.registry,
-    mizuhikiRegistryAbi,
-    Action.rotateRoom(roomId, newEpoch, membershipHash, distributionHash, r),
-  );
   return (
-    await submitCall(actor, {
-      ...reg,
-      functionName: "rotateRoom",
-      args: [actor.evm, roomId, newEpoch, membershipHash, distributionHash, r, sig],
-    })
+    await sendSigned(
+      actor,
+      {
+        ...reg,
+        functionName: "rotateRoom",
+        args: [actor.evm, roomId, newEpoch, membershipHash, distributionHash, r],
+      },
+      Action.rotateRoom(roomId, newEpoch, membershipHash, distributionHash, r),
+    )
   ).txHash;
 }
 
 export async function setRoleOnChain(actor: Owner, roomId: Hex, member: Address, role: number): Promise<Hex> {
-  const sig = await signAction(actor, CONTRACTS.registry, mizuhikiRegistryAbi, Action.setRole(roomId, member, role));
-  return (await submitCall(actor, { ...reg, functionName: "setRole", args: [actor.evm, roomId, member, role, sig] }))
-    .txHash;
+  return (
+    await sendSigned(
+      actor,
+      { ...reg, functionName: "setRole", args: [actor.evm, roomId, member, role] },
+      Action.setRole(roomId, member, role),
+    )
+  ).txHash;
 }
 
 export async function transferRoomOnChain(owner: Owner, roomId: Hex, newOwner: Address): Promise<Hex> {
-  const sig = await signAction(owner, CONTRACTS.registry, mizuhikiRegistryAbi, Action.transferRoom(roomId, newOwner));
-  return (await submitCall(owner, { ...reg, functionName: "transferRoom", args: [owner.evm, roomId, newOwner, sig] }))
-    .txHash;
+  return (
+    await sendSigned(
+      owner,
+      { ...reg, functionName: "transferRoom", args: [owner.evm, roomId, newOwner] },
+      Action.transferRoom(roomId, newOwner),
+    )
+  ).txHash;
 }
 
 export async function closeRoomOnChain(owner: Owner, roomId: Hex): Promise<Hex> {
-  const sig = await signAction(owner, CONTRACTS.registry, mizuhikiRegistryAbi, Action.closeRoom(roomId));
-  return (await submitCall(owner, { ...reg, functionName: "closeRoom", args: [owner.evm, roomId, sig] })).txHash;
+  return (
+    await sendSigned(owner, { ...reg, functionName: "closeRoom", args: [owner.evm, roomId] }, Action.closeRoom(roomId))
+  ).txHash;
 }
 
 /** The card hash an account registered on chain ("Verify keys" uses it with the ML-DSA key), read the same way. */

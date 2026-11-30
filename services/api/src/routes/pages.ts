@@ -6,7 +6,6 @@ import { NETWORK } from "@mizuhiki/chain";
 import {
   cardHash,
   nameProblem,
-  nameSuggestions,
   newId,
   normalizeNameInput,
   parseManifest,
@@ -28,25 +27,8 @@ export const pageRoutes =
   (app, _opts, done) => {
     const db = ctx.db;
 
-    /** Live availability for the claim box and sign-up (spec 5.1 step 3). Reads the registry contract. */
-    app.get("/names/:name", { config: { rateLimit: { max: 120, timeWindow: "1 minute" } } }, async (req) => {
-      const raw = (req.params as { name: string }).name;
-      const name = normalizeNameInput(raw);
-      const problem = nameProblem(name);
-      if (problem)
-        return {
-          name,
-          available: false,
-          problem: problem.problem,
-          message: problem.message,
-          suggestions: problem.problem === "reserved" ? nameSuggestions(name) : [],
-        };
-      const { owner } = await resolveName(name);
-      if (!owner) return { name, available: true, message: "It's available" };
-      const suggestions: string[] = [];
-      for (const s of nameSuggestions(name)) if (!(await resolveName(s)).owner) suggestions.push(s);
-      return { name, available: false, problem: "taken", message: "That's taken.", owner, suggestions };
-    });
+    // Whether a name is free is answered in the browser, from the registry on both QoreChain nodes
+    // (apps/web/src/lib/names.ts): a server that saw the names people are about to claim could reserve them first.
 
     app.put("/cards", async (req, reply) => {
       const address = await sessionAddress(db, req);

@@ -6,6 +6,7 @@
  * action signed. The EVM transaction itself runs inside the owner's window.
  */
 import {
+  hexToBigInt,
   createPublicClient,
   createWalletClient,
   defineChain,
@@ -27,6 +28,7 @@ import { NETWORK } from "./config";
 import { ChainError } from "./errors";
 import { mizuhikiRegistryAbi, capsuleVaultAbi, anchorBookAbi } from "./abi";
 import type { Signer } from "./native";
+import { mapSlot, snapshot } from "./nodes";
 
 export const qorechainTestnet = defineChain({
   id: NETWORK.evmChainId,
@@ -79,7 +81,18 @@ export function publicClient(): PublicClient {
   return cachedPublic;
 }
 
-export const DOMAIN = keccak256(toBytes("MIZUHIKI_PQ_AUTH_V1"));
+export const DOMAIN = keccak256(toBytes("MIZUHIKI_PQ_AUTH_V2"));
+/**
+ * How long a signed action stays usable: ten minutes of chain time. The contracts refuse it after its deadline and
+ * refuse any deadline more than an hour ahead (PqAuth.MAX_VALIDITY), so a step held back by a relay dies on its own.
+ */
+export const SIGNED_ACTION_SECONDS = 600n;
+/** PqAuth's storage, the same in all three contracts (it comes first): `nonceOf` is slot 0 (test/layout.test.ts). */
+export const PQ_AUTH_SLOTS = { nonceOf: 0n } as const;
+/** What the key signs before an action's digest (PqAuth.SIGNED_PREFIX): the signed bytes say what they are. */
+export const SIGNED_PREFIX = toBytes("Mizuhiki signed action v2\n");
+/** The exact bytes an account's ML-DSA-87 key signs for an action: SIGNED_PREFIX followed by the digest. */
+export const signedBytes = (digest: Hex): Uint8Array => new Uint8Array([...SIGNED_PREFIX, ...toBytes(digest)]);
 const tag = (s: string): Hex => keccak256(toBytes(s));
 const enc = (types: string[], values: unknown[]): Hex =>
   encodeAbiParameters(
@@ -169,47 +182,60 @@ export const bytes32Text = (s: string): Hex => {
   return vToHex(out);
 };
 
-/** keccak256(abi.encode(DOMAIN, chainid, contract, signer, nonce, actionHash)). */
-export function localDigest(contract: Address, signer: Address, nonce: bigint, actionHash: Hex): Hex {
+/** keccak256(abi.encode(DOMAIN, chainid, contract, signer, nonce, deadline, actionHash)). */
+export function localDigest(
+  contract: Address,
+  signer: Address,
+  nonce: bigint,
+  deadline: bigint,
+  actionHash: Hex,
+  chainId: bigint = BigInt(NETWORK.evmChainId),
+): Hex {
   return keccak256(
     enc(
-      ["bytes32", "uint256", "address", "address", "uint256", "bytes32"],
-      [DOMAIN, BigInt(NETWORK.evmChainId), contract, signer, nonce, actionHash],
+      ["bytes32", "uint256", "address", "address", "uint256", "uint64", "bytes32"],
+      [DOMAIN, chainId, contract, signer, nonce, deadline, actionHash],
     ),
   );
 }
 
+/** A signed action: the ML-DSA-87 signature and the deadline it was signed with, passed to the contract together. */
+export interface SignedAction {
+  signature: Hex;
+  deadline: bigint;
+  /** The account's action counter it was signed for: only one action can ever use it. */
+  nonce: bigint;
+}
+
 type Abi = typeof mizuhikiRegistryAbi | typeof capsuleVaultAbi | typeof anchorBookAbi;
 
-/** Sign the next action for `signer` on `contract`, after checking our digest equals the contract's. */
+/**
+ * Sign the next action for `signer` on `contract`, usable for SIGNED_ACTION_SECONDS of chain time. The clock and the
+ * action counter are read on both QoreChain nodes at one block (ARCHITECTURE 8k), never from one node's word: a node
+ * that lied about either could otherwise get a signature that stays good long after it was made, or one for a future
+ * step. The digest is computed here and checked against the contract's own `actionDigest`, so an encoding that drifted
+ * from the contract is caught before anything is signed.
+ */
 export async function signAction(
   signer: Signer & { evm: Address },
   contract: Address,
   abi: Abi,
   actionHash: Hex,
-): Promise<Hex> {
-  const pub = publicClient();
-  const nonce: unknown = await pub.readContract({
-    address: contract,
-    abi,
-    functionName: "nonceOf",
-    args: [signer.evm],
-  });
-  if (typeof nonce !== "bigint") throw new ChainError("NETWORK", "Could not read the account's action counter.");
-  const mine = localDigest(contract, signer.evm, nonce, actionHash);
-  const theirs: unknown = await pub.readContract({
-    address: contract,
-    abi,
-    functionName: "actionDigest",
-    args: [signer.evm, actionHash],
-  });
+): Promise<SignedAction> {
+  const snap = await snapshot();
+  const nonce = hexToBigInt(await snap.storage(contract, mapSlot("address", signer.evm, PQ_AUTH_SLOTS.nonceOf)));
+  const deadline = snap.time + SIGNED_ACTION_SECONDS;
+  const mine = localDigest(contract, signer.evm, nonce, deadline, actionHash);
+  const theirs: unknown = await publicClient()
+    .readContract({ address: contract, abi, functionName: "actionDigest", args: [signer.evm, deadline, actionHash] })
+    .catch(() => undefined);
   if (typeof theirs !== "string" || mine !== theirs) {
     throw new ChainError(
       "REFUSED",
       "The contract described this action differently than expected. Nothing was signed.",
     );
   }
-  return vToHex(pqSign(signer.pq.secretKey, toBytes(mine)));
+  return { signature: vToHex(pqSign(signer.pq.secretKey, signedBytes(mine))), deadline, nonce };
 }
 
 export function walletFor(signer: Signer) {
@@ -265,6 +291,12 @@ export function revertSentence(errorName: string): string {
       return "Names use 3 to 30 lowercase letters, numbers, dots, dashes or underscores.";
     case "NoCommitment":
       return "The name reservation expired. Please try again.";
+    case "CommitmentTooNew":
+      return "The name reservation needs a minute on QoreChain before it can be used. Nothing was changed.";
+    case "Expired":
+      return "This signed step ran out of time before it reached QoreChain. Nothing was changed.";
+    case "DeadlineTooFar":
+      return "This signed step asked to stay usable for longer than QoreChain allows. Nothing was changed.";
     case "BadSignature":
       return "The post-quantum signature did not match. Nothing was changed.";
     case "NoPqKey":
@@ -282,6 +314,12 @@ export function revertSentence(errorName: string): string {
       return "This capsule is no longer in a state that allows that.";
     case "NotYet":
       return "It is not time to open this capsule yet.";
+    case "NotWaitMode":
+      return "Only a capsule that opens after a wait takes a guardian's request.";
+    case "BadId":
+      return "That id belongs to another account on QoreChain. Nothing was changed.";
+    case "NeedsGas":
+      return "This step was sent with too little gas for QoreChain to check its keys. Nothing was changed.";
     case "AlreadyAnchored":
       return "You anchored this file already. Its certificate exists.";
     default:

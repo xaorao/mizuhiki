@@ -9,17 +9,12 @@ import { useEffect, useId, useState } from "react";
 import { useRouter } from "next/navigation";
 import { nameProblem, normalizeNameInput } from "@mizuhiki/core";
 import { Icon } from "@mizuhiki/ui";
-import { api } from "@/lib/api";
 import { SITE_HOST } from "@/lib/site";
 import s from "./landing.module.css";
 import { failureText } from "@/lib/failure";
-
-interface Availability {
-  name: string;
-  available: boolean;
-  message: string;
-  suggestions?: string[];
-}
+import { nameAvailability, type Availability } from "@/lib/names";
+import { idb } from "@/lib/idb";
+import { DRAFT_KEY, emptyDraft, type Draft } from "@/onboarding/model";
 
 type Check =
   { kind: "idle" } | { kind: "checking" } | { kind: "result"; r: Availability } | { kind: "error"; message: string };
@@ -42,9 +37,10 @@ export function ClaimBox({ initial = "", tone = "hero" }: { initial?: string; to
     const ctl = new AbortController();
     setCheck({ kind: "checking" });
     const t = setTimeout(() => {
-      api
-        .get<Availability>(`/names/${encodeURIComponent(value)}`, { signal: ctl.signal })
-        .then((r) => setCheck({ kind: "result", r }))
+      nameAvailability(value)
+        .then((r) => {
+          if (!ctl.signal.aborted) setCheck({ kind: "result", r });
+        })
         .catch((e: unknown) => {
           if (ctl.signal.aborted) return;
           setCheck({
@@ -63,7 +59,13 @@ export function ClaimBox({ initial = "", tone = "hero" }: { initial?: string; to
   const taken = !local && check.kind === "result" && !check.r.available ? check.r : null;
   const showLocal = local && (touched || value.length >= 3);
 
-  const go = (name: string) => router.push(`/signup?name=${encodeURIComponent(name)}`);
+  // The name goes to sign-up through this browser's own storage, not the address bar: a query string reaches the host
+  // that serves the page, and the name is not reserved yet (ARCHITECTURE 8l).
+  const go = async (name: string) => {
+    const d = (await idb.get<Draft>(DRAFT_KEY).catch(() => undefined)) ?? emptyDraft();
+    await idb.set(DRAFT_KEY, { ...d, name, reservation: undefined }).catch(() => undefined);
+    router.push("/signup");
+  };
 
   let status: { tone: "ok" | "bad" | "info"; text: string } | null = null;
   if (showLocal) status = { tone: "bad", text: local.message };
@@ -79,9 +81,9 @@ export function ClaimBox({ initial = "", tone = "hero" }: { initial?: string; to
         onSubmit={(e) => {
           e.preventDefault();
           setTouched(true);
-          if (!value) return go("");
+          if (!value) return void go("");
           if (local || taken) return;
-          go(value);
+          void go(value);
         }}
         noValidate
       >

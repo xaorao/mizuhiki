@@ -521,7 +521,7 @@ async function attacks(phase: string): Promise<void> {
       address: CONTRACTS.registry,
       abi: mizuhikiRegistryAbi,
       functionName: "releaseName",
-      args: [owner.evm, ownerName, forged],
+      args: [owner.evm, ownerName, forged.deadline, forged.signature],
       gas: 600_000n,
     }),
   );
@@ -530,7 +530,7 @@ async function attacks(phase: string): Promise<void> {
       address: CONTRACTS.anchorBook,
       abi: anchorBookAbi,
       functionName: "anchor",
-      args: [owner.evm, `0x${sha256Hex(utf8(phase))}`, `0x${"00".repeat(32)}`, forged],
+      args: [owner.evm, `0x${sha256Hex(utf8(phase))}`, `0x${"00".repeat(32)}`, forged.deadline, forged.signature],
       gas: 600_000n,
     }),
   );
@@ -539,7 +539,7 @@ async function attacks(phase: string): Promise<void> {
       address: CONTRACTS.vault,
       abi: capsuleVaultAbi,
       functionName: "checkIn",
-      args: [owner.evm, forged],
+      args: [owner.evm, forged.deadline, forged.signature],
       gas: 600_000n,
     }),
   );
@@ -649,7 +649,7 @@ async function relayAttacks(phase: string): Promise<void> {
   const forgedRelease = encodeFunctionData({
     abi: mizuhikiRegistryAbi,
     functionName: "releaseName",
-    args: [owner.evm, ownerName, forged],
+    args: [owner.evm, ownerName, forged.deadline, forged.signature],
   });
   await record(
     phase,
@@ -691,7 +691,7 @@ async function relayAttacks(phase: string): Promise<void> {
         encodeFunctionData({
           abi: mizuhikiRegistryAbi,
           functionName: "releaseName",
-          args: [thiefOwn.evm, ownerName, thiefSig],
+          args: [thiefOwn.evm, ownerName, thiefSig.deadline, thiefSig.signature],
         }),
       ),
   );

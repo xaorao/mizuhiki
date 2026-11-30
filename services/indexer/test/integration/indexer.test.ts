@@ -22,8 +22,14 @@ afterAll(async () => sql.end());
 
 describe("indexer", () => {
   it("rebuilds names from registry logs, idempotently", async () => {
-    const reached = await indexLogs(db, { maxChunks: 200 });
-    const [row] = await db.select().from(names).where(eq(names.name, "mzk-api-owner"));
+    // The name may have been claimed moments ago (on a fresh registry): index until its block is confirmed.
+    let reached = await indexLogs(db, { maxChunks: 200 });
+    let [row] = await db.select().from(names).where(eq(names.name, "mzk-api-owner"));
+    for (let i = 0; i < 30 && !row; i++) {
+      await new Promise((r) => setTimeout(r, 2000));
+      reached = await indexLogs(db, { maxChunks: 200 });
+      [row] = await db.select().from(names).where(eq(names.name, "mzk-api-owner"));
+    }
     expect(row?.address).toBe(owner.address);
     // Count only up to where the first pass reached: other suites may add events to the chain meanwhile.
     const upTo = async () => (await db.select().from(chainEvents).where(lte(chainEvents.block, reached))).length;

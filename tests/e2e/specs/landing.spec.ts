@@ -61,7 +61,9 @@ test("landing: sections, claim box states, sign-up pre-fill", async ({ page }, i
   await expect(status).toHaveText("It's available!", { timeout: 20_000 });
   await page.screenshot({ path: info.outputPath("claim-available.png") });
   await page.getByRole("button", { name: "Claim your page" }).first().click();
-  await page.waitForURL(`**/signup?name=${free}`);
+  // The name travels in this browser's storage, never in the address bar (ARCHITECTURE 8l).
+  await page.waitForURL("**/signup");
+  expect(page.url()).not.toContain(free);
   await expect(page.getByLabel("Page name")).toHaveValue(free);
 });
 

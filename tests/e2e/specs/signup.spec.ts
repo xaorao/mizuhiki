@@ -7,7 +7,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test, expect } from "./fixtures";
-import { DENOMS, balanceOf, keyState, readWindow, resolveOnChain, waitForTx } from "@mizuhiki/chain";
+import { DENOMS, balanceOf, keyState, parseRelayCall, readWindow, resolveOnChain, waitForTx } from "@mizuhiki/chain";
 import { deriveAccount } from "@mizuhiki/core";
 
 const API = process.env.API_URL ?? "http://127.0.0.1:4000";
@@ -93,12 +93,12 @@ test("sign up: name, goal, look, blocks, profile, key, setup on chain, live page
 
   await expect(page.getByRole("heading", { name: "Getting your account ready" })).toBeVisible();
   // No faucet: Mizuhiki's testnet sponsor sends the starter test QOR by itself (ARCHITECTURE 8h).
-  const sent = page.getByText(/^Mizuhiki sent you 0\.2 test QOR for the network fees of setup\./);
+  const sent = page.getByText(/^Mizuhiki sent you 0\.3 test QOR for the network fees of setup\./);
   await expect(sent).toBeVisible({ timeout: 120_000 });
   await expect(page.getByText("Open the faucet")).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("s9-funding.png") });
   const account = deriveAccount(phrase);
-  // Source of truth: the sponsor's transaction on QoreChain paid this account exactly 0.2 test QOR.
+  // Source of truth: the sponsor's transaction on QoreChain paid this account exactly 0.3 test QOR.
   const grantTx =
     (await page.getByRole("link", { name: "See the transaction" }).getAttribute("href"))?.split("/tx/")[1] ?? "";
   const gtx = await waitForTx(grantTx);
@@ -110,7 +110,7 @@ test("sign up: name, goal, look, blocks, profile, key, setup on chain, live page
   ).body;
   expect(send.memo).toBe("mzk:starter-grant");
   expect(send.messages[0]?.to_address).toBe(account.address.bech32);
-  expect(send.messages[0]?.amount).toEqual([{ denom: DENOMS.QOR.denom, amount: "200000" }]);
+  expect(send.messages[0]?.amount).toEqual([{ denom: DENOMS.QOR.denom, amount: "300000" }]);
   // Once the coins are in, the step stops waiting but keeps the receipt: where the test QOR came from stays visible.
   await expect(page.getByText(/This screen moves on by itself/)).toHaveCount(0, { timeout: 120_000 });
   await expect(sent).toBeVisible();
@@ -130,7 +130,7 @@ test("sign up: name, goal, look, blocks, profile, key, setup on chain, live page
   // The name was claimed through Mizuhiki's relay (ARCHITECTURE 8j): the account never opened an EVM window, and
   // setup cost it only its two key registrations on the native lane.
   expect((await readWindow(account.address.bech32)).found).toBe(false);
-  const spent = 200_000n - (await balanceOf(account.address.bech32, DENOMS.QOR.denom));
+  const spent = 300_000n - (await balanceOf(account.address.bech32, DENOMS.QOR.denom));
   expect(spent).toBeGreaterThan(0n);
   expect(spent).toBeLessThan(80_000n);
   const pageRes = (await (await fetch(`${API}/pages/${name}`)).json()) as {
@@ -140,6 +140,77 @@ test("sign up: name, goal, look, blocks, profile, key, setup on chain, live page
   expect(pageRes.record.body.displayName).toBe("E2E Studio");
   expect(pageRes.record.body.blocks.map((b) => b.type)).toEqual(["pay", "message"]);
   expect(pageRes.card).not.toBeNull();
+});
+
+/**
+ * The relay holds a new account's name claim back (ARCHITECTURE 8l). After 15 seconds the browser asks the person to
+ * send it themselves; on a yes it goes from the account's own window, with the starter test QOR, and lands before a
+ * relay that reserved the name only now could claim it.
+ */
+test("sign up while the relay holds the name claim back: the person sends it and gets the name", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "the chain flow runs once");
+  test.setTimeout(600_000);
+  const name = `e2ehold${Date.now().toString(36)}`;
+  let held = 0;
+  await page.route(/\/relay$/, (route) => {
+    const { to = "", data = "" } = JSON.parse(route.request().postData() ?? "{}") as { to?: string; data?: string };
+    let fn = "";
+    try {
+      fn = parseRelayCall(to, data).functionName;
+    } catch {
+      // not one of our calls: let the relay answer it
+    }
+    if (route.request().method() === "POST" && (fn === "register" || fn === "claimName")) {
+      held++;
+      return; // never answered: the relay keeps the signed claim
+    }
+    return route.continue();
+  });
+
+  await page.goto(`/signup?name=${name}`);
+  await expect(page.getByText("It's available")).toBeVisible({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("radio", { name: /Personal/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("radio", { name: /Kinari/ }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("Display name").fill("Held Claim");
+  await page.getByRole("button", { name: "Continue" }).click();
+  await expect(page.locator("ol[aria-label='Your 24 recovery words'] b")).toHaveCount(24);
+  const words = await page.locator("ol[aria-label='Your 24 recovery words'] b").allInnerTexts();
+  const account = deriveAccount(words.join(" "));
+  await page.getByRole("button", { name: "I saved it" }).click();
+  const labels = await page
+    .getByLabel(/^Word \d+$/)
+    .evaluateAll((els) => els.map((e) => (e as HTMLInputElement).labels?.[0]?.textContent ?? ""));
+  for (const l of labels)
+    await page.getByLabel(l, { exact: true }).fill(words[Number(l.replace("Word ", "")) - 1] ?? "");
+  await page.getByRole("button", { name: "Check" }).click();
+  await page.getByLabel("Device passphrase").fill("lantern river maple tea");
+  await page.getByLabel("Type it again").fill("lantern river maple tea");
+  await page.getByRole("button", { name: "Lock and continue" }).click();
+
+  const ask = page.getByRole("dialog", { name: "Send this step yourself?" });
+  await expect(ask).toBeVisible({ timeout: 360_000 });
+  expect(held).toBeGreaterThan(0);
+  await expect(ask.getByText(/You can send this same signed step from your own account/)).toBeVisible();
+  await ask.screenshot({ path: info.outputPath("held-claim-question.png") });
+  await ask.getByRole("button", { name: "Send it myself" }).click();
+  await expect(page.getByRole("heading", { name: "Your page is live" })).toBeVisible({ timeout: 240_000 });
+  await page.screenshot({ path: info.outputPath("held-claim-live.png") });
+
+  // Source of truth: QoreChain holds the name for this account, claimed from the account's own window.
+  const reg = await resolveOnChain(name);
+  expect(reg.owner?.toLowerCase()).toBe(account.address.hex.toLowerCase());
+  const w = await readWindow(account.address.bech32);
+  expect(w.found).toBe(true);
+  expect(w.maxTxs).toBe(1n);
+  expect(!w.live || w.remainingTxs === 0n).toBe(true);
+  const left = await balanceOf(account.address.bech32, DENOMS.QOR.denom);
+  expect(left).toBeGreaterThan(0n); // the starter test QOR covered setup and the claim
 });
 
 test("sign up on a phone: steps fit, no sideways scroll", async ({ page }, info) => {

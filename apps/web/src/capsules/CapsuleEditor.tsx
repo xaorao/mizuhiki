@@ -97,7 +97,7 @@ export function CapsuleEditor({ id: given }: { id: string | null }) {
   const load = useCallback(async () => {
     try {
       if (!id) {
-        setDraft((d) => d ?? newDraft());
+        setDraft((d) => d ?? newDraft(owner.account.owner.evm));
         return;
       }
       const t = await tokened();

@@ -72,6 +72,7 @@ import {
 import p from "@/passes/passes.module.css";
 import s from "./settings.module.css";
 import { failureText } from "@/lib/failure";
+import { nameAvailability, timeLeft } from "@/lib/names";
 
 const SECTIONS = [
   { id: "profile", label: "Profile" },
@@ -329,11 +330,17 @@ function ClaimSheet({
     if (problem) return setErr(problem.message);
     setErr(null);
     try {
-      const { available } = await api.get<{ available: boolean }>(`/names/${encodeURIComponent(n)}`);
+      const { available } = await nameAvailability(n);
       if (!available) return setErr(`@${n} is taken. Try another.`);
       setStage("Reserving it on QoreChain");
-      await claimSecondName(owner.account, n, (st) =>
-        setStage(st === "commit" ? "Reserving it on QoreChain" : st === "wait" ? "Waiting one block" : "Claiming it"),
+      await claimSecondName(owner.account, n, (st, _tx, left) =>
+        setStage(
+          st === "commit"
+            ? "Reserving it on QoreChain"
+            : st === "wait"
+              ? `Holding it for you, so nobody can take it first${left ? ` (${timeLeft(left)})` : ""}`
+              : "Claiming it",
+        ),
       );
       setStage("Confirming");
       await waitForNames(await tokened(), (r) => r.names.some((x) => x.name === n));

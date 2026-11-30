@@ -51,13 +51,13 @@ Runs on the **QoreChain test network** (`qorechain-diana`, EVM chain id 9800). C
 
 ## Proof, in numbers
 
-| What                     | Result                                                                                                                                                                                                                                                                      |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q-Day Drill rehearsal    | 86 of 86 attacks with only the classical key stopped, while the owner was idle and while it was using our contracts; the owner lost 0 QOR; 16 of 16 account checks afterwards ([record](apps/web/public/evidence/qday-drill.json), `pnpm --filter @mizuhiki/testnet drill`) |
-| Contracts                | 3 on testnet, no funds, no admin key; 41 Foundry tests; Slither on all three, the QoreChain Dashboard auditor on the registry ([review](SECURITY_REVIEW.md))                                                                                                                |
-| Tests                    | 167 unit; 96 integration and 102 end-to-end runs (Chrome, Firefox, Safari, a phone) against the live testnet                                                                                                                                                                |
-| Real wallet              | Every QoreX payment path driven through the shipped QoreX extension, each payment read back from the chain                                                                                                                                                                  |
-| QoreChain kits, verified | QoreChain SDK, QoreSign, QoreSeal and QoreX integrations, marked verified on the [fest project page](https://build.qorechain.io/p/mizuhiki)                                                                                                                                 |
+| What                     | Result                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q-Day Drill rehearsal    | 86 of 86 attacks with only the classical key stopped, while the owner was idle and while it was using our contracts; the owner lost 0 QOR; 16 of 16 account checks afterwards ([record](apps/web/public/evidence/qday-drill.json), `pnpm --filter @mizuhiki/testnet drill`)                                                                                                 |
+| Contracts                | 3 on testnet, no funds, no admin key, code checked against this source on both nodes (`pnpm verify:contracts`); 144 Foundry tests and 10 invariants, all also run on real ML-DSA-87 signatures; fuzzing, shared vectors with the app, mutation testing; 43 live checks with real keys, 27 attacks refused; four rounds of independent review ([review](SECURITY_REVIEW.md)) |
+| Tests                    | 167 unit; 96 integration and 102 end-to-end runs (Chrome, Firefox, Safari, a phone) against the live testnet                                                                                                                                                                                                                                                                |
+| Real wallet              | Every QoreX payment path driven through the shipped QoreX extension, each payment read back from the chain                                                                                                                                                                                                                                                                  |
+| QoreChain kits, verified | QoreChain SDK, QoreSign, QoreSeal and QoreX integrations, marked verified on the [fest project page](https://build.qorechain.io/p/mizuhiki)                                                                                                                                                                                                                                 |
 
 ## Try it in two minutes
 
@@ -81,7 +81,7 @@ QoreChain faucet for the first test QOR unless you provision the starter sponsor
    her capsule check-in is shown as accepted by the contract, which checked her ML-DSA-87 signature itself. Below
    that, the Q-Day Drill rehearsal: both attack calls read back from the chain as refused.
 4. **Make your own page at `/signup`.** Pick a name, a goal and a look, then save your 24 words. No faucet: Mizuhiki
-   sends the account 0.2 test QOR by itself, then registers your ML-DSA-87 and ML-KEM-1024 keys and claims your name
+   sends the account 0.3 test QOR by itself, then registers your ML-DSA-87 and ML-KEM-1024 keys and claims your name
    on chain. The on-chain part takes under a minute.
 5. **Message yourself from a private window** (step 2 on your own `/@name`), then open it in your **Inbox**. It opens
    on your device only: our server holds sealed bytes it cannot read.
@@ -128,7 +128,7 @@ Behind the page: the **public page** itself, checked against your key on QoreCha
 - **Keys live only on your devices.** Your 24 recovery words derive a QoreChain account with a secp256k1 key, an ML-DSA-87 signing key (FIPS 204) and an ML-KEM-1024 sealing key (FIPS 203). On each device the phrase is kept encrypted with AES-256-GCM under a key from your device passphrase (PBKDF2-SHA-256, 600,000 iterations) or from a passkey (WebAuthn PRF).
 - **Sealing happens in the sender's browser.** QoreSeal seals to the recipient's ML-KEM-1024 key, read from QoreChain, before upload. Our API stores sealed bytes and the minimum metadata to route them.
 - **Pages are signed and checked.** Your page is signed with your ML-DSA-87 key; a visitor's browser asks QoreChain who holds the name and which key it has, and refuses a page that does not match. QoreChain has two transaction lanes: its native (Cosmos) lane, where every transaction carries a hybrid signature (secp256k1 plus ML-DSA-87), and an EVM lane for contracts.
-- **Contracts check post-quantum signatures.** Every change made for an account on our contracts carries that account's ML-DSA-87 signature, which the contract verifies through a QoreChain built-in (a precompile). QoreChain lets an account with a post-quantum key send EVM transactions only inside a short window it opens with that key, limited to our contracts, a number of transactions and a fee cap.
+- **Contracts check post-quantum signatures.** Every change made for an account on our contracts carries that account's ML-DSA-87 signature and a deadline, which the contract verifies through a QoreChain built-in (a precompile). Mizuhiki's relay sends these actions from its own account, so a user's account opens no EVM window and a stolen classical key can spend nothing; the relay cannot change an action, and one it holds back expires within ten minutes. Names are reserved the moment they are chosen and claimed two minutes later, so nobody, the relay included, can take one first.
 
 ## Contracts on QoreChain testnet
 
@@ -136,13 +136,16 @@ Network `qorechain-diana`, EVM chain id 9800. Source in [`contracts/src`](contra
 
 | Contract         | Address                                      | Deploy transaction                                                   |
 | ---------------- | -------------------------------------------- | -------------------------------------------------------------------- |
-| MizuhikiRegistry | `0xb3a27b35a9fb50dbd3b5f14a8c27445c37e64641` | `0x64445b49298b618f285b560b8248c0fd6d9012eb299cb810f0c639fa1ddd6f2d` |
-| CapsuleVault     | `0x52501bdb5d8fb4c87ebb10b41b52b1cf9b8e263c` | `0xa817e85b75ca5b407ec4764ff7ed3bca4c26f10c12f3bbf6420856a05a6729a2` |
-| AnchorBook       | `0x9d5379a7f28bae86e087abb8e7a72274335f316a` | `0xa2e4eeb86fc9a6c2346e83ceff1221b6d2fc6b1b0cc6d576c0954f55a0cade18` |
+| MizuhikiRegistry | `0xe5b4e1c95ff9b37aeb6bc33db72a009cd65ba000` | `0x469bca848d23b5f7a86ef5c97079bf52cee30485af20b3d04c14691fa2501af6` |
+| CapsuleVault     | `0x0f68158b5a1f2998c502e5aef3c9f8ea9fc89850` | `0x345eebacfb0047db2b04efb8a977bbce5709c565fdd6bc1ba220365ad0bc0f2c` |
+| AnchorBook       | `0x993cd2b615810bd3cd879d2f4b589114ebb06fd0` | `0x465a69be590b19cc8467d0bae0be277cdb18910f7c075fd3818eb6727910cb86` |
 
-Explorer: <https://explore.qore.network>. The `/onchain` page shows each one's code size and deploy receipt, read live.
-The registry was redeployed with the fix for [security review finding 1](SECURITY_REVIEW.md#findings); the first one,
-`0x302942b02c5e6746e92acf64c95e3ef42bdd64ea`, is still read for proof anchors made before AnchorBook existed.
+Explorer: <https://explore.qore.network>. The `/onchain` page reads each one's code from both QoreChain nodes in your
+browser and compares it with this build; `pnpm verify:contracts` rebuilds the source and compares again. This is the
+second release, with a deadline in every signed action ([ARCHITECTURE 8l](ARCHITECTURE.md)). Proof anchors made in the
+first release's AnchorBook (`0x9d5379a7f28bae86e087abb8e7a72274335f316a`) and the first registry
+(`0x302942b02c5e6746e92acf64c95e3ef42bdd64ea`) are still read, and notes written there count up to the block the
+product moved.
 
 ## Documents
 
@@ -186,7 +189,7 @@ createdb -O mizuhiki mizuhiki_test
 pnpm dev                         # migrations, then API :4000, indexer and web :3000
 ```
 
-Open <http://localhost:3000>. Sign-up creates a fresh account, gets it 0.2 test QOR from the starter sponsor (setup spends about 0.06, for its two key registrations), then registers its keys and claims its name on the testnet through the relay. To run the sponsor and the relay, give each test QOR once with `pnpm --filter @mizuhiki/api sponsor:provision` and `pnpm --filter @mizuhiki/api relay:provision` (they read your testnet wallet file); without the sponsor, sign-up shows the QoreChain faucet instead, and without the relay, contract actions are sent from the account's own access window.
+Open <http://localhost:3000>. Sign-up creates a fresh account, gets it 0.3 test QOR from the starter sponsor (setup spends about 0.06, for its two key registrations), then registers its keys and claims its name on the testnet through the relay. To run the sponsor and the relay, give each test QOR once with `pnpm --filter @mizuhiki/api sponsor:provision` and `pnpm --filter @mizuhiki/api relay:provision` (they read your testnet wallet file); without the sponsor, sign-up shows the QoreChain faucet instead, and without the relay, contract actions are sent from the account's own access window.
 
 `pnpm dev` looks for PostgreSQL tools in `PG_BIN`, then Homebrew's `postgresql@17`, then `PATH`.
 

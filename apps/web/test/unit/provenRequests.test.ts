@@ -53,7 +53,6 @@ type JoinRequest = Parameters<Engine["provenRequests"]>[3][number];
 type RoomDetail = Parameters<Engine["provenRequests"]>[1];
 type MemberRow = RoomDetail["members"][number];
 
-const ROOM = "f9b01ced2d562e41ac19";
 const INVITE = "0123456789abcdef0123";
 const seed = new Uint8Array(32).fill(5);
 const make = () => {
@@ -62,6 +61,8 @@ const make = () => {
   return k;
 };
 const admin = make();
+// Room ids start with the creator's address (core newRoomId).
+const ROOM = `${parseAddress(admin.address.bech32).hex.slice(2).toLowerCase()}f9b01ced2d562e41ac19`;
 const member = make();
 const joiner = make();
 const evm = (k: AccountKeys) => parseAddress(k.address.bech32).hex.toLowerCase();

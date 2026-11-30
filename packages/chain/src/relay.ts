@@ -24,8 +24,9 @@ export type RelayContract = "registry" | "vault" | "anchorBook";
 
 /**
  * Every write the product makes, by contract. `signer` names the argument holding the account whose ML-DSA-87
- * signature authorises the call; `null` for the two calls that carry no signature (a name commitment, which binds
- * a secret only its maker knows, and finalising a capsule whose time has come, which anyone may do).
+ * signature authorises the call; `null` for the three calls that carry no signature (a name commitment, which binds
+ * a secret only its maker knows; finalising a capsule whose time has come; and recording an outage of QoreChain's
+ * post-quantum precompiles, which the vault checks itself: anyone may do the last two).
  */
 export const RELAY_CALLS: Record<RelayContract, Record<string, { signer: string | null }>> = {
   registry: {
@@ -50,20 +51,23 @@ export const RELAY_CALLS: Record<RelayContract, Record<string, { signer: string 
     cancel: { signer: "owner" },
     request: { signer: "guardian" },
     finalize: { signer: null },
+    noteOutage: { signer: null },
   },
   anchorBook: { anchor: { signer: "by" } },
 };
 
 /**
- * How the relay budgets a call. "protect": an owner's safety actions on a time capsule (check in, refuse a release,
- * cancel, release now), which no flood of other calls may crowd out; "unsigned": the two calls that carry no
- * signature, on a small budget of their own, since they always pass simulation; "signed": every other action.
+ * How the relay budgets a call. "protect": the safety actions on a time capsule (check in, refuse a release, cancel,
+ * release now, finalise, record an outage), which no flood of other calls may crowd out; "unsigned": a name
+ * reservation, on a small budget of its own; "signed": every other action.
  */
 export type RelayClass = "protect" | "unsigned" | "signed";
-const PROTECT = new Set(["checkIn", "reject", "cancel", "releaseNow"]);
+const PROTECT = new Set(["checkIn", "reject", "cancel", "releaseNow", "finalize", "noteOutage"]);
 export function relayClassOf(contract: RelayContract, functionName: string): RelayClass {
-  if (RELAY_CALLS[contract][functionName]?.signer === null) return "unsigned";
+  // Finalising a capsule and recording a precompile outage carry no signature, but a relay that turned them away
+  // could keep a release from being recorded or an outage from counting: they are safety actions too.
   if (contract === "vault" && PROTECT.has(functionName)) return "protect";
+  if (RELAY_CALLS[contract][functionName]?.signer === null) return "unsigned";
   return "signed";
 }
 
@@ -85,7 +89,7 @@ export interface RelayCall {
   contract: RelayContract;
   to: Address;
   functionName: string;
-  /** The account whose signature authorises the call, or null for the two unsigned calls. */
+  /** The account whose signature authorises the call, or null for the three unsigned calls. */
   signer: Address | null;
   data: Hex;
 }
@@ -192,24 +196,77 @@ async function nonceOf(call: { to: Address; data: Hex }): Promise<bigint | undef
 }
 
 /**
- * Hand a call signed by `account` to the relay, then read its receipt from QoreChain here: the relay's word is not
- * taken for it. Nothing is sent if the contract would refuse it, and the relay pays the fee.
+ * How long the browser gives the relay, answer and receipt together, for a name claim. Short on purpose: a relay that
+ * holds a claim back learns the name, and the person's own copy of the claim must land before the relay could claim
+ * it for itself (MizuhikiRegistry.MIN_COMMIT_AGE after its own fresh reservation), so the question comes quickly.
  */
-export async function relaySubmit(account: string, call: { to: Address; data: Hex }): Promise<RelayResult> {
+export const NAME_CLAIM_RELAY_MS = 15_000;
+export const isNameClaim = (call: { to: Address; data: Hex }): boolean => {
+  try {
+    const c = parseRelayCall(call.to, call.data);
+    return c.contract === "registry" && (c.functionName === "register" || c.functionName === "claimName");
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Hand a call signed by `account` to the relay, then read its receipt from QoreChain here: the relay's word is not
+ * taken for it. Nothing is sent if the contract would refuse it, and the relay pays the fee. `account` null sends
+ * without a session, which the relay takes only for a name reservation (an unsigned commitment that reveals nothing).
+ */
+export async function relaySubmit(account: string | null, call: { to: Address; data: Hex }): Promise<RelayResult> {
+  try {
+    return await relaySubmitOnce(account, call);
+  } catch (e) {
+    // Whatever goes wrong on the way, the owner hears it as the relay not delivering, never as a dead end: a relay
+    // that broke its own sign-in, or any page it answers with, still leads to the question whether to send it
+    // themselves (security review, 2026-11-30).
+    if (e instanceof ChainError) throw e;
+    throw unknown();
+  }
+}
+
+/** A session for the relay within the time the relay has: failing that, nothing was sent and the owner is asked. */
+async function sessionWithin(get: RelayToken, account: string, fresh: boolean, ms: number): Promise<string> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      get(account, fresh),
+      new Promise<never>((_, no) => {
+        timer = setTimeout(() => no(new Error("timeout")), Math.max(1000, ms));
+      }),
+    ]);
+  } catch {
+    throw new ChainError("REFUSED", "Mizuhiki's relay could not start a session for this step. Nothing was sent.", {
+      detail: "NO_SESSION",
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+async function relaySubmitOnce(account: string | null, call: { to: Address; data: Hex }): Promise<RelayResult> {
   const url = relayUrl;
   if (!url) throw new ChainError("NETWORK", "No relay is configured.");
   const getToken = relayToken;
-  if (!getToken) throw new ChainError("REFUSED", "Unlock Mizuhiki on this device first. Nothing was sent.");
+  if (account && !getToken) throw new ChainError("REFUSED", "Unlock Mizuhiki on this device first. Nothing was sent.");
   const before = await nonceOf(call);
+  const claim = isNameClaim(call);
+  const startedAt = Date.now();
+  const budget = claim ? NAME_CLAIM_RELAY_MS : 90_000;
 
   const ask = async (fresh: boolean) => {
-    const token = await getToken(account, fresh);
+    const token =
+      account && getToken
+        ? await sessionWithin(getToken, account, fresh, budget - (Date.now() - startedAt))
+        : undefined;
     try {
       return await fetch(url, {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({ to: call.to, data: call.data }),
-        signal: AbortSignal.timeout(90_000),
+        signal: AbortSignal.timeout(Math.max(1000, budget - (Date.now() - startedAt))),
       });
     } catch {
       // A request that went out may have been taken even though no answer came back.
@@ -217,7 +274,7 @@ export async function relaySubmit(account: string, call: { to: Address; data: He
     }
   };
   let res = await ask(false);
-  if (res.status === 401) res = await ask(true); // the session ended: sign in again, once
+  if (res.status === 401 && account) res = await ask(true); // the session ended: sign in again, once
   const body = (await res.json().catch(() => ({}))) as {
     txHash?: string;
     error?: string | { code?: string; message?: string; reason?: string };
@@ -228,7 +285,10 @@ export async function relaySubmit(account: string, call: { to: Address; data: He
     const pub = publicClient();
     let receipt;
     try {
-      receipt = await pub.waitForTransactionReceipt({ hash, timeout: RECEIPT_WAIT_MS });
+      receipt = await pub.waitForTransactionReceipt({
+        hash,
+        timeout: claim ? Math.max(1000, budget - (Date.now() - startedAt)) : RECEIPT_WAIT_MS,
+      });
     } catch {
       throw unknown(hash);
     }

@@ -4,12 +4,12 @@
  * inside the contract. `finalize` needs no authority and is called by whoever
  * opens a capsule whose time has come.
  */
-import { getAddress, keccak256, type Address, type Hex } from "viem";
+import { encodeFunctionData, getAddress, keccak256, parseAbi, toHex, type Address, type Hex } from "viem";
 import { capsuleVaultAbi } from "./abi";
 import { CONTRACTS } from "./deployment";
 import { NETWORK } from "./config";
-import { Action, signAction, type CapsulePlan as ChainPlan } from "./evm";
-import { submitCall, type Owner } from "./submit";
+import { Action, publicClient, type CapsulePlan as ChainPlan } from "./evm";
+import { sendSigned, submitCall, type Owner } from "./submit";
 import { ChainError } from "./errors";
 import { addressOf, bitsOf, mapSlot, plusSlot, snapshot, writeSerial, type ReadOpts, type Snapshot } from "./nodes";
 
@@ -37,12 +37,19 @@ export interface CapsuleOnChain {
   opensAt: bigint;
   /** The owner's last signed check-in (0: never), read while the capsule is armed or requested; 0 once it is finished. */
   lastCheckIn: bigint;
+  /**
+   * When QoreChain's post-quantum precompiles were last found silent, the capsule cannot open before this (a day after
+   * the outage); set only while that is what decides `opensAt`, else 0. The owner has until then to check in or cancel.
+   */
+  outageGraceUntil: bigint;
 }
 
 const zero = (a: Address) => (/^0x0{40}$/i.test(a) ? null : getAddress(a));
 
 /** CapsuleVault storage slots (`forge inspect CapsuleVault storageLayout`; pinned by test/layout.test.ts). */
-export const VAULT_SLOTS = { capsules: 1n, guardians: 2n, lastCheckIn: 4n } as const;
+export const VAULT_SLOTS = { capsules: 1n, guardians: 2n, lastCheckIn: 4n, pqcOutageAt: 5n } as const;
+/** CapsuleVault.OUTAGE_GRACE: releases wait this long after QoreChain's post-quantum precompiles were last silent. */
+export const OUTAGE_GRACE_SECONDS = 86_400n;
 /** A vault returns at most this many guardians per capsule (MAX_GUARDIANS in CapsuleVault.sol). */
 const MAX_GUARDIANS = 16n;
 
@@ -99,6 +106,7 @@ const BIG = [
   "releasedAt",
   "opensAt",
   "lastCheckIn",
+  "outageGraceUntil",
 ] as const;
 function fromStore(key: string): CapsuleOnChain | undefined {
   const hit = stored.get(key);
@@ -227,8 +235,8 @@ async function fields(snap: Snapshot, w0: Hex, w1: Hex, w2: Hex): Promise<Capsul
     requestedAt: bitsOf(w2, 0, 8),
     releasedAt: bitsOf(w2, 8, 8),
   };
-  // opensAt, as CapsuleVault.opensAt computes it.
-  const opensAt = !live
+  // opensAt, as CapsuleVault.opensAt computes it: never earlier than a day after the last recorded outage.
+  const raw = !live
     ? 0n
     : mode === 0
       ? c.releaseAt
@@ -237,7 +245,20 @@ async function fields(snap: Snapshot, w0: Hex, w1: Hex, w2: Hex): Promise<Capsul
           ? c.requestedAt + c.waitSeconds
           : 0n
         : (checkedIn > c.createdAt ? checkedIn : c.createdAt) + c.quietSeconds;
-  return { owner, mode, status: CAPSULE_STATUS[statusId] ?? "none", ...c, opensAt, lastCheckIn: checkedIn };
+  const outage = live
+    ? bitsOf(await snap.storage(CONTRACTS.vault, toHex(VAULT_SLOTS.pqcOutageAt, { size: 32 })), 0, 8)
+    : 0n;
+  const graceUntil = outage === 0n ? 0n : outage + OUTAGE_GRACE_SECONDS;
+  const opensAt = raw !== 0n && raw < graceUntil ? graceUntil : raw;
+  return {
+    owner,
+    mode,
+    status: CAPSULE_STATUS[statusId] ?? "none",
+    ...c,
+    opensAt,
+    lastCheckIn: checkedIn,
+    outageGraceUntil: opensAt === graceUntil && graceUntil !== 0n ? graceUntil : 0n,
+  };
 }
 
 async function readCapsuleOnce(id: Hex, opts: CapsuleReadOpts): Promise<CapsuleOnChain> {
@@ -303,26 +324,42 @@ export async function chainNow(opts: ReadOpts = {}): Promise<bigint> {
   return (await snapshot(opts)).time;
 }
 
+/**
+ * A new capsule's id: the owner's address, then 12 random bytes. CapsuleVault refuses an id that does not start with
+ * its owner's address (BadId), so nobody who learns the id before the capsule is on chain (the relay sending it, the
+ * server holding its guardian invites) can create a capsule under it first.
+ */
+export function newCapsuleId(owner: Address): Hex {
+  const rest = new Uint8Array(12);
+  globalThis.crypto.getRandomValues(rest);
+  return `${owner.toLowerCase()}${Array.from(rest, (b) => b.toString(16).padStart(2, "0")).join("")}` as Hex;
+}
+
+/** Whether a capsule id starts with this owner's address, as CapsuleVault requires. */
+export const capsuleIdOf = (id: Hex, owner: Address): boolean => id.slice(0, 42).toLowerCase() === owner.toLowerCase();
+
 export async function createCapsuleOnChain(owner: Owner, plan: ChainPlan): Promise<Hex> {
-  const sig = await signAction(owner, CONTRACTS.vault, capsuleVaultAbi, Action.capsuleCreate(plan));
   return (
-    await submitCall(owner, {
-      ...vault,
-      functionName: "create",
-      args: [
-        owner.evm,
-        plan.id,
-        plan.mode,
-        plan.guardians,
-        plan.threshold,
-        plan.releaseAt,
-        plan.waitSeconds,
-        plan.quietSeconds,
-        plan.accessSeconds,
-        plan.planHash,
-        sig,
-      ],
-    })
+    await sendSigned(
+      owner,
+      {
+        ...vault,
+        functionName: "create",
+        args: [
+          owner.evm,
+          plan.id,
+          plan.mode,
+          plan.guardians,
+          plan.threshold,
+          plan.releaseAt,
+          plan.waitSeconds,
+          plan.quietSeconds,
+          plan.accessSeconds,
+          plan.planHash,
+        ],
+      },
+      Action.capsuleCreate(plan),
+    )
   ).txHash;
 }
 
@@ -333,47 +370,89 @@ export async function setCapsuleGuardiansOnChain(
   threshold: number,
   planHash: Hex,
 ): Promise<Hex> {
-  const sig = await signAction(
-    owner,
-    CONTRACTS.vault,
-    capsuleVaultAbi,
-    Action.setGuardians(id, guardians, threshold, planHash),
-  );
   return (
-    await submitCall(owner, {
-      ...vault,
-      functionName: "setGuardians",
-      args: [owner.evm, id, guardians, threshold, planHash, sig],
-    })
+    await sendSigned(
+      owner,
+      {
+        ...vault,
+        functionName: "setGuardians",
+        args: [owner.evm, id, guardians, threshold, planHash],
+      },
+      Action.setGuardians(id, guardians, threshold, planHash),
+    )
   ).txHash;
 }
 
 export async function checkInOnChain(owner: Owner): Promise<Hex> {
-  const sig = await signAction(owner, CONTRACTS.vault, capsuleVaultAbi, Action.checkIn());
-  return (await submitCall(owner, { ...vault, functionName: "checkIn", args: [owner.evm, sig] })).txHash;
+  return (await sendSigned(owner, { ...vault, functionName: "checkIn", args: [owner.evm] }, Action.checkIn())).txHash;
 }
 
 export async function rejectCapsuleRequest(owner: Owner, id: Hex): Promise<Hex> {
-  const sig = await signAction(owner, CONTRACTS.vault, capsuleVaultAbi, Action.reject(id));
-  return (await submitCall(owner, { ...vault, functionName: "reject", args: [owner.evm, id, sig] })).txHash;
+  return (await sendSigned(owner, { ...vault, functionName: "reject", args: [owner.evm, id] }, Action.reject(id)))
+    .txHash;
 }
 
 export async function releaseCapsuleNow(owner: Owner, id: Hex): Promise<Hex> {
-  const sig = await signAction(owner, CONTRACTS.vault, capsuleVaultAbi, Action.releaseNow(id));
-  return (await submitCall(owner, { ...vault, functionName: "releaseNow", args: [owner.evm, id, sig] })).txHash;
+  return (
+    await sendSigned(owner, { ...vault, functionName: "releaseNow", args: [owner.evm, id] }, Action.releaseNow(id))
+  ).txHash;
 }
 
 export async function cancelCapsuleOnChain(owner: Owner, id: Hex): Promise<Hex> {
-  const sig = await signAction(owner, CONTRACTS.vault, capsuleVaultAbi, Action.cancel(id));
-  return (await submitCall(owner, { ...vault, functionName: "cancel", args: [owner.evm, id, sig] })).txHash;
+  return (await sendSigned(owner, { ...vault, functionName: "cancel", args: [owner.evm, id] }, Action.cancel(id)))
+    .txHash;
 }
 
 export async function requestCapsuleRelease(guardian: Owner, id: Hex): Promise<Hex> {
-  const sig = await signAction(guardian, CONTRACTS.vault, capsuleVaultAbi, Action.request(id));
-  return (await submitCall(guardian, { ...vault, functionName: "request", args: [guardian.evm, id, sig] })).txHash;
+  return (
+    await sendSigned(guardian, { ...vault, functionName: "request", args: [guardian.evm, id] }, Action.request(id))
+  ).txHash;
 }
 
 /** Record a release whose time has come; anyone may send it. */
 export async function finalizeCapsule(sender: Owner, id: Hex): Promise<Hex> {
   return (await submitCall(sender, { ...vault, functionName: "finalize", args: [id] })).txHash;
+}
+
+const PQC_PROBE = parseAbi([
+  "function pqcKeyStatus(address account) view returns (bool, uint8, bytes, bool)",
+  "function pqcVerify(bytes publicKey, bytes signature, bytes message) view returns (bool)",
+]);
+/**
+ * Whether QoreChain's post-quantum precompiles look silent from here (an inactive precompile answers success with
+ * nothing). Read from one EVM node: it only decides whether to offer recording an outage, and the vault probes again
+ * itself before it records one.
+ */
+export async function pqcSilent(): Promise<boolean> {
+  const pub = publicClient();
+  const answers = async (to: Address, data: Hex) => {
+    try {
+      const r = await pub.call({ to, data });
+      return (r.data ?? "0x").length > 2;
+    } catch {
+      return false;
+    }
+  };
+  const [status, verify] = await Promise.all([
+    answers(
+      "0x0000000000000000000000000000000000000a02",
+      encodeFunctionData({ abi: PQC_PROBE, functionName: "pqcKeyStatus", args: [CONTRACTS.vault] }),
+    ),
+    answers(
+      "0x0000000000000000000000000000000000000a01",
+      encodeFunctionData({ abi: PQC_PROBE, functionName: "pqcVerify", args: ["0x", "0x", "0x"] }),
+    ),
+  ]);
+  return !status || !verify;
+}
+
+/** When CapsuleVault last recorded an outage of the precompiles (0: never), read on both nodes at one block. */
+export async function pqcOutageAtOnChain(): Promise<bigint> {
+  const snap = await snapshot();
+  return bitsOf(await snap.storage(CONTRACTS.vault, toHex(VAULT_SLOTS.pqcOutageAt, { size: 32 })), 0, 8);
+}
+
+/** Record on CapsuleVault that the precompiles are silent now, so releases wait a day after they answer again. */
+export async function noteOutageOnChain(sender: Owner): Promise<Hex> {
+  return (await submitCall(sender, { ...vault, functionName: "noteOutage", args: [] })).txHash;
 }

@@ -76,8 +76,8 @@ test("a family room: page button, automatic admission with history, inbox reques
     .setInputFiles({ name: "family.png", mimeType: "image/png", buffer: PNG });
   await A.page.getByLabel("Room name").fill(roomName);
   await A.page.getByRole("button", { name: "Seal and create room" }).click();
-  await A.page.waitForURL(/\/app\/rooms\/[0-9a-f]{20}/, { timeout: 180_000 });
-  const roomId = /rooms\/([0-9a-f]{20})/.exec(A.page.url())?.[1] ?? "";
+  await A.page.waitForURL(/\/app\/rooms\/[0-9a-f]{60}/, { timeout: 180_000 });
+  const roomId = /rooms\/([0-9a-f]{60})/.exec(A.page.url())?.[1] ?? "";
   const rid = roomIdBytes32(roomId);
   await expect(A.page.locator("header img").first()).toBeVisible({ timeout: 60_000 }); // the photo, unsealed here
   const box = A.page.getByRole("textbox", { name: "Message" });

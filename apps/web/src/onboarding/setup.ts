@@ -16,8 +16,10 @@ import {
   registerPqKey,
   resolveOnChain,
   setCardOnChain,
+  type NameReservation,
 } from "@mizuhiki/chain";
 import { api } from "@/lib/api";
+import { timeLeft } from "@/lib/names";
 import type { Account } from "@/account/AccountProvider";
 
 export type SetupStep = "fund" | "pq" | "kem" | "card" | "name" | "publish";
@@ -25,7 +27,8 @@ export const SETUP_STEPS: { id: SetupStep; title: string; detail: string }[] = [
   {
     id: "fund",
     title: "Get test QOR",
-    detail: "Network fees are paid in test QOR. Setup uses about 0.06, and Mizuhiki sends you 0.2 to start.",
+    detail:
+      "Network fees are paid in test QOR. Setup uses about 0.06; Mizuhiki sends you 0.3 to start, enough to send your name claim yourself if its relay does not.",
   },
   {
     id: "pq",
@@ -41,13 +44,17 @@ export const SETUP_STEPS: { id: SetupStep; title: string; detail: string }[] = [
   {
     id: "name",
     title: "Claim your name",
-    detail: "Signed with your post-quantum key and recorded on QoreChain in two steps, so nobody can take it first.",
+    detail:
+      "Reserved on QoreChain when you picked it and claimed two minutes later with your post-quantum key, so nobody can take it first.",
   },
   { id: "publish", title: "Publish your page", detail: "Every visitor checks it is really yours." },
 ];
 
-/** Enough for the whole setup with a safety margin, in uqor. */
-export const MIN_SETUP_UQOR = 200_000n;
+/**
+ * Enough for the whole setup and for sending the name claim from the account itself (a window and one EVM action),
+ * in uqor: the claim must never depend on the relay for lack of funds (ARCHITECTURE 8l).
+ */
+export const MIN_SETUP_UQOR = 300_000n;
 
 export interface SetupHooks {
   token: () => Promise<string>;
@@ -55,6 +62,8 @@ export interface SetupHooks {
   /** Called while waiting for funds; return false to stop waiting. */
   onWaitingForFunds: (balanceUqor: bigint) => boolean;
   signal?: AbortSignal;
+  /** The name reservation sign-up made when the name was chosen, if any (registry.ts reserveName). */
+  reservation?: () => NameReservation | undefined;
   /** Last chance to change the manifest before it is signed (the avatar upload needs a session). */
   beforePublish?: (m: Manifest) => Promise<Manifest>;
 }
@@ -128,7 +137,15 @@ export async function runSetup(
     live();
     hooks.onStep("name", "running");
     if (!mine) {
-      const r = await registerName(owner, manifest.name, hash);
+      const r = await registerName(
+        owner,
+        manifest.name,
+        hash,
+        (st, _tx, left) => {
+          if (st === "wait" && left) hooks.onStep("name", "running", { note: `held for you, ${timeLeft(left)} to go` });
+        },
+        hooks.reservation?.(),
+      );
       out.registerTx = r.registerTx;
       hooks.onStep("name", "done", { tx: r.registerTx });
     } else {

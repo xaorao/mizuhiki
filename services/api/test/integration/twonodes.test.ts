@@ -4,11 +4,10 @@
  * key-status precompile say. Real names, rooms, capsules and accounts, found from the contracts' events.
  */
 import { describe, expect, it } from "vitest";
-import deployment from "../../../../packages/chain/src/deployment.testnet.json" with { type: "json" };
 import { fetchKemKey } from "@qorechain/qoreseal/network";
 import { parseAddress } from "@qorechain/qoresign";
 import { deriveAccount, newPhrase } from "@mizuhiki/core";
-import { hexToBytes, hexToString, type Address, type Hex } from "viem";
+import { hexToBytes, hexToString, parseAbi, type Address, type Hex } from "viem";
 import {
   CONTRACTS,
   NETWORK,
@@ -25,7 +24,6 @@ import {
   mizuhikiRegistryAbi,
   pqKeyChecked,
   publicClient,
-  readAnchorBy,
   readAnchors,
   readCapsule,
   readRoom,
@@ -41,6 +39,19 @@ const vault = { address: CONTRACTS.vault, abi: capsuleVaultAbi } as const;
 const SPAN = 250_000n; // recent blocks searched for real rooms and capsules
 
 /** Recent events, in ranges the RPC accepts. */
+/** The first registry's own anchor view and event (the current registry has no anchors). */
+const FIRST_REGISTRY = parseAbi([
+  "function anchorOf(bytes32 contentHash) view returns (address by, uint64 at, uint64 blockNumber, bytes32 kind)",
+  "event Anchored(bytes32 indexed contentHash, address indexed by, bytes32 indexed kind, uint64 at)",
+]);
+
+/** Up to six matches, searching back from `until` in chunks. */
+async function recentBefore<T>(until: bigint, get: (from: bigint, to: bigint) => Promise<T[]>): Promise<T[]> {
+  const out: T[] = [];
+  for (let to = until; to > until - SPAN && out.length < 6; to -= 10_000n) out.push(...(await get(to - 9_999n, to)));
+  return out;
+}
+
 async function recent<T>(get: (from: bigint, to: bigint) => Promise<T[]>): Promise<T[]> {
   const head = await pub.getBlockNumber();
   const out: T[] = [];
@@ -165,41 +176,44 @@ describe("two-node reads equal the contracts' own answers", () => {
     expect(await getTx("00".repeat(32))).toBeUndefined();
   }, 60_000);
 
-  it("anchors read from storage on both nodes equal both contracts' own anchorOf, for real anchors", async () => {
-    const book = { address: CONTRACTS.anchorBook, abi: anchorBookAbi } as const;
-    const legacy = { address: CONTRACTS.legacyRegistry, abi: mizuhikiRegistryAbi } as const;
-    const recentBook = await recent((from, to) =>
-      pub.getContractEvents({ ...book, eventName: "Anchored", fromBlock: from, toBlock: to }),
-    );
-    expect(recentBook.length).toBeGreaterThan(0);
-    for (const e of recentBook.slice(0, 4)) {
-      const { contentHash, by } = e.args as { contentHash: Hex; by: Address };
-      const [at, blockNumber, kind] = await pub.readContract({
-        ...book,
-        functionName: "anchorOf",
-        args: [contentHash, by],
-      });
-      const ours = await readAnchorBy(contentHash.slice(2), by);
-      expect(
-        ours && { at: BigInt(ours.at.getTime() / 1000), blockNumber: ours.blockNumber, contract: ours.contract },
-      ).toEqual({
-        at,
-        blockNumber,
-        contract: "book",
-      });
-      expect(ours?.kind).toBe(hexToString(kind, { size: 32 }).replace(/\0+$/, ""));
-      const all = await readAnchors(contentHash.slice(2));
-      const count = await pub.readContract({ ...book, functionName: "anchorCount", args: [contentHash] });
-      expect(all.filter((x) => x.contract === "book")).toHaveLength(Number(count));
+  it("anchors read from storage on both nodes equal every anchor contract's own anchorOf, for real anchors", async () => {
+    // Both AnchorBooks: the current one, and the first release's (read for proofs made there; ARCHITECTURE 8l).
+    for (const address of [CONTRACTS.anchorBook, CONTRACTS.v1.anchorBook]) {
+      const book = { address, abi: anchorBookAbi } as const;
+      const until = address === CONTRACTS.anchorBook ? await pub.getBlockNumber() : CONTRACTS.v1.until;
+      const found = await recentBefore(until, (from, to) =>
+        pub.getContractEvents({ ...book, eventName: "Anchored", fromBlock: from, toBlock: to }),
+      );
+      if (address === CONTRACTS.v1.anchorBook) expect(found.length).toBeGreaterThan(0);
+      for (const e of found.slice(0, 3)) {
+        const { contentHash, by } = e.args as { contentHash: Hex; by: Address };
+        const [at, blockNumber, kind] = await pub.readContract({
+          ...book,
+          functionName: "anchorOf",
+          args: [contentHash, by],
+        });
+        const mine = (await readAnchors(contentHash.slice(2))).find(
+          (x) => x.address.toLowerCase() === address.toLowerCase() && x.by.toLowerCase() === by.toLowerCase(),
+        );
+        expect(mine && { at: BigInt(mine.at.getTime() / 1000), blockNumber: mine.blockNumber }).toEqual({
+          at,
+          blockNumber,
+        });
+        expect(mine?.kind).toBe(hexToString(kind, { size: 32 }).replace(/\0+$/, ""));
+        const count = await pub.readContract({ ...book, functionName: "anchorCount", args: [contentHash] });
+        const all = await readAnchors(contentHash.slice(2));
+        expect(all.filter((x) => x.address.toLowerCase() === address.toLowerCase())).toHaveLength(Number(count));
+      }
     }
-    // The first registry: anchors made before AnchorBook existed, from its deployment on.
-    // AnchorBook took over at its deployment, so the first registry's anchors all come before it.
-    const until = BigInt(deployment.deployedAt.anchorBookBlock);
+    // The first registry: anchors made before AnchorBook existed, all before the first AnchorBook's deployment.
+    const legacy = { address: CONTRACTS.firstRegistry, abi: FIRST_REGISTRY } as const;
+    const firstBook = (await pub.getTransactionReceipt({ hash: CONTRACTS.v1.anchorBookTx })).blockNumber;
     const old: { args: unknown }[] = [];
-    for (let from = CONTRACTS.deployBlock; from < until && old.length < 3; from += 10_000n)
+    for (let from = CONTRACTS.v1.deployBlock; from < firstBook && old.length < 3; from += 10_000n)
       old.push(
         ...(await pub.getContractEvents({ ...legacy, eventName: "Anchored", fromBlock: from, toBlock: from + 9_999n })),
       );
+    expect(old.length).toBeGreaterThan(0);
     for (const e of old.slice(0, 3)) {
       const { contentHash } = e.args as { contentHash: Hex };
       const [by, at, blockNumber] = await pub.readContract({

@@ -345,6 +345,9 @@ importers:
       '@mizuhiki/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@mizuhiki/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@noble/curves':
         specifier: 2.4.0
         version: 2.4.0
@@ -360,6 +363,9 @@ importers:
       cosmjs-types:
         specifier: 0.11.0
         version: 0.11.0
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4(@opentelemetry/api@1.10.0)(postgres@3.4.9)
       viem:
         specifier: 2.58.0
         version: 2.58.0(typescript@6.0.3)(zod@4.6.7)

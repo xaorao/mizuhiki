@@ -30,8 +30,11 @@ export interface NameRow {
   claimedTx: string;
 }
 export const myNames = (a: Tokened) => api.get<{ names: NameRow[]; pageName: string | null }>("/owner/names", T(a));
-export const claimSecondName = (a: Account, name: string, onStage?: (s: "commit" | "wait" | "claim") => void) =>
-  claimNameOnChain(a.owner, name, false, onStage);
+export const claimSecondName = (
+  a: Account,
+  name: string,
+  onStage?: (s: "commit" | "wait" | "claim", tx?: string, secondsLeft?: number) => void,
+) => claimNameOnChain(a.owner, name, false, onStage);
 export const makePrimary = (a: Account, name: string) => setPrimaryNameOnChain(a.owner, name);
 export const releaseName = (a: Account, name: string) => releaseNameOnChain(a.owner, name);
 /** Wait until the indexer has the change (it reads the registry every few seconds). */

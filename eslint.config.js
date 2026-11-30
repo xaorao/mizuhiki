@@ -15,6 +15,8 @@ export default tseslint.config(
       "**/*.config.*",
       "tools/**",
       "**/tools/*.mjs",
+      // A Node helper Foundry runs through ffi (FOUNDRY_PROFILE=realsig); plain ESM, outside every tsconfig.
+      "packages/chain/test/ffi/*.mjs",
       "**/playwright-report/**",
       "**/test-results/**",
       "apps/web/next-env.d.ts",

@@ -127,14 +127,14 @@ describe("capsule reads: what is remembered, and for how long", () => {
     expect(storageReads).toBe(2 * once);
   }, 20_000);
 
-  it("a list's status read asks for the record's first three words only, and gives the same timings", async () => {
+  it("a list's status read asks for the record's first three words and the vault's outage word only, and gives the same timings", async () => {
     storageReads = 0;
     const full = await readCapsule(id);
     const fullReads = storageReads;
     await nextBlock();
     storageReads = 0;
     const st = await readCapsuleStatus(id);
-    expect(storageReads).toBe(2 * 3); // three words, on each of the two nodes
+    expect(storageReads).toBe(2 * 4); // three words and pqcOutageAt, on each of the two nodes
     expect(storageReads).toBeLessThan(fullReads);
     expect(st).toMatchObject({ status: full.status, waitSeconds: full.waitSeconds, opensAt: full.opensAt });
     expect("guardians" in st).toBe(false);

@@ -35,7 +35,16 @@ import {
   phraseWords,
   pickCheckPositions,
 } from "@mizuhiki/core";
-import { DENOMS, NETWORK, explorerTx, fromBaseUnits, isChainError } from "@mizuhiki/chain";
+import {
+  DENOMS,
+  NETWORK,
+  explorerTx,
+  fromBaseUnits,
+  isChainError,
+  reservationFits,
+  reserveName,
+} from "@mizuhiki/chain";
+import type { Address } from "viem";
 import { useAccount } from "@/account/AccountProvider";
 import { api, ApiFailure } from "@/lib/api";
 import { idb } from "@/lib/idb";
@@ -46,6 +55,7 @@ import { SITE_HOST, pageUrl } from "@/lib/site";
 import { PageView } from "@/page/PageView";
 import { AvatarCrop } from "./AvatarCrop";
 import {
+  DRAFT_KEY,
   GOAL_PICKS,
   PICKS,
   TEMPLATES,
@@ -60,6 +70,7 @@ import { draftFromManifest, saveDraft } from "@/editor/state";
 import s from "./onboarding.module.css";
 import { failureText } from "@/lib/failure";
 import { askStarterGrant, type GrantOutcome } from "@/lib/starterGrant";
+import { nameAvailability, type Availability } from "@/lib/names";
 
 type Step = "name" | "goal" | "template" | "blocks" | "profile" | "phrase" | "check" | "passphrase" | "ready" | "done";
 const ORDER: Step[] = [
@@ -74,15 +85,7 @@ const ORDER: Step[] = [
   "ready",
   "done",
 ];
-const DRAFT_KEY = "onboarding-draft";
 const SKIPPABLE: Step[] = ["template", "blocks", "profile"];
-
-interface Availability {
-  name: string;
-  available: boolean;
-  message: string;
-  suggestions?: string[];
-}
 
 /** `next`: where "Done" goes instead of the dashboard (an invite link the person came from). */
 export function Onboarding({ initialName, next: after }: { initialName: string; next?: string | undefined }) {
@@ -141,6 +144,33 @@ export function Onboarding({ initialName, next: after }: { initialName: string; 
   };
   const back = () => window.history.back();
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
+  /**
+   * Reserve the name on QoreChain the moment it is chosen. The reservation is bound to the account's address, so the
+   * secret phrase is made now (it still shows only on the phrase step, and is never stored). By the time the claim is
+   * signed at the end of sign-up the reservation has usually aged its two minutes, so nobody waits; if it fails here,
+   * setup reserves again, signed in.
+   */
+  const reserveEarly = () => {
+    const name = draft.name;
+    let words = phrase;
+    if (!acct.account && !words) {
+      words = newPhrase();
+      setPhrase(words);
+    }
+    const owner = acct.account
+      ? { address: acct.account.owner.address, evm: acct.account.owner.evm }
+      : (() => {
+          const k = deriveAccount(words);
+          return { address: k.address.bech32, evm: k.address.hex as Address };
+        })();
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    if (reservationFits(draft.reservation, name, owner.evm, now)) return;
+    void reserveName(owner, name)
+      .then((reservation) => {
+        setDraft((d) => (d.name === name ? { ...d, reservation } : d));
+      })
+      .catch(() => undefined);
+  };
   const progress = (ORDER.indexOf(step) + 1) / ORDER.length;
   // Musubi reacts to the step: covers its eyes while the secret words are on screen.
   const face = step === "phrase" || step === "check" ? "cover" : step === "done" ? "happy" : "normal";
@@ -183,7 +213,16 @@ export function Onboarding({ initialName, next: after }: { initialName: string; 
       </header>
       <div className={s.grid}>
         <main className={s.main}>
-          {step === "name" && <NameStep value={draft.name} onChange={(name) => set({ name })} onNext={next} />}
+          {step === "name" && (
+            <NameStep
+              value={draft.name}
+              onChange={(name) => set({ name })}
+              onNext={() => {
+                reserveEarly();
+                next();
+              }}
+            />
+          )}
           {step === "goal" && (
             <GoalStep
               value={draft.goal}
@@ -307,9 +346,10 @@ function NameStep({ value, onChange, onNext }: { value: string; onChange: (v: st
     const ctl = new AbortController();
     setState({ loading: true });
     const t = setTimeout(() => {
-      api
-        .get<Availability>(`/names/${encodeURIComponent(value)}`, { signal: ctl.signal })
-        .then((r) => setState({ loading: false, result: r }))
+      nameAvailability(value)
+        .then((r) => {
+          if (!ctl.signal.aborted) setState({ loading: false, result: r });
+        })
         .catch((e: unknown) => {
           if (!ctl.signal.aborted)
             setState({
@@ -944,6 +984,7 @@ function ReadyStep({
         const manifest = firstManifest(draftRef.current, a.owner.address);
         const blob = await idb.get<Blob>("onboarding-avatar").catch(() => undefined);
         const result = await runSetup(a, manifest, {
+          reservation: () => draftRef.current.reservation,
           beforePublish: async (m) => {
             if (!blob) return m;
             const token = await acctRef.current.token();

@@ -52,7 +52,9 @@ const Env = z.object({
    */
   SPONSOR_PHRASE: z.string().optional(),
   /** Test QOR sent once to a new account, in uqor. Sign-up spends about 60,000 (its two key registrations); 200,000 leaves room. */
-  STARTER_GRANT_UQOR: z.coerce.number().int().min(1).max(5_000_000).default(200_000),
+  /** Setup spends about 0.06 test QOR; the rest pays for sending the name claim from the account itself if the relay
+   * holds it back (ARCHITECTURE 8l): one window and one EVM action, whose up-front gas cost is about 0.15. */
+  STARTER_GRANT_UQOR: z.coerce.number().int().min(1).max(5_000_000).default(300_000),
   /** Grants a day across everyone, and per network address. */
   STARTER_DAILY_CAP: z.coerce.number().int().min(0).default(300),
   STARTER_PER_IP_DAY: z.coerce.number().int().min(0).default(5),
@@ -72,6 +74,8 @@ const Env = z.object({
   /** The two unsigned calls (a name commitment, finalising a capsule) have a small budget of their own. */
   RELAY_UNSIGNED_PER_ACCOUNT_DAY: z.coerce.number().int().min(0).default(20),
   RELAY_UNSIGNED_DAILY_CAP: z.coerce.number().int().min(0).default(1000),
+  /** Name reservations sent without a session (sign-up, before the account has a key), per network address a day. */
+  RELAY_ANON_PER_IP_DAY: z.coerce.number().int().min(0).default(10),
   /**
    * A capsule owner's safety actions (check in, refuse a release, cancel, release now): per account only, never held
    * back by the network or global limits, and sent down to a lower balance than other calls.

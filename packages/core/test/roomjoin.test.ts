@@ -8,7 +8,7 @@ import { pqKeyFromSeed } from "@qorechain/qoresign";
 const seed = new Uint8Array(32).fill(3);
 const request: JoinRequest = {
   type: "join-request",
-  roomId: "f9b01ced2d562e41ac19",
+  roomId: "80bf57ceab23ce51a0aec21eb40efbce492c91d2f9b01ced2d562e41ac19",
   invite: "0123456789abcdef0123",
   address: "qor1rc4djqytss4540lpgllxvanr90ktxl6vxgf054",
   at: "2026-11-29T12:00:00.000Z",
@@ -31,7 +31,7 @@ describe("invite link signatures", () => {
     const sig = signWithLink(seed, request);
     for (const changed of [
       { ...request, address: "qor1szl40n4ty089rg9wcg0tgrhmeeyjeywjgr4y6c" },
-      { ...request, roomId: "a9b01ced2d562e41ac19" },
+      { ...request, roomId: "80bf57ceab23ce51a0aec21eb40efbce492c91d2a9b01ced2d562e41ac19" },
       { ...request, invite: "1123456789abcdef0123" },
       { ...request, at: "2026-11-29T12:00:01.000Z" },
     ])

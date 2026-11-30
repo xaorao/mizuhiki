@@ -5,20 +5,23 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "deploy": "tsx src/deploy.ts",
     "test": "tsx src/contracts.live.ts",
     "typecheck": "tsc -p tsconfig.json",
     "drill": "tsx src/qday-drill.live.ts",
-    "deploy:registry": "tsx src/deploy-registry.ts"
+    "deploy:v2": "tsx src/deploy-v2.ts",
+    "verify:contracts": "tsx src/verify-contracts.ts",
+    "cutover:v2": "tsx src/cutover-v2.ts"
   },
   "dependencies": {
     "@mizuhiki/chain": "workspace:*",
     "@mizuhiki/core": "workspace:*",
+    "@mizuhiki/db": "workspace:*",
     "@noble/curves": "2.4.0",
     "@qorechain/qoreseal": "0.1.0",
     "@qorechain/qoresign": "0.2.0",
     "@qorechain/sdk": "0.14.0",
     "cosmjs-types": "0.11.0",
+    "drizzle-orm": "0.45.4",
     "viem": "2.58.0"
   },
   "exports": {

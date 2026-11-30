@@ -30,6 +30,7 @@ import {
   publicClient,
   readWindow,
   setOwnSendConsent,
+  newCapsuleId,
   signAction,
   walletFor,
   type OwnSendQuestion,
@@ -102,7 +103,11 @@ async function anchorCall(p: ReadyPersona, label: string, signer: ReadyPersona =
   const content: Hex = `0x${sha256Hex(utf8(`relay integration ${label} ${Date.now()} ${Math.random()}`))}`;
   const kind = toHex("document", { size: 32 });
   const sig = await signAction(signer, CONTRACTS.anchorBook, anchorBookAbi, Action.anchor(content, kind));
-  return encodeFunctionData({ abi: anchorBookAbi, functionName: "anchor", args: [p.evm, content, kind, sig] });
+  return encodeFunctionData({
+    abi: anchorBookAbi,
+    functionName: "anchor",
+    args: [p.evm, content, kind, sig.deadline, sig.signature],
+  });
 }
 const commitCall = (label: string) =>
   encodeFunctionData({
@@ -244,7 +249,7 @@ describe("the relay's limits", () => {
   it("a check-in is relayed only for an armed if-quiet capsule, at most hourly, and never held back by other limits", async () => {
     // An "if I go quiet" capsule of the user's, made through the relay and stored as the app stores it.
     const plan = {
-      id: hx(sha256Hex(utf8(`relay capsule ${Date.now()} ${Math.random()}`))),
+      id: newCapsuleId(user.evm),
       mode: 2 as const,
       guardians: [other.evm],
       threshold: 1,
@@ -269,7 +274,8 @@ describe("the relay's limits", () => {
         plan.quietSeconds,
         plan.accessSeconds,
         plan.planHash,
-        createSig,
+        createSig.deadline,
+        createSig.signature,
       ],
     });
     quietCapsule = plan.id;
@@ -300,7 +306,13 @@ describe("the relay's limits", () => {
       encodeFunctionData({
         abi: capsuleVaultAbi,
         functionName: "checkIn",
-        args: [who.evm, await signAction(who, CONTRACTS.vault, capsuleVaultAbi, Action.checkIn())],
+        args: [
+          who.evm,
+          ...(await signAction(who, CONTRACTS.vault, capsuleVaultAbi, Action.checkIn()).then((x) => [
+            x.deadline,
+            x.signature,
+          ])),
+        ] as never,
       });
     // an account with no capsule waiting on it: nothing to protect, nothing sent
     const n = await relayNonce();
@@ -352,7 +364,11 @@ describe("the relay's limits", () => {
       one,
       tu,
       CONTRACTS.vault,
-      encodeFunctionData({ abi: capsuleVaultAbi, functionName: "cancel", args: [user.evm, quietCapsule, cancelSig] }),
+      encodeFunctionData({
+        abi: capsuleVaultAbi,
+        functionName: "cancel",
+        args: [user.evm, quietCapsule, cancelSig.deadline, cancelSig.signature],
+      }),
     );
     expect(cancel.statusCode).toBe(200);
     expect((await pub.waitForTransactionReceipt({ hash: cancel.json<{ txHash: Hex }>().txHash })).status).toBe(

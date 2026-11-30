@@ -1,0 +1,282 @@
+{
+  "title": "Mizuhiki's contracts on QoreChain testnet, attacked with real keys",
+  "ranAt": "2026-11-30T06:08:41.863Z",
+  "network": "qorechain-diana",
+  "evmChainId": 9800,
+  "contracts": {
+    "registry": "0xe5b4e1c95ff9b37aeb6bc33db72a009cd65ba000",
+    "vault": "0x0f68158b5a1f2998c502e5aef3c9f8ea9fc89850",
+    "anchorBook": "0x993cd2b615810bd3cd879d2f4b589114ebb06fd0"
+  },
+  "runtimeCodeHash": {
+    "registry": "0x55c66d779b0bbcf8a81a4ebf60f428903386c5c5448f82aae787349342235da4",
+    "vault": "0xc8d548dc0f25ba75c9a0fefa7eaadc395dc48ac0a378635f5f77c83480aa08d0",
+    "anchorBook": "0xaf3dacb429fdd246fd04c95953de8f1057e9ce1c58d176b97eb9c22f20b35206"
+  },
+  "accounts": {
+    "aria": "qor1kcxnrqhxfkrgekkslagvsfuwwlzly5yhmanu0t",
+    "bob": "qor1teayukvsdk7vhr23e2sgdxxqcgt0lage7rc0q9",
+    "mallory": "qor1qzj34ghqu4cnchy4yj6738tlkusffj79qux7lf"
+  },
+  "passed": 43,
+  "total": 43,
+  "attacks": 27,
+  "onChainRefusals": 9,
+  "rows": [
+    {
+      "name": "the key-status precompile reports aria's ML-DSA-87 key, with proof of possession",
+      "ok": true,
+      "outcome": "registered true, algorithm 1, 2592-byte key, possession true"
+    },
+    {
+      "name": "a classical key alone, with no window, cannot send",
+      "ok": true,
+      "outcome": "failed to broadcast transaction: account qor1kcxnrqhxfkrgekkslagvsfuwwlzly5yhmanu0t has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed"
+    },
+    {
+      "name": "a scoped window refuses any other target",
+      "ok": true,
+      "outcome": "failed to broadcast transaction: the EVM authorisation window for qor1kcxnrqhxfkrgekkslagvsfuwwlzly5yhmanu0t does not admit this transaction: the window does no"
+    },
+    {
+      "name": "reserve the name (commit)",
+      "ok": true,
+      "outcome": "landed, gas 46239",
+      "txHash": "0xd138fa5de2adbd5635da56bba017e9bdf52700dbb8022235926c4a55aec4d400",
+      "block": "11012622"
+    },
+    {
+      "name": "a claim before the reservation is two minutes old",
+      "ok": true,
+      "outcome": "refused: CommitmentTooNew"
+    },
+    {
+      "name": "a front-runner with aria's name, its own valid signature and no reservation",
+      "ok": true,
+      "outcome": "refused: NoCommitment"
+    },
+    {
+      "name": "mallory signs aria's name claim with her own key",
+      "ok": true,
+      "outcome": "reverted on chain: BadSignature",
+      "txHash": "0x72b27ecc11f5e8cff08adca096ea3f67de7ab0ee658d837eac781d7ca2b51e23",
+      "block": "11012710"
+    },
+    {
+      "name": "aria's own key over the bare digest, without the signed prefix",
+      "ok": true,
+      "outcome": "refused: BadSignature"
+    },
+    {
+      "name": "aria's signature made for another chain id",
+      "ok": true,
+      "outcome": "refused: BadSignature"
+    },
+    {
+      "name": "aria's signature for another name",
+      "ok": true,
+      "outcome": "refused: BadSignature"
+    },
+    {
+      "name": "a signature one byte short",
+      "ok": true,
+      "outcome": "refused: BadSignature"
+    },
+    {
+      "name": "4,627 random bytes as a signature",
+      "ok": true,
+      "outcome": "refused: BadSignature"
+    },
+    {
+      "name": "aria's own signature after its deadline",
+      "ok": true,
+      "outcome": "reverted on chain: Expired",
+      "txHash": "0x5cb9e25367977fb76e4532cd8f0e3e6bcc57491b2150d68640f78c6d1c79bf62",
+      "block": "11012717"
+    },
+    {
+      "name": "aria's own signature with a deadline two hours ahead",
+      "ok": true,
+      "outcome": "refused: DeadlineTooFar"
+    },
+    {
+      "name": "the deadline changed after signing",
+      "ok": true,
+      "outcome": "refused: BadSignature"
+    },
+    {
+      "name": "aria's name claim, relayed by mallory",
+      "ok": true,
+      "outcome": "landed, gas 298917",
+      "txHash": "0x44a44b580683873e99e39b24ed5f52257b866282a9a3172f4d828d4aafe94651",
+      "block": "11012722"
+    },
+    {
+      "name": "the name is aria's, with aria's card",
+      "ok": true,
+      "outcome": "@aria9ddf0a -> 0xB60d3182E64d868cdaD0ff50C8278E77c5f25097"
+    },
+    {
+      "name": "the same signed claim sent again",
+      "ok": true,
+      "outcome": "reverted on chain: NameTaken",
+      "txHash": "0x94037a64fc9d1762dbfb80567522cde4497c8fc3f4f0fc82e478a8be33dc72db",
+      "block": "11012724"
+    },
+    {
+      "name": "aria changes her card",
+      "ok": true,
+      "outcome": "landed, gas 208840",
+      "txHash": "0x25880fef7e214868d76418e746cbdbc871f2d74636ea5e405833249c1917dbee",
+      "block": "11012727"
+    },
+    {
+      "name": "that card change replayed",
+      "ok": true,
+      "outcome": "reverted on chain: BadSignature",
+      "txHash": "0xbaa26263c96a854da6cea3a7c3530a3d2fa9ace99c41380fdc40f5976f5be0e9",
+      "block": "11012729"
+    },
+    {
+      "name": "mallory cannot take a room id that starts with aria's address",
+      "ok": true,
+      "outcome": "reverted on chain: BadId",
+      "txHash": "0xbf823095f669b949399e38d047a2ad265a26f90118a51c63223e86ac64a891f1",
+      "block": "11012733"
+    },
+    {
+      "name": "aria creates a room",
+      "ok": true,
+      "outcome": "landed, gas 301708",
+      "txHash": "0x8fb52b0863fd3f807127961e8ad8c07b0e4da07fbbdbd6f591a4761ddd573ee8",
+      "block": "11012735"
+    },
+    {
+      "name": "mallory rotates aria's room with her own key",
+      "ok": true,
+      "outcome": "reverted on chain: BadSignature",
+      "txHash": "0x5636277dadccd871fe0892286b4d7ae15e2b7f11bd8728fb53d1a288f4c3c7f4",
+      "block": "11012738"
+    },
+    {
+      "name": "mallory rotates aria's room as herself",
+      "ok": true,
+      "outcome": "refused: NotRoomAdmin"
+    },
+    {
+      "name": "handing the room to an address with no post-quantum key",
+      "ok": true,
+      "outcome": "refused: NoPqKey"
+    },
+    {
+      "name": "aria cannot create a capsule under an id that starts with someone else's address",
+      "ok": true,
+      "outcome": "refused: BadId"
+    },
+    {
+      "name": "mallory cannot take aria's capsule id with her own signature",
+      "ok": true,
+      "outcome": "reverted on chain: BadId",
+      "txHash": "0x8ae962ada58785a9051a7f6d0acf013c778fe71b14c776c27d295795bb9e8643",
+      "block": "11012745"
+    },
+    {
+      "name": "aria creates a capsule that opens an hour after a guardian asks",
+      "ok": true,
+      "outcome": "landed, gas 369965",
+      "txHash": "0xf12ee25fe74f996a5f47bf563706603285208c97af7a1986aa7f3d2cc3e2d80e",
+      "block": "11012749"
+    },
+    {
+      "name": "mallory releases aria's capsule with her own key",
+      "ok": true,
+      "outcome": "reverted on chain: BadSignature",
+      "txHash": "0xbd9991b711698de0e8dc2aad45e5e71b23d739e103abade35d6a5eb8302c08fc",
+      "block": "11012752"
+    },
+    {
+      "name": "bob, the guardian, asks for the release",
+      "ok": true,
+      "outcome": "landed, gas 275391",
+      "txHash": "0x0b84a8a1542a033497698db3b3fb6a4ed62d756d44e8da9be3158a333ed06838",
+      "block": "11012755"
+    },
+    {
+      "name": "finalising before the hour is up",
+      "ok": true,
+      "outcome": "refused: NotYet"
+    },
+    {
+      "name": "mallory, not a guardian, asks for a release",
+      "ok": true,
+      "outcome": "refused: NotGuardian"
+    },
+    {
+      "name": "aria's signature made for the registry, sent to the vault",
+      "ok": true,
+      "outcome": "refused: BadSignature"
+    },
+    {
+      "name": "aria turns the request down",
+      "ok": true,
+      "outcome": "landed, gas 209653",
+      "txHash": "0x5c1ba523cdd523f5dfc4cb3c2f01a5df694e2fb5319f4b257503e2b52357e8b3",
+      "block": "11012761"
+    },
+    {
+      "name": "aria cancels the capsule",
+      "ok": true,
+      "outcome": "landed, gas 209154",
+      "txHash": "0x37f47c38182153804ab1c9d2fe4d926a68d1b02977b15119a7e27c01e92b34ce",
+      "block": "11012764"
+    },
+    {
+      "name": "nothing opens a cancelled capsule, not even its owner",
+      "ok": true,
+      "outcome": "refused: WrongState"
+    },
+    {
+      "name": "aria creates a capsule that opens at a time ninety seconds away",
+      "ok": true,
+      "outcome": "landed, gas 352762",
+      "txHash": "0xbc595750572d7606dc26c7644edfe2b92db2b40c10d481bb9beb72930a403261",
+      "block": "11012768"
+    },
+    {
+      "name": "finalise with too little gas left for the key check",
+      "ok": true,
+      "outcome": "reverted on chain: NeedsGas",
+      "txHash": "0x60965b489285b34f5faf030f6415262e5976ffcc7e81e4a0d5d93b9f2968c159",
+      "block": "11012829"
+    },
+    {
+      "name": "a starved finalise recorded no outage",
+      "ok": true,
+      "outcome": "pqcOutageAt 0"
+    },
+    {
+      "name": "finalise with just enough gas releases it: the probe is not starved at the floor",
+      "ok": true,
+      "outcome": "success, gas used 90573, status 3",
+      "txHash": "0x98fedf058b8ee4232a29a0b8279dab7fdf7652ccfeb16cb05907115cc4940728",
+      "block": "11012831"
+    },
+    {
+      "name": "mallory anchors a document in aria's name",
+      "ok": true,
+      "outcome": "refused: BadSignature"
+    },
+    {
+      "name": "aria anchors a document",
+      "ok": true,
+      "outcome": "landed, gas 310752",
+      "txHash": "0x31ae5943603e702388978d9839dbf902cfd46ab6db7d0102338a54f09efefd15",
+      "block": "11012835"
+    },
+    {
+      "name": "aria anchors the same document twice",
+      "ok": true,
+      "outcome": "refused: AlreadyAnchored"
+    }
+  ]
+}

@@ -25,17 +25,23 @@ contract AnchorBook is PqAuth {
     event Anchored(bytes32 indexed contentHash, address indexed by, bytes32 indexed kind, uint64 at);
 
     /// @notice Record that `by` had the document with this fingerprint now. Anyone may relay it;
-    /// the authority is `by`'s ML-DSA signature over the action and its current nonce.
-    function anchor(address by, bytes32 contentHash, bytes32 kind, bytes calldata pqSignature) external {
+    /// the authority is `by`'s ML-DSA signature over the action, its current nonce and a deadline.
+    function anchor(address by, bytes32 contentHash, bytes32 kind, uint64 deadline, bytes calldata pqSignature)
+        external
+    {
         if (_anchors[contentHash][by].at != 0) revert AlreadyAnchored(contentHash, by);
-        _authorise(by, keccak256(abi.encode(keccak256("anchor"), contentHash, kind)), pqSignature);
+        _authorise(by, deadline, keccak256(abi.encode(keccak256("anchor"), contentHash, kind)), pqSignature);
         _anchors[contentHash][by] = Anchor({at: uint64(block.timestamp), blockNumber: uint64(block.number), kind: kind});
         _anchorers[contentHash].push(by);
         emit Anchored(contentHash, by, kind, uint64(block.timestamp));
     }
 
     /// @notice One account's record for a fingerprint (at == 0: none).
-    function anchorOf(bytes32 contentHash, address by) external view returns (uint64 at, uint64 blockNumber, bytes32 kind) {
+    function anchorOf(bytes32 contentHash, address by)
+        external
+        view
+        returns (uint64 at, uint64 blockNumber, bytes32 kind)
+    {
         Anchor memory a = _anchors[contentHash][by];
         return (a.at, a.blockNumber, a.kind);
     }

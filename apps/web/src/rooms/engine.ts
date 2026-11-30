@@ -33,6 +33,7 @@ import {
   publicRecipient,
   randomBytes,
   roomContext,
+  newRoomId,
   roomIdBytes32,
   safetyPhrase,
   sealItem,
@@ -683,18 +684,19 @@ export async function createRoom(
   a: CreateArgs,
   onStep: (s: Step) => void = () => undefined,
 ): Promise<string> {
-  const id = toHex(randomBytes(10));
   const others = [...new Set(a.members)].filter((m) => m !== account.owner.address);
   onStep("keys");
   const recipients = await recipientsOf([account.owner.address, ...others]);
-  onStep("seal");
-  const manager = new EpochKeyManager({ chainId: CHAIN_ID, purpose: Purpose.room(id), members: recipients });
-  const envelope = manager.distribution();
-  const up = await api.put<{ hash: string }>("/blobs", envelope, T(account));
   const members: MemberEntry[] = [
     { address: account.owner.address, role: "owner" },
     ...others.map((m) => ({ address: m, role: "member" as const })),
   ];
+  // The id starts with the creator's address: MizuhikiRegistry refuses anyone else creating a room under it.
+  const id = newRoomId(account.owner.evm);
+  onStep("seal");
+  const manager = new EpochKeyManager({ chainId: CHAIN_ID, purpose: Purpose.room(id), members: recipients });
+  const envelope = manager.distribution();
+  const up = await api.put<{ hash: string }>("/blobs", envelope, T(account));
   onStep("chain");
   const txHash = await createRoomOnChain(
     account.owner,
@@ -1181,7 +1183,15 @@ export async function setRole(
 }
 
 export async function transferOwnership(account: Tokened, roomId: string, newOwner: string): Promise<void> {
-  await transferRoomOnChain(account.owner, roomIdBytes32(roomId), evm(newOwner)).catch(chainFriendly);
+  await transferRoomOnChain(account.owner, roomIdBytes32(roomId), evm(newOwner)).catch((e: unknown) => {
+    // A hand-over looks up the new owner's key: refused without one, so the room is never left to nobody.
+    if (/NoPqKey/.test(e instanceof Error ? `${e.message} ${(e as { detail?: string }).detail ?? ""}` : ""))
+      throw new RoomError(
+        "That person has no post-quantum key on QoreChain yet, so they could not run the room. Nothing was changed.",
+        "NO_KEY",
+      );
+    return chainFriendly(e);
+  });
   await api.post(`/rooms/${roomId}/transfer`, { newOwner }, T(account));
   await postMessage(account, roomId, { kind: "role", member: newOwner, role: "owner", permissions: [...PERMISSIONS] });
 }

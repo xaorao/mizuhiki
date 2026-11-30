@@ -26,53 +26,25 @@
         "type": "t_mapping(t_address,t_bytes32)"
       },
       {
-        "label": "commitBlock",
+        "label": "commitTime",
         "slot": "4",
         "offset": 0,
         "type": "t_mapping(t_bytes32,t_uint64)"
       },
       {
-        "label": "_anchors",
+        "label": "rooms",
         "slot": "5",
         "offset": 0,
-        "type": "t_mapping(t_bytes32,t_struct(Anchor)89_storage)"
-      },
-      {
-        "label": "rooms",
-        "slot": "6",
-        "offset": 0,
-        "type": "t_mapping(t_bytes32,t_struct(Room)131_storage)"
+        "type": "t_mapping(t_bytes32,t_struct(Room)43817_storage)"
       },
       {
         "label": "roleOf",
-        "slot": "7",
+        "slot": "6",
         "offset": 0,
         "type": "t_mapping(t_bytes32,t_mapping(t_address,t_uint8))"
       }
     ],
     "structs": {
-      "Anchor": [
-        {
-          "label": "by",
-          "slot": "0",
-          "offset": 0
-        },
-        {
-          "label": "at",
-          "slot": "0",
-          "offset": 20
-        },
-        {
-          "label": "blockNumber",
-          "slot": "1",
-          "offset": 0
-        },
-        {
-          "label": "kind",
-          "slot": "2",
-          "offset": 0
-        }
-      ],
       "Room": [
         {
           "label": "owner",
@@ -114,7 +86,7 @@
         "label": "_capsules",
         "slot": "1",
         "offset": 0,
-        "type": "t_mapping(t_bytes32,t_struct(Capsule)45_storage)"
+        "type": "t_mapping(t_bytes32,t_struct(Capsule)42323_storage)"
       },
       {
         "label": "_guardians",
@@ -133,6 +105,12 @@
         "slot": "4",
         "offset": 0,
         "type": "t_mapping(t_address,t_uint64)"
+      },
+      {
+        "label": "pqcOutageAt",
+        "slot": "5",
+        "offset": 0,
+        "type": "t_uint64"
       }
     ],
     "structs": {
@@ -217,7 +195,7 @@
         "label": "_anchors",
         "slot": "1",
         "offset": 0,
-        "type": "t_mapping(t_bytes32,t_mapping(t_address,t_struct(Anchor)13_storage))"
+        "type": "t_mapping(t_bytes32,t_mapping(t_address,t_struct(Anchor)41975_storage))"
       },
       {
         "label": "_anchorers",

@@ -187,8 +187,28 @@ export function membershipHash(
 /** SHA-256 of a sealed epoch-key envelope: the on-chain distributionHash. */
 export const distributionHash = (envelope: Uint8Array): `0x${string}` => `0x${toHex(sha256(envelope))}`;
 
-/** Room id as stored on chain (bytes32) from the app's string id. */
-export const roomIdBytes32 = (roomId: string): `0x${string}` => `0x${toHex(sha256(utf8(`mzk:room:${roomId}`)))}`;
+/**
+ * A room id: its creator's EVM address (40 hex digits, no 0x) then 10 random bytes (20 hex digits). MizuhikiRegistry
+ * refuses a room whose on-chain id does not start with the creator's address (BadId), so nobody who sees an id before
+ * the room is on chain (the relay sending it, anyone watching the mempool) can create a room under it first.
+ */
+export const ROOM_ID_RE = /^[0-9a-f]{60}$/;
+export function newRoomId(creatorEvm: string): string {
+  const creator = creatorEvm.toLowerCase().replace(/^0x/, "");
+  if (!/^[0-9a-f]{40}$/.test(creator)) throw new Error("not an EVM address");
+  const rest = new Uint8Array(10);
+  globalThis.crypto.getRandomValues(rest);
+  return `${creator}${toHex(rest)}`;
+}
+
+/** The account that created a room, read from its id. */
+export const roomCreatorOf = (roomId: string): `0x${string}` => `0x${roomId.slice(0, 40)}`;
+
+/** Room id as stored on chain (bytes32): the creator's address, then 12 bytes of SHA-256 of the app's id. */
+export function roomIdBytes32(roomId: string): `0x${string}` {
+  if (!ROOM_ID_RE.test(roomId)) throw new Error("not a room id");
+  return `0x${roomId.slice(0, 40)}${toHex(sha256(utf8(`mzk:room:${roomId}`))).slice(0, 24)}`;
+}
 
 /**
  * "Verify keys": six words from SHA-256 of the member's ML-DSA public key and

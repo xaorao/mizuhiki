@@ -9,10 +9,10 @@
 import { encodeFunctionData, type Abi, type Address, type Hex } from "viem";
 import { CONTRACTS } from "./deployment";
 import { ChainError } from "./errors";
-import { explainEvmError, publicClient, writeContract } from "./evm";
+import { explainEvmError, publicClient, signAction, writeContract, type SignedAction } from "./evm";
 import type { Signer } from "./native";
-import { parseRelayCall, relayClassOf, relayEndpoint, relaySubmit } from "./relay";
-import { noteWriteBlock } from "./nodes";
+import { isNameClaim, parseRelayCall, relayClassOf, relayEndpoint, relaySubmit } from "./relay";
+import { bitsOf, mapSlot, noteWriteBlock, snapshot } from "./nodes";
 import { closeWindow, openWindow, readWindow, windowCovers, type EvmWindow } from "./window";
 
 export type Owner = Signer & { evm: Address };
@@ -47,7 +47,16 @@ type WriteArgs = { address: Address; abi: Abi | readonly unknown[]; functionName
  * now. "unknown": it did not deliver (no answer, not confirmed, a failed send, or an answer that was not this step);
  * sending the same signed step again is still safe, because the contract's nonce lets only one copy take effect.
  */
-const OFFER_WHEN_NOT_SENT = new Set(["RELAY_OFF", "RELAY_LOW", "BUSY", "CAP", "ACCOUNT_CAP", "IP_CAP", "RATE_LIMITED"]);
+const OFFER_WHEN_NOT_SENT = new Set([
+  "RELAY_OFF",
+  "RELAY_LOW",
+  "BUSY",
+  "CAP",
+  "ACCOUNT_CAP",
+  "IP_CAP",
+  "RATE_LIMITED",
+  "NO_SESSION",
+]);
 const OFFER_WHEN_UNKNOWN = new Set([
   "NO_ANSWER",
   "UNCONFIRMED",
@@ -75,6 +84,23 @@ async function refusedByContract(signer: Owner, args: WriteArgs): Promise<ChainE
     const err = explainEvmError(e);
     return err.code === "CONTRACT_REVERT" ? err : null;
   }
+}
+
+/** CapsuleVault's `lastCheckIn` mapping (capsules.ts VAULT_SLOTS; pinned by test/layout.test.ts). */
+const LAST_CHECK_IN_SLOT = 4n;
+
+/**
+ * The relay's two final answers to a check-in, checked on QoreChain (security review, 2026-11-30): a relay that said
+ * "you checked in recently" or "nothing needs it" to every check-in could otherwise stop an owner's quiet clock from
+ * ever restarting, until the capsule opened. "Recently" is believed only when both nodes show a check-in under an hour
+ * ago. "Not needed" is never believed: the app checks in only for an owner it has seen holding an armed "if I go
+ * quiet" capsule on chain, so it contradicts what this device has already read.
+ */
+async function checkInAnswerHolds(signer: Owner, detail: string): Promise<boolean> {
+  if (detail !== "RECENT") return false;
+  const snap = await snapshot();
+  const last = bitsOf(await snap.storage(CONTRACTS.vault, mapSlot("address", signer.evm, LAST_CHECK_IN_SLOT)), 0, 8);
+  return last > 0n && snap.time - last < 3600n;
 }
 
 /** Set once the API answered that it runs no relay at all: later actions skip asking it. */
@@ -123,8 +149,24 @@ async function sendOwnOnce(signer: Owner, args: WriteArgs): Promise<Submitted> {
   }
 }
 
+/**
+ * Send a name reservation (MizuhikiRegistry.commit) through the relay without a session: it carries no signature and
+ * reveals nothing, so it can go out before the account has a key on chain (sign-up reserves the name as soon as it is
+ * chosen). Throws when no relay is configured or it refuses; the caller then reserves later, signed in.
+ */
+export async function submitCommit(call: { to: Address; data: Hex }): Promise<Submitted> {
+  if (!relayEndpoint()) throw new ChainError("REFUSED", "This copy of Mizuhiki runs no relay. Nothing was sent.");
+  const r = await relaySubmit(null, call);
+  noteWriteBlock(r.blockNumber);
+  return { txHash: r.txHash, blockNumber: r.blockNumber, gasUsed: r.gasUsed, via: "relay" };
+}
+
 /** Send one contract write that carries the signer's own ML-DSA-87 signature in its arguments. */
-export async function submitCall(signer: Owner, args: WriteArgs): Promise<Submitted> {
+export async function submitCall(
+  signer: Owner,
+  args: WriteArgs,
+  resign?: () => Promise<WriteArgs>,
+): Promise<Submitted> {
   if (!relayEndpoint()) {
     await ensureWindow(signer, 1);
     const r = await writeContract(signer, args as never);
@@ -141,21 +183,38 @@ export async function submitCall(signer: Owner, args: WriteArgs): Promise<Submit
       const r = await relaySubmit(signer.address, { to: args.address, data });
       noteWriteBlock(r.blockNumber);
       return { txHash: r.txHash, blockNumber: r.blockNumber, gasUsed: r.gasUsed, via: "relay" };
-    } catch (e) {
-      if (!(e instanceof ChainError)) throw e;
+    } catch (thrown) {
+      let e =
+        thrown instanceof ChainError
+          ? thrown
+          : new ChainError("NETWORK", "No answer from Mizuhiki's relay. This step may still go through.", {
+              moved: "unknown",
+              detail: "NO_ANSWER",
+            });
       const d = e.detail ?? "";
-      const protect = isProtect(args.address, data);
+      // A capsule owner's safety actions and a name claim: no answer short of delivery is final. A relay that turned
+      // these away could open a capsule or take the name, so the browser asks the contract and offers the own send.
+      const protect = isProtect(args.address, data) || isNameClaim({ to: args.address, data });
       let sent: "no" | "unknown" | undefined = OFFER_WHEN_NOT_SENT.has(d)
         ? "no"
         : OFFER_WHEN_UNKNOWN.has(d) || (protect && d === "IN_FLIGHT")
           ? "unknown"
           : undefined;
-      // A refusal is believed only when the contract itself agrees: the browser asks it directly. That covers a relay
-      // that says "the contract refuses" falsely, and, for a capsule owner's safety actions, any other reason it gives.
-      // The relay's own final answers to a check-in (nothing to protect, or done within the hour) stand as they are.
-      const final = d === "NOT_NEEDED" || d === "RECENT";
-      // A relayed step that failed on chain is checked too: a relay could send it with too little gas on purpose.
-      if (!sent && !final && (e.code === "CONTRACT_REVERT" || e.code === "FAILED_IN_BLOCK" || protect)) {
+      if (d === "NOT_NEEDED" || d === "RECENT") {
+        // The relay's final answers to a check-in stand only when QoreChain bears them out (checkInAnswerHolds).
+        if (await checkInAnswerHolds(signer, d)) throw e;
+        sent = "no";
+        e = new ChainError(
+          "REFUSED",
+          d === "RECENT"
+            ? "Mizuhiki's relay said you checked in within the hour, but QoreChain shows no check-in that recent."
+            : "Mizuhiki's relay said this check-in is not needed, but this device has seen your capsule waiting on one.",
+          { detail: "DISPUTED" },
+        );
+      } else if (!sent && (e.code === "CONTRACT_REVERT" || e.code === "FAILED_IN_BLOCK" || protect)) {
+        // A refusal is believed only when the contract itself agrees: the browser asks it directly. That covers a relay
+        // that says "the contract refuses" falsely, and, for a capsule owner's safety actions, any other reason it
+        // gives. A relayed step that failed on chain is checked too: a relay could send it with too little gas.
         const own = await refusedByContract(signer, args);
         // A step that failed on chain keeps the relay's account of it (it says why it can no longer be used).
         if (own) throw e.code === "FAILED_IN_BLOCK" ? e : own;
@@ -189,5 +248,30 @@ export async function submitCall(signer: Owner, args: WriteArgs): Promise<Submit
       })
     : false;
   if (!yes) throw refusal;
-  return sendOwnOnce(signer, args);
+  // The person may have taken a while to answer: the own copy is signed again with a fresh deadline, for the same
+  // action counter, so it cannot have expired and still only one of the two copies can ever take effect.
+  return sendOwnOnce(signer, resign ? await resign() : args);
+}
+
+/**
+ * Sign one action for `owner` and send it: `call` without its last two arguments (the deadline and the signature,
+ * which every signed function of our contracts takes last) and the action's hash (evm.ts Action).
+ */
+export async function sendSigned(
+  owner: Owner,
+  call: { address: Address; abi: Abi | readonly unknown[]; functionName: string; args: readonly unknown[] },
+  actionHash: Hex,
+): Promise<Submitted> {
+  const first = await signAction(owner, call.address, call.abi as never, actionHash);
+  const withSig = (s: SignedAction): WriteArgs => ({ ...call, args: [...call.args, s.deadline, s.signature] });
+  return submitCall(owner, withSig(first), async () => {
+    const again = await signAction(owner, call.address, call.abi as never, actionHash);
+    if (again.nonce !== first.nonce)
+      throw new ChainError(
+        "REFUSED",
+        "This step can no longer be sent: it went through another way, or another of your steps went first. Check the result before trying again.",
+        { detail: "NONCE_MOVED" },
+      );
+    return withSig(again);
+  });
 }

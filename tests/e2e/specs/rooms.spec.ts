@@ -112,8 +112,8 @@ test("a deal room: create, chat, invite with approval, remove, all checked again
   await expect(A.page.getByRole("switch", { name: /Approve new members/ })).toBeChecked();
   await A.page.getByLabel("Room name").fill(roomName);
   await A.page.getByRole("button", { name: "Seal and create room" }).click();
-  await A.page.waitForURL(/\/app\/rooms\/[0-9a-f]{20}\?new=1/, { timeout: 180_000 });
-  const roomId = /rooms\/([0-9a-f]{20})/.exec(A.page.url())?.[1] ?? "";
+  await A.page.waitForURL(/\/app\/rooms\/[0-9a-f]{60}\?new=1/, { timeout: 180_000 });
+  const roomId = /rooms\/([0-9a-f]{60})/.exec(A.page.url())?.[1] ?? "";
   await expect(A.page.getByText("You created this room")).toBeVisible({ timeout: 60_000 });
   await expect(
     A.page.getByText("Messages and files are sealed to the people in this room.", { exact: false }),

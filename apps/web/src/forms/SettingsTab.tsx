@@ -26,6 +26,7 @@ import { AvatarCrop } from "@/onboarding/AvatarCrop";
 import type { TabProps } from "./tabTypes";
 import s from "./settings.module.css";
 import { failureText } from "@/lib/failure";
+import { nameAvailability } from "@/lib/names";
 
 const SLUG_RE = /^[a-z0-9-]{1,48}$/;
 const HEX_RE = /^#[0-9a-f]{6}$/i;
@@ -281,13 +282,6 @@ function CloseDateField({ value, onChange }: { value: string | undefined; onChan
   );
 }
 
-interface NameCheck {
-  name: string;
-  available: boolean;
-  owner?: string;
-  message?: string;
-}
-
 function ReadersPanel({ def, update, ownerName }: TabProps) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -304,12 +298,13 @@ function ReadersPanel({ def, update, ownerName }: TabProps) {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.get<NameCheck>(`/names/${encodeURIComponent(name)}`);
+      // Who holds the name, read from QoreChain (both nodes), never taken from Mizuhiki's server.
+      const r = await nameAvailability(name);
       if (!r.owner) {
         setError(
           r.available
             ? `No one has @${name} yet. Check the spelling.`
-            : (r.message ?? `@${name} is not a name anyone can have.`),
+            : r.message || `@${name} is not a name anyone can have.`,
         );
         return;
       }

@@ -5,11 +5,12 @@
  */
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { decodeEventLog, type Address, type Hex, type Log } from "viem";
+import { decodeEventLog, keccak256, type Address, type Hex, type Log } from "viem";
 import { anchorBookAbi, capsuleVaultAbi, mizuhikiRegistryAbi } from "./abi";
 import { chainRest, NETWORK } from "./config";
 import { CONTRACTS } from "./deployment";
 import { publicClient } from "./evm";
+import { snapshot } from "./nodes";
 import { kemKeyChecked, pqKeyOnChain } from "./recipients";
 import { ownerOfName } from "./registry";
 import { timedFetch, type Fetch } from "./rest";
@@ -21,8 +22,12 @@ export type ContractKey = "registry" | "vault" | "anchorBook";
 export interface ContractFacts {
   key: ContractKey;
   address: Address;
-  /** Bytes of runtime code at the address now (0 would mean nothing is deployed there). */
+  /** Bytes of runtime code at the address now, read on both nodes at one block (0: nothing deployed there). */
   codeBytes: number;
+  /** keccak256 of that code, and whether it is the build the deployment record holds (contracts/out, rebuilt by
+   * `pnpm --filter @mizuhiki/testnet verify:contracts`). */
+  codeHash: Hex;
+  matchesBuild: boolean;
   deployTx: Hex;
   /** Block the deploy transaction was committed in, and whether it succeeded, from its receipt. */
   deployBlock: bigint;
@@ -37,16 +42,17 @@ const DEPLOYS: { key: ContractKey; address: Address; tx: Hex }[] = [
 
 export async function contractFacts(): Promise<ContractFacts[]> {
   const pub = publicClient();
+  const snap = await snapshot();
   return Promise.all(
     DEPLOYS.map(async (d) => {
-      const [code, receipt] = await Promise.all([
-        pub.getCode({ address: d.address }),
-        pub.getTransactionReceipt({ hash: d.tx }),
-      ]);
+      const [code, receipt] = await Promise.all([snap.code(d.address), pub.getTransactionReceipt({ hash: d.tx })]);
+      const codeHash = keccak256(code);
       return {
         key: d.key,
         address: d.address,
-        codeBytes: code ? (code.length - 2) / 2 : 0,
+        codeBytes: (code.length - 2) / 2,
+        codeHash,
+        matchesBuild: code !== "0x" && codeHash === CONTRACTS.runtimeCodeHash[d.key],
         deployTx: d.tx,
         deployBlock: receipt.blockNumber,
         // The receipt must also name the contract it created at this address.

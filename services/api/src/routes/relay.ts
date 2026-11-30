@@ -1,7 +1,8 @@
 /**
  * The relay (ARCHITECTURE 8j). A signed-in account hands over one contract call that already carries its own ML-DSA-87
  * signature; the relay checks it is one of the product's own calls, signed by that same account, and that the
- * contract accepts it, then sends it from the relay account's own EVM window and pays the gas. The user's account
+ * contract accepts it, then sends it from the relay account's own EVM window and pays the gas. Without a session it
+ * takes only a name reservation (ARCHITECTURE 8l), on a small per-network limit. The user's account
  * opens no window, so a stolen classical key cannot make it pay for anything, and the relay cannot change or invent
  * an action: the contract checks the signature, not the sender. A call the contract refuses is never sent.
  *
@@ -217,7 +218,11 @@ export const relayRoutes =
         } else {
           const [overall, perAccount, label] =
             cls === "unsigned"
-              ? [cfg.RELAY_UNSIGNED_DAILY_CAP, cfg.RELAY_UNSIGNED_PER_ACCOUNT_DAY, "name reservations"]
+              ? [
+                  cfg.RELAY_UNSIGNED_DAILY_CAP,
+                  account.startsWith("anon:") ? cfg.RELAY_ANON_PER_IP_DAY : cfg.RELAY_UNSIGNED_PER_ACCOUNT_DAY,
+                  "name reservations",
+                ]
               : [cfg.RELAY_DAILY_CAP, cfg.RELAY_PER_ACCOUNT_DAY, "relayed actions"];
           if ((await n(eq(relayLog.class, cls))) >= overall)
             return new Refusal(429, "CAP", "Mizuhiki has relayed all it can of this kind today. Nothing was sent.");
@@ -334,8 +339,7 @@ export const relayRoutes =
           });
         if (!relay || !wallet)
           return fail(reply, 404, "RELAY_OFF", "On-chain actions are not relayed here. Nothing was sent.");
-        const account = await sessionAddress(ctx.db, req);
-        if (!account) return fail(reply, 401, "SIGN_IN", "Sign in again to send this. Nothing was sent.");
+        const session = await sessionAddress(ctx.db, req);
         const b = Body.safeParse(req.body);
         if (!b.success) return fail(reply, 400, "BAD_REQUEST", "The request was incomplete. Nothing was sent.");
 
@@ -343,12 +347,20 @@ export const relayRoutes =
         try {
           call = parseRelayCall(b.data.to, b.data.data);
         } catch (e) {
+          if (!session) return fail(reply, 401, "SIGN_IN", "Sign in again to send this. Nothing was sent.");
           const why = e instanceof ChainError ? e.message : "The call data does not match the contract.";
           return fail(reply, 400, "NOT_RELAYED", `${why} Nothing was sent.`);
         }
+        // Without a session the relay takes one call only: a name reservation, which carries no signature and reveals
+        // nothing, so sign-up can reserve a name the moment it is chosen, before the account has a key on chain. It is
+        // counted per network address (`anon:<network>`), on its own small limit.
+        const anonymous = !session;
+        if (anonymous && !(call.contract === "registry" && call.functionName === "commit"))
+          return fail(reply, 401, "SIGN_IN", "Sign in again to send this. Nothing was sent.");
+        const account = session ?? `anon:${createHmac("sha256", ipKey).update(networkOf(req.ip)).digest("hex")}`;
         // A signed call is relayed only for the account that signed it, so a session cannot spend another
         // account's allowance (the signature already stops it acting for one).
-        const accountEvm = parseAddress(account).hex.toLowerCase();
+        const accountEvm = anonymous ? "" : parseAddress(account).hex.toLowerCase();
         if (call.signer && call.signer.toLowerCase() !== accountEvm)
           return fail(reply, 403, "NOT_YOURS", "This action is signed by another account. Nothing was sent.");
         const cls = relayClassOf(call.contract, call.functionName);

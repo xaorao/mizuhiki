@@ -1,4 +1,5 @@
 /** What the person chooses during onboarding. Public data only; never the phrase. */
+import type { NameReservation } from "@mizuhiki/chain";
 import { DEFAULT_THEME, newId, type Block, type Manifest, type Theme } from "@mizuhiki/core";
 
 export type Goal = "creator" | "business" | "personal" | "team";
@@ -13,7 +14,12 @@ export interface Draft {
   displayName: string;
   bio: string;
   avatar: { hash: string; type: "image/png" | "image/jpeg" | "image/webp" } | undefined;
+  /** The name's reservation on QoreChain, made the moment it was chosen (no secret phrase is kept with it). */
+  reservation?: NameReservation | undefined;
 }
+
+/** Where sign-up keeps its draft in this browser (IndexedDB); the landing page's claim box hands the name over here. */
+export const DRAFT_KEY = "onboarding-draft";
 
 export const emptyDraft = (name = ""): Draft => ({
   name,

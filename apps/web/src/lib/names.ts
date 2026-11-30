@@ -1,0 +1,56 @@
+/**
+ * Is a name free? Answered in the browser, from MizuhikiRegistry on both QoreChain nodes, never by asking Mizuhiki's
+ * server: a server that saw the names people are about to claim could reserve them first (security review,
+ * 2026-11-30). The rules and suggestions are the same ones the server used (@mizuhiki/core).
+ */
+import { nameProblem, nameSuggestions, normalizeNameInput } from "@mizuhiki/core";
+import { resolveOnChain } from "@mizuhiki/chain";
+import { parseAddress } from "@qorechain/qoresign";
+
+export interface Availability {
+  name: string;
+  available: boolean;
+  message: string;
+  suggestions?: string[];
+  /** Who holds it, when someone does (bech32). */
+  owner?: string;
+}
+
+export async function nameAvailability(raw: string): Promise<Availability> {
+  const name = normalizeNameInput(raw);
+  const problem = nameProblem(name);
+  if (problem)
+    return {
+      name,
+      available: false,
+      message: problem.message,
+      suggestions: problem.problem === "reserved" ? await freeSuggestions(name) : [],
+    };
+  const { owner } = await resolveOnChain(name);
+  if (!owner) return { name, available: true, message: "It's available" };
+  return {
+    name,
+    available: false,
+    message: "That's taken.",
+    owner: parseAddress(owner).bech32,
+    suggestions: await freeSuggestions(name),
+  };
+}
+
+/** Up to three suggestions that QoreChain shows nobody holds: taken ones are skipped for the next in line. */
+async function freeSuggestions(name: string): Promise<string[]> {
+  const taken = new Set<string>();
+  for (let round = 0; round < 3; round++) {
+    const candidates = nameSuggestions(name, (n) => taken.has(n));
+    const held = await Promise.all(candidates.map(async (n) => Boolean((await resolveOnChain(n)).owner)));
+    if (!held.some(Boolean)) return candidates;
+    candidates.forEach((n, i) => {
+      if (held[i]) taken.add(n);
+    });
+  }
+  return [];
+}
+
+/** "1:45" for a countdown in seconds. */
+export const timeLeft = (seconds: number): string =>
+  `${Math.floor(seconds / 60)}:${String(Math.max(0, Math.round(seconds % 60))).padStart(2, "0")}`;

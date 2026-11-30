@@ -1,18 +1,37 @@
 {
   "network": "qorechain-diana",
   "evmChainId": 9800,
-  "registry": "0xb3a27b35a9fb50dbd3b5f14a8c27445c37e64641",
-  "vault": "0x52501bdb5d8fb4c87ebb10b41b52b1cf9b8e263c",
+  "version": 2,
+  "registry": "0xe5b4e1c95ff9b37aeb6bc33db72a009cd65ba000",
+  "vault": "0x0f68158b5a1f2998c502e5aef3c9f8ea9fc89850",
+  "anchorBook": "0x993cd2b615810bd3cd879d2f4b589114ebb06fd0",
   "deployedAt": {
-    "registryTx": "0x64445b49298b618f285b560b8248c0fd6d9012eb299cb810f0c639fa1ddd6f2d",
-    "vaultTx": "0xa817e85b75ca5b407ec4764ff7ed3bca4c26f10c12f3bbf6420856a05a6729a2",
-    "block": "10346748",
-    "anchorBookTx": "0xa2e4eeb86fc9a6c2346e83ceff1221b6d2fc6b1b0cc6d576c0954f55a0cade18",
-    "anchorBookBlock": "10421218",
-    "registryBlock": "10663294",
-    "legacyRegistryTx": "0x1ec621af026a74f89f2a88ed3ca77af2cde9936ee55ac008696f45371f121c60"
+    "block": "11012403",
+    "registryTx": "0x469bca848d23b5f7a86ef5c97079bf52cee30485af20b3d04c14691fa2501af6",
+    "vaultTx": "0x345eebacfb0047db2b04efb8a977bbce5709c565fdd6bc1ba220365ad0bc0f2c",
+    "anchorBookTx": "0x465a69be590b19cc8467d0bae0be277cdb18910f7c075fd3818eb6727910cb86"
   },
+  "runtimeCodeHash": {
+    "registry": "0x55c66d779b0bbcf8a81a4ebf60f428903386c5c5448f82aae787349342235da4",
+    "vault": "0xc8d548dc0f25ba75c9a0fefa7eaadc395dc48ac0a378635f5f77c83480aa08d0",
+    "anchorBook": "0xaf3dacb429fdd246fd04c95953de8f1057e9ce1c58d176b97eb9c22f20b35206"
+  },
+  "compiler": "solc 0.8.28, via-IR, optimizer 200 runs, EVM cancun (contracts/foundry.toml)",
   "deployer": "0x80BF57CEAB23CE51A0AeC21EB40efBCE492c91D2",
-  "anchorBook": "0x9d5379a7f28bae86e087abb8e7a72274335f316a",
-  "legacyRegistry": "0x302942b02c5e6746e92acf64c95e3ef42bdd64ea"
+  "v1": {
+    "registry": "0xb3a27b35a9fb50dbd3b5f14a8c27445c37e64641",
+    "vault": "0x52501bdb5d8fb4c87ebb10b41b52b1cf9b8e263c",
+    "anchorBook": "0x9d5379a7f28bae86e087abb8e7a72274335f316a",
+    "until": "11012402",
+    "deployedAt": {
+      "block": "10346748",
+      "registryTx": "0x64445b49298b618f285b560b8248c0fd6d9012eb299cb810f0c639fa1ddd6f2d",
+      "vaultTx": "0xa817e85b75ca5b407ec4764ff7ed3bca4c26f10c12f3bbf6420856a05a6729a2",
+      "anchorBookTx": "0xa2e4eeb86fc9a6c2346e83ceff1221b6d2fc6b1b0cc6d576c0954f55a0cade18"
+    }
+  },
+  "firstRegistry": {
+    "address": "0x302942b02c5e6746e92acf64c95e3ef42bdd64ea",
+    "tx": "0x1ec621af026a74f89f2a88ed3ca77af2cde9936ee55ac008696f45371f121c60"
+  }
 }

@@ -27,7 +27,15 @@ import {
 } from "@mizuhiki/core";
 import { NETWORK, createRoomOnChain, rotateRoomOnChain } from "@mizuhiki/chain";
 import { EpochKeyManager, sealBatch } from "@qorechain/qoreseal";
-import { distributionHash, membershipHash, roomContext, roomIdBytes32, sha256Hex, CHAIN_ID } from "@mizuhiki/core";
+import {
+  distributionHash,
+  membershipHash,
+  newRoomId,
+  roomContext,
+  roomIdBytes32,
+  sha256Hex,
+  CHAIN_ID,
+} from "@mizuhiki/core";
 import { ensurePersona, type ReadyPersona } from "@mizuhiki/testnet";
 import type { FastifyInstance } from "fastify";
 import { loadConfig } from "../../src/config";
@@ -99,31 +107,6 @@ beforeAll(async () => {
 }, 300_000);
 
 afterAll(async () => close());
-
-describe("names", () => {
-  it("explains invalid, reserved, taken and available names", async () => {
-    const short = (await app.inject({ url: "/names/ab" })).json();
-    expect(short).toMatchObject({
-      available: false,
-      problem: "short",
-      message: "Usernames must be 3 characters or longer",
-    });
-    expect((await app.inject({ url: "/names/settings" })).json()).toMatchObject({
-      available: false,
-      problem: "reserved",
-    });
-    const taken = (await app.inject({ url: "/names/mzk-api-owner" })).json<{
-      available: boolean;
-      problem: string;
-      suggestions: string[];
-    }>();
-    expect(taken.available).toBe(false);
-    expect(taken.problem).toBe("taken");
-    expect(taken.suggestions.length).toBeGreaterThan(0);
-    const free = (await app.inject({ url: `/names/free${Date.now()}` })).json();
-    expect(free).toMatchObject({ available: true });
-  });
-});
 
 describe("sign in with QoreChain", () => {
   it("issues a session for a valid hybrid signature", async () => {
@@ -1003,8 +986,8 @@ describe("snapshots", () => {
 });
 
 describe("rooms", () => {
-  // A real room on testnet: owner + stranger, then the stranger is removed.
-  const id = `rmapi${Date.now().toString(36)}`;
+  // A real room on testnet: owner + stranger, then the stranger is removed. Its id starts with the owner's address.
+  let id = "";
   let ownerToken = "";
   let strangerToken = "";
   const auth = (t: string) => ({ authorization: `Bearer ${t}` });
@@ -1034,6 +1017,7 @@ describe("rooms", () => {
     );
 
   beforeAll(async () => {
+    id = newRoomId(owner.evm);
     ownerToken = await signIn(owner);
     strangerToken = await signIn(stranger);
     for (const [p, t] of [
