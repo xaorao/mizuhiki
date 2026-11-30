@@ -13,7 +13,9 @@ import {
   fromBase64Url,
   fromUtf8,
   openItem,
+  membershipHash,
   quarterPeriod,
+  roomIdBytes32,
   sealItem,
   solvePow,
   toBase64Url,
@@ -22,10 +24,10 @@ import {
   type Manifest,
   type Signed,
 } from "@mizuhiki/core";
-import { pqKeyOnChain } from "@mizuhiki/chain";
+import { pqKeyOnChain, readRoom } from "@mizuhiki/chain";
 import { ensurePersona } from "@mizuhiki/testnet";
 import { test, expect } from "./fixtures";
-import { API, apiToken, ensureOwner, restoreInBrowser } from "./owner";
+import { API, apiToken, ensureOwner, gotoUnlocked, restoreInBrowser } from "./owner";
 
 const OWNER = "mzk-e2e-passown";
 const HOLDER = "mzk-e2e-passacct";
@@ -316,6 +318,113 @@ test("passes: invite, accept, safety words, confirm, a visitor's message sealed 
   await nav(o, "Passes");
   await expect(o.getByRole("link", { name: new RegExp(`@${HOLDER}`) }).first()).toBeVisible();
   await o.screenshot({ path: info.outputPath("07-list.png"), fullPage: true });
+});
+
+test("a room pass: the holder joins the owner's room as a reader on chain, reads it, and leaves it on revoke", async ({
+  browser,
+  problems,
+}, info) => {
+  test.skip(info.project.name !== "desktop", "two-party chain flow runs once, on desktop");
+  test.setTimeout(900_000);
+  const owner = await ensureOwner("e2e-pass-owner", OWNER);
+  const holder = await ensureOwner("e2e-pass-holder", HOLDER);
+  const ownerToken = await apiToken(owner);
+  for (const p of (await call<{ passes: PassRow[] }>("/owner/passes", { token: ownerToken })).passes)
+    if (["invited", "accepted", "active"].includes(p.status))
+      await call(`/passes/${p.id}/revoke`, { method: "POST", body: {}, token: ownerToken });
+
+  // ---- owner: a room of their own, with one message in it
+  const roomName = `Board papers ${Date.now().toString(36)}`;
+  const { page: o } = await party(browser, problems, "owner");
+  await restoreInBrowser(o, owner.phrase);
+  await nav(o, "Rooms");
+  await o.waitForURL("**/app/rooms");
+  await o.getByRole("link", { name: "New room" }).first().click();
+  await o.getByRole("radio", { name: /Deal/ }).click();
+  await o.getByRole("button", { name: "Next", exact: true }).click();
+  await o.getByRole("button", { name: "Skip for now" }).click();
+  await o.getByLabel("Room name").fill(roomName);
+  await o.getByRole("button", { name: "Seal and create room" }).click();
+  await o.waitForURL(/\/app\/rooms\/[0-9a-f]{60}\?new=1/, { timeout: 180_000 });
+  const roomId = /rooms\/([0-9a-f]{60})/.exec(o.url())?.[1] ?? "";
+  const note = `Minutes for the March board meeting ${Date.now()}`;
+  const box = o.getByRole("textbox", { name: "Message" });
+  await box.fill(note);
+  await box.press("Enter");
+  await expect(o.getByRole("article").filter({ hasText: note })).toBeVisible({ timeout: 60_000 });
+  const rid = roomIdBytes32(roomId);
+  expect((await readRoom(rid)).epoch).toBe(1n);
+
+  // ---- owner: a pass for that room
+  await nav(o, "Passes");
+  await o.waitForURL("**/app/passes");
+  await o.getByRole("button", { name: "New pass" }).first().click();
+  const sheet = o.getByRole("dialog", { name: "New pass" });
+  await sheet.getByLabel("Their @name or address").fill(`@${HOLDER}`);
+  await sheet.getByLabel("Note for them (optional)").click();
+  await expect(sheet.getByText(`@${HOLDER}`, { exact: true })).toBeVisible({ timeout: 20_000 });
+  await sheet.getByRole("group", { name: "What the pass covers" }).getByRole("button", { name: "A room" }).click();
+  await sheet.getByRole("radiogroup", { name: "Pick a room" }).getByText(roomName).click();
+  await sheet.getByRole("radio", { name: "Until I revoke it" }).click();
+  await o.screenshot({ path: info.outputPath("r1-new-room-pass.png") });
+  await sheet.getByRole("button", { name: "Send invite" }).click();
+  await o.waitForURL(/\/app\/passes\/pass_/);
+  const passId = o.url().split("/").pop() ?? "";
+  const invited = await call<PassRow>(`/passes/${passId}`, { token: ownerToken });
+  expect(invited.invite.body.scope).toMatchObject({ kind: "room", roomId });
+
+  // ---- holder accepts; owner checks the words and confirms
+  const { page: h } = await party(browser, problems, "holder");
+  await restoreInBrowser(h, holder.phrase);
+  await nav(h, "Passes");
+  await h.getByRole("tab", { name: /Shared with me/ }).click();
+  await h.locator(`a[href="/app/passes/${passId}"]`).click();
+  await h.getByRole("button", { name: "Accept" }).click();
+  await expect(h.getByRole("list", { name: "Your safety words" }).getByRole("listitem")).toHaveCount(6, {
+    timeout: 30_000,
+  });
+  const holderWords = (
+    await h.getByRole("list", { name: "Your safety words" }).getByRole("listitem").allInnerTexts()
+  ).join(" ");
+  await expect(o.getByRole("list", { name: "Safety words" }).getByRole("listitem")).toHaveCount(6, { timeout: 60_000 });
+  expect((await o.getByRole("list", { name: "Safety words" }).getByRole("listitem").allInnerTexts()).join(" ")).toBe(
+    holderWords,
+  );
+  await o.getByRole("button", { name: "They match, confirm" }).click();
+  await expect(o.getByText(`The pass is active. @${HOLDER} can read what it covers.`)).toBeVisible({
+    timeout: 300_000,
+  });
+  await o.screenshot({ path: info.outputPath("r2-room-pass-active.png"), fullPage: true });
+
+  // Source of truth: QoreChain moved the room to a new key with the holder in it.
+  const joined = await readRoom(rid);
+  expect(joined.epoch).toBe(2n);
+  expect(joined.membershipHash).toBe(
+    membershipHash(roomId, 2n, [{ address: owner.address }, { address: holder.address }]),
+  );
+
+  // ---- holder: the room is there and the owner's message opens on their device
+  await h.goto(`/app/rooms/${roomId}`);
+  await h.getByLabel("Device passphrase").fill("lantern river maple tea");
+  await h.getByRole("button", { name: "Unlock" }).click();
+  await expect(h.getByRole("article").filter({ hasText: note })).toBeVisible({ timeout: 60_000 });
+  await expect(h.getByText("Room key updated. You joined, history shared.")).toBeVisible();
+  // Read-only: the pass gives no way to send.
+  await expect(h.getByText("An admin turned off sending for you in this room. You can still read.")).toBeVisible();
+  await expect(h.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+  await h.screenshot({ path: info.outputPath("r3-holder-reads-room.png"), fullPage: true });
+
+  // ---- owner revokes: the holder leaves the room on chain
+  await gotoUnlocked(o, `/app/passes/${passId}`);
+  await o.getByRole("button", { name: "Revoke" }).click();
+  await o
+    .getByRole("dialog", { name: `Revoke @${HOLDER}'s pass?` })
+    .getByRole("button", { name: "Revoke" })
+    .click();
+  await expect(o.getByRole("heading", { name: "Revoked" })).toBeVisible({ timeout: 300_000 });
+  const left = await readRoom(rid);
+  expect(left.epoch).toBe(3n);
+  expect(left.membershipHash).toBe(membershipHash(roomId, 3n, [{ address: owner.address }]));
 });
 
 test("passes on a phone: list, new pass sheet and one pass fit", async ({ page }, info) => {
