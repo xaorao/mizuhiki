@@ -253,19 +253,29 @@ test("inbox: signed message with a picture, verified sender, preview, save, seal
   await expect(sealedRows.first()).toBeVisible({ timeout: 15_000 });
   // Other suites drop anonymously into this inbox at the same time, so open sealed rows until this one shows.
   await expect(async () => {
-    for (let i = 0; i < (await sealedRows.count()); i++) {
-      await sealedRows.nth(i).click();
-      const opened = await detail
+    // This device may already have opened it in the background: then its row shows the text itself.
+    const shown = list.getByRole("button", { name: new RegExp(liveText) });
+    if ((await shown.count()) > 0) {
+      await shown.first().click();
+      await detail.getByText(liveText).waitFor({ state: "visible", timeout: 15_000 });
+      return;
+    }
+    // Newest first, so the drop is normally the first sealed row. Opening a row takes it out of the sealed ones, so
+    // always try the first that is left, and wait for this row's own text rather than whatever was open before.
+    for (let tries = 0; tries < 6 && (await sealedRows.count()) > 0; tries++) {
+      await sealedRows.first().click();
+      const found = await detail
         .getByText(liveText)
-        .waitFor({ state: "visible", timeout: 8_000 })
+        .waitFor({ state: "visible", timeout: 10_000 })
         .then(
           () => true,
           () => false,
         );
-      if (opened) return;
+      if (found) return;
     }
-    throw new Error("the live drop is not among the sealed rows yet");
-  }).toPass({ timeout: 60_000 });
+    const seen = (await list.getByRole("button").allInnerTexts()).slice(0, 8).map((t) => t.replace(/\s+/g, " "));
+    throw new Error(`the live drop is not among the sealed rows yet; the list shows: ${seen.join(" | ")}`);
+  }).toPass({ timeout: 120_000 });
   await expect(detail.getByText(liveText)).toBeVisible();
   await expect(detail.locator("b", { hasText: /^Anonymous$/ })).toBeVisible();
   await expect(detail.getByText(/Anonymous: there is no way to reply/)).toBeVisible();
@@ -285,7 +295,8 @@ test("inbox: signed message with a picture, verified sender, preview, save, seal
   }).toPass({ timeout: 120_000 });
 
   // ---- local search reads opened items only
-  await list.getByLabel("Search").fill(liveText.slice(0, 14));
+  // Part of the text that only this run's drop has (its time), so older drops opened on this device do not match.
+  await list.getByLabel("Search").fill(liveText.slice(5));
   await expect(list.getByRole("button", { name: /Anonymous/ })).toHaveCount(1);
   await list.getByLabel("Search").fill("");
 
