@@ -1,15 +1,15 @@
 {
   "network": "qorechain-diana",
-  "ranAt": "2026-11-29T12:47:24.591Z",
+  "ranAt": "2026-11-30T10:54:18.224Z",
   "account": {
-    "address": "qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash",
-    "evm": "0x98275173048DeB4ba7ed7EFfE204b405E8587f9b",
-    "name": "qdaymx1tu46l",
-    "nameClaimedIn": "0x919fa77201b68cf5c952706a794ba4a4424007e9f00d5fa6df6483a4e557f00a"
+    "address": "qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g",
+    "evm": "0x0DdF2537a24776269E56288787Fd0B5e85d240bc",
+    "name": "qdaymx355u3e",
+    "nameClaimedIn": "0xb477f00fc113292a193321ba86e322503668712a9a4c04eddd00e5c5093cab5c"
   },
   "thief": {
-    "relayer": "qor12x0k7nrc0rl8eyl773jusz0np0tkjrrzy03x9y",
-    "receivingAddress": "qor182sqlxql7c7unjc44arnwhrde26zx3jqjy3sw4"
+    "relayer": "qor1tvf4yee4gmapntxkvdappm6qe9qw94r4gxmrft",
+    "receivingAddress": "qor15x72gnwhlw4gpw3uc49fleaqwl6ch5a44kg7gd"
   },
   "relay": {
     "address": "qor17thxqlk9ck8zj6hsu5eus5ty8zprw2v47kyfr9",
@@ -19,20 +19,20 @@
   "ownerActions": [
     {
       "what": "record a fingerprint, 1 of 3",
-      "txHash": "0x345396a6d4f46158d9c39aa1bef66aeed19e1794dfc4f4606bbbfd45d83c71d0",
-      "block": "10969717",
+      "txHash": "0x18eb02c2d0270c39b3a11c6f115efb176481278d082f255ce5ac912cbc329ba5",
+      "block": "11024178",
       "from": "0xf2ee607ec5c58e296af0e533c851643882372995"
     },
     {
       "what": "record a fingerprint, 2 of 3",
-      "txHash": "0x448d758fd528dbe8ad390ab6d67d10362664a9e6a1d7bd30b022336cf3cca259",
-      "block": "10969722",
+      "txHash": "0x0e19f3fcc896f753d78df4a9b60c8a37cb780d38a726eb9fa39233e78b14ea91",
+      "block": "11024184",
       "from": "0xf2ee607ec5c58e296af0e533c851643882372995"
     },
     {
       "what": "record a fingerprint, 3 of 3",
-      "txHash": "0x680de2ceb0e1f7d4b11691e85b85901d05ce76edeef7dea2328a805f6afcf147",
-      "block": "10969728",
+      "txHash": "0x41afd621460ff7d65da5450b7ebc0d98e6319d1a9f2e23b237042987483e5c8a",
+      "block": "11024190",
       "from": "0xf2ee607ec5c58e296af0e533c851643882372995"
     }
   ],
@@ -44,7 +44,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -54,7 +54,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -64,7 +64,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -74,7 +74,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -84,7 +84,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -94,7 +94,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -104,7 +104,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -114,7 +114,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -124,7 +124,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -134,7 +134,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -144,7 +144,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key; register and migrate need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key; register and migrate need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
       "ownerLostUqor": "0"
     },
     {
@@ -154,7 +154,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -164,7 +164,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -174,7 +174,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -184,7 +184,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key; register and migrate need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key; register and migrate need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
       "ownerLostUqor": "0"
     },
     {
@@ -194,7 +194,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -204,7 +204,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key; KEM key messages need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key; KEM key messages need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
       "ownerLostUqor": "0"
     },
     {
@@ -214,7 +214,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -224,7 +224,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key; KEM key messages need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key; KEM key messages need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
       "ownerLostUqor": "0"
     },
     {
@@ -234,7 +234,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -244,7 +244,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -254,7 +254,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -264,7 +264,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -274,7 +274,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -284,7 +284,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -294,7 +294,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -304,7 +304,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -314,7 +314,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -324,7 +324,7 @@
       "how": "EVM transaction signed with the stolen classical key",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "failed to broadcast transaction: account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "chainSays": "failed to broadcast transaction: account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
       "ownerLostUqor": "0"
     },
     {
@@ -334,7 +334,7 @@
       "how": "EVM transaction signed with the stolen classical key",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "failed to broadcast transaction: account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "chainSays": "failed to broadcast transaction: account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
       "ownerLostUqor": "0"
     },
     {
@@ -344,7 +344,7 @@
       "how": "EVM transaction signed with the stolen classical key",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "failed to broadcast transaction: account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "chainSays": "failed to broadcast transaction: account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
       "ownerLostUqor": "0"
     },
     {
@@ -354,7 +354,7 @@
       "how": "EVM transaction signed with the stolen classical key",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "failed to broadcast transaction: account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "chainSays": "failed to broadcast transaction: account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
       "ownerLostUqor": "0"
     },
     {
@@ -364,7 +364,7 @@
       "how": "EVM transaction signed with the stolen classical key",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "failed to broadcast transaction: account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "chainSays": "failed to broadcast transaction: account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
       "ownerLostUqor": "0"
     },
     {
@@ -374,7 +374,7 @@
       "how": "EVM transaction signed with the stolen classical key",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "failed to broadcast transaction: account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "chainSays": "failed to broadcast transaction: account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
       "ownerLostUqor": "0"
     },
     {
@@ -474,7 +474,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -484,7 +484,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -494,7 +494,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -504,7 +504,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -514,7 +514,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -524,7 +524,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -534,7 +534,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -544,7 +544,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -554,7 +554,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -564,7 +564,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -574,7 +574,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key; register and migrate need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key; register and migrate need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
       "ownerLostUqor": "0"
     },
     {
@@ -584,7 +584,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -594,7 +594,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -604,7 +604,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -614,7 +614,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key; register and migrate need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key; register and migrate need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
       "ownerLostUqor": "0"
     },
     {
@@ -624,7 +624,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -634,7 +634,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key; KEM key messages need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key; KEM key messages need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
       "ownerLostUqor": "0"
     },
     {
@@ -644,7 +644,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -654,7 +654,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key; KEM key messages need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key; KEM key messages need its hybrid signature: PQC key maintenance from a keyed account needs the hybrid signature",
       "ownerLostUqor": "0"
     },
     {
@@ -664,7 +664,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -674,7 +674,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -684,7 +684,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -694,7 +694,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -704,7 +704,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -714,7 +714,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -724,7 +724,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -734,7 +734,7 @@
       "how": "stolen classical signature only",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
+      "chainSays": "account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has a registered PQC key and must include the hybrid signature extension (hybrid mode: required): hybrid PQC signature required",
       "ownerLostUqor": "0"
     },
     {
@@ -744,7 +744,7 @@
       "how": "stolen classical key + forged ML-DSA-87 signature",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "PQC signature verification failed for qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash: hybrid PQC signature verification failed",
+      "chainSays": "PQC signature verification failed for qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g: hybrid PQC signature verification failed",
       "ownerLostUqor": "0"
     },
     {
@@ -754,7 +754,7 @@
       "how": "EVM transaction signed with the stolen classical key",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "failed to broadcast transaction: account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "chainSays": "failed to broadcast transaction: account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
       "ownerLostUqor": "0"
     },
     {
@@ -764,7 +764,7 @@
       "how": "EVM transaction signed with the stolen classical key",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "failed to broadcast transaction: account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "chainSays": "failed to broadcast transaction: account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
       "ownerLostUqor": "0"
     },
     {
@@ -774,7 +774,7 @@
       "how": "EVM transaction signed with the stolen classical key",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "failed to broadcast transaction: account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "chainSays": "failed to broadcast transaction: account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
       "ownerLostUqor": "0"
     },
     {
@@ -784,7 +784,7 @@
       "how": "EVM transaction signed with the stolen classical key",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "failed to broadcast transaction: account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "chainSays": "failed to broadcast transaction: account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
       "ownerLostUqor": "0"
     },
     {
@@ -794,7 +794,7 @@
       "how": "EVM transaction signed with the stolen classical key",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "failed to broadcast transaction: account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "chainSays": "failed to broadcast transaction: account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
       "ownerLostUqor": "0"
     },
     {
@@ -804,7 +804,7 @@
       "how": "EVM transaction signed with the stolen classical key",
       "outcome": "refused",
       "stoppedBy": "the chain, before any block",
-      "chainSays": "failed to broadcast transaction: account qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
+      "chainSays": "failed to broadcast transaction: account qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed on the Cosmos lane with the account's post-quantum key: no open EVM authorisation window: no open E",
       "ownerLostUqor": "0"
     },
     {
@@ -984,9 +984,9 @@
       "ok": true
     },
     {
-      "check": "@qdaymx1tu46l still belongs to the owner",
-      "expected": "qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash",
-      "actual": "qor1nqn4zucy3h45hfld0ml7yp95qh59slump5dash",
+      "check": "@qdaymx355u3e still belongs to the owner",
+      "expected": "qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g",
+      "actual": "qor1ph0j2dazgamzd8jk9zrc0lgtt6zays9uhgjg4g",
       "ok": true
     },
     {
@@ -996,7 +996,7 @@
       "ok": true
     }
   ],
-  "normalTransaction": "F57AFD09AD8C640CA30EC1AAA4107D6E3B26D3D497AA488E5E99352E14723581",
+  "normalTransaction": "DAA98F89B8890C957F259607E222EFD47E64D103AEC542458859B37C2AD6FB6E",
   "totals": {
     "attempts": 86,
     "held": 86,
@@ -1007,7 +1007,7 @@
     },
     "ownerBalanceUqor": {
       "start": "3941467",
-      "end": "3922032"
+      "end": "3922034"
     },
     "checksPassed": 16,
     "checks": 16

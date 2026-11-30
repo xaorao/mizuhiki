@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 import { NAME_RE } from "./names";
+import { ROOM_ID_RE } from "./rooms";
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{6,40}$/);
 const short = (max: number) => z.string().trim().max(max);
@@ -64,7 +65,7 @@ export const BlockSchema = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("room"),
-    roomId: id,
+    roomId: z.string().regex(ROOM_ID_RE),
     invite: z.string().regex(/^\/join\/[a-z0-9]{12,32}#k=[A-Za-z0-9_-]{43}$/),
   }),
   z.object({ ...base, type: z.literal("capsule") }),

@@ -1,5 +1,5 @@
 /** Block catalogue for the Add sheet, and pure edits on the draft's block list. */
-import { newId, type Block, type BlockType } from "@mizuhiki/core";
+import { newId, ROOM_ID_RE, type Block, type BlockType } from "@mizuhiki/core";
 import type { IconName } from "@mizuhiki/ui";
 import type { Draft } from "./state";
 
@@ -123,6 +123,8 @@ export function blockProblem(b: Block): string | undefined {
   }
   if (b.type === "text" && !b.body.trim()) return "Write the text";
   if (b.type === "pay" && b.tokens.length === 0) return "Pick at least one token";
+  // A room from the first contract release: that room no longer exists, so its button cannot go on the page.
+  if (b.type === "room" && !ROOM_ID_RE.test(b.roomId)) return "This room no longer exists. Remove this block";
   return undefined;
 }
 

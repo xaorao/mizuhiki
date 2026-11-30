@@ -182,6 +182,7 @@ test("sign up while the relay holds the name claim back: the person sends it and
   await expect(page.locator("ol[aria-label='Your 24 recovery words'] b")).toHaveCount(24);
   const words = await page.locator("ol[aria-label='Your 24 recovery words'] b").allInnerTexts();
   const account = deriveAccount(words.join(" "));
+  await page.getByLabel("I saved my 24 words somewhere safe").check();
   await page.getByRole("button", { name: "I saved it" }).click();
   const labels = await page
     .getByLabel(/^Word \d+$/)

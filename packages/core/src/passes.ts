@@ -9,6 +9,7 @@ import { z } from "zod";
 import type { SealRecipient } from "@qorechain/qoreseal";
 import { fromHex } from "./bytes";
 import type { Manifest } from "./manifest";
+import { ROOM_ID_RE } from "./rooms";
 
 export const PERIOD_KINDS = ["messages", "payments", "forms", "invoices"] as const;
 export type PeriodKind = (typeof PERIOD_KINDS)[number];
@@ -32,7 +33,7 @@ export const PassScopeSchema = z.discriminatedUnion("kind", [
     /** The scoped key's index, from 2,000,000 up (one per pass). */
     keyIndex: z.number().int().min(2_000_000).max(2_999_999),
   }),
-  z.object({ kind: z.literal("room"), roomId: id, label: z.string().max(80) }),
+  z.object({ kind: z.literal("room"), roomId: z.string().regex(ROOM_ID_RE), label: z.string().max(80) }),
   z.object({ kind: z.literal("form"), formId: id, label: z.string().max(120) }),
   z.object({ kind: z.literal("product"), productId: id, label: z.string().max(120) }),
 ]);

@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { linkKeys, linkSigner, signWithLink, verifyLinkSignature, type JoinRequest } from "../src";
+import {
+  linkKeys,
+  linkSigner,
+  ManifestSchema,
+  newRoomId,
+  PassScopeSchema,
+  signWithLink,
+  verifyLinkSignature,
+  type JoinRequest,
+} from "../src";
 import { toHex } from "../src/bytes";
 import { pqKeyFromSeed } from "@qorechain/qoresign";
 
@@ -47,5 +56,45 @@ describe("invite link signatures", () => {
   it("is kept apart from the link's sealing keys, which use the raw seed: the signing key comes from a hash of it", () => {
     expect(toHex(linkKeys(seed).seed)).toBe(toHex(seed));
     expect(toHex(pqKeyFromSeed(seed).publicKey)).not.toBe(key);
+  });
+});
+
+describe("room ids on pages and passes", () => {
+  const base = {
+    v: 1 as const,
+    name: "ana",
+    address: "qor1szl40s7nq5sh7fhzn6m8tl3wlqyy2vzmc5dsy4",
+    displayName: "Ana",
+    theme: { preset: "kinari", wallpaper: { a: "#fff7ee", b: "#fde7ea" }, button: {} },
+    goal: "personal",
+    blocks: [] as unknown[],
+    version: 1,
+    updatedAt: "2026-11-30T00:00:00.000Z",
+  };
+  const roomBlock = (roomId: string) => ({
+    id: "blk123456",
+    type: "room",
+    on: true,
+    archived: false,
+    title: "Join our room",
+    roomId,
+    invite: `/join/abcdefabcdef#k=${"A".repeat(43)}`,
+  });
+
+  it("a page button for a room made now (its creator's address, then 10 random bytes) is a valid page", () => {
+    const id = newRoomId("0x80BF57CEAB23CE51A0AeC21EB40efBCE492c91D2");
+    const r = ManifestSchema.safeParse({ ...base, blocks: [roomBlock(id)] });
+    expect(r.success ? "ok" : JSON.stringify(r.error.issues.map((i) => i.path.join(".")))).toBe("ok");
+  });
+
+  it("a page button for a first-release room id is not", () => {
+    const r = ManifestSchema.safeParse({ ...base, blocks: [roomBlock("Kq7wXbT2mPz4")] });
+    expect(r.success).toBe(false);
+  });
+
+  it("a room pass takes a room id made now, and refuses anything else", () => {
+    const id = newRoomId("0x80BF57CEAB23CE51A0AeC21EB40efBCE492c91D2");
+    expect(PassScopeSchema.safeParse({ kind: "room", roomId: id, label: "Members" }).success).toBe(true);
+    expect(PassScopeSchema.safeParse({ kind: "room", roomId: "Kq7wXbT2mPz4", label: "Members" }).success).toBe(false);
   });
 });
