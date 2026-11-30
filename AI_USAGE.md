@@ -6,8 +6,8 @@ rules and the quality bar, and made every decision that was his to make. The age
 tests and documents, ran them against the QoreChain testnet, and reported back with proof. This file covers the
 workflow, the tools the agent used, what it produced, how its work was checked, and where it went wrong.
 
-**In numbers:** about 126,000 lines of TypeScript, Solidity and CSS; 167 unit, 96 integration and 41 contract tests,
-plus 102 end-to-end runs in real browsers against the live testnet; 30 product videos and 1,736 frames studied
+**In numbers:** about 142,000 lines of TypeScript, Solidity and CSS; 269 unit, 114 integration and 165 contract tests
+with 10 invariants, plus 115 end-to-end runs in real browsers against the live testnet; 30 product videos and 1,736 frames studied
 before a screen was drawn; 86 of 86 Q-Day Drill attacks stopped in rehearsal, with nothing lost.
 
 ## Who decided what
