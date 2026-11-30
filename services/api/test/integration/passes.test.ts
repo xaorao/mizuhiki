@@ -17,6 +17,7 @@ import {
   boundaryText,
   fromBase64Url,
   fromUtf8,
+  newRoomId,
   openItem,
   passKeyIndex,
   quarterPeriod,
@@ -472,7 +473,7 @@ describe("passes", () => {
   });
 
   it("a room pass shares no key, and the holder can decline an invite", async () => {
-    const room = invite(owner, holder.address, { kind: "room", roomId: "roomabcdef12", label: "Payroll" });
+    const room = invite(owner, holder.address, { kind: "room", roomId: newRoomId(owner.evm), label: "Payroll" });
     await app.inject({ method: "POST", url: "/passes", headers: await auth(owner), payload: { invite: room.record } });
     await app.inject({
       method: "POST",
