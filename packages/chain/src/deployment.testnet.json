@@ -22,7 +22,7 @@
     "registry": "0xb3a27b35a9fb50dbd3b5f14a8c27445c37e64641",
     "vault": "0x52501bdb5d8fb4c87ebb10b41b52b1cf9b8e263c",
     "anchorBook": "0x9d5379a7f28bae86e087abb8e7a72274335f316a",
-    "until": "11012402",
+    "until": "11017515",
     "deployedAt": {
       "block": "10346748",
       "registryTx": "0x64445b49298b618f285b560b8248c0fd6d9012eb299cb810f0c639fa1ddd6f2d",
