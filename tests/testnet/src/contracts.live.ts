@@ -9,7 +9,7 @@
  *
  * The record is written to apps/web/public/evidence/contracts-live.json (the proof page shows it).
  *
- *   pnpm --filter @mizuhiki/testnet test
+ *   pnpm --filter @mizuhiki/testnet contracts:live
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { newRoomId, randomBytes, roomIdBytes32, toHex as hexOf } from "@mizuhiki/core";

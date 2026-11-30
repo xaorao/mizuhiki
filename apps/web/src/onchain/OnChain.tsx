@@ -28,6 +28,7 @@ import { SiteFooter } from "@/site/SiteFooter";
 import { PROOFS } from "@/landing/ProofCards";
 import s from "./onchain.module.css";
 import drill from "../../public/evidence/qday-drill.json";
+import live from "../../public/evidence/contracts-live.json";
 
 const DEMO = "aria";
 /** QoreChain's own RPC: the committed bytes are hashed to the id asked for, so a wrong answer is caught (checkTx). */
@@ -458,6 +459,111 @@ function Drill({ attempt }: { attempt: number }) {
   );
 }
 
+/**
+ * The live attack suite on the deployed contracts (`pnpm --filter @mizuhiki/testnet contracts:live`), served as
+ * /evidence/contracts-live.json. Each step that was sent as a transaction is read back from the chain here: an
+ * attack must show as refused by the contract, an honest step as recorded.
+ */
+type LiveRow = (typeof live.rows)[number] & { txHash?: string; block?: string };
+const LIVE_ROWS: LiveRow[] = live.rows;
+const refusedRow = (r: LiveRow) => r.outcome.startsWith("refused") || r.outcome.startsWith("reverted");
+const LIVE_TXS = LIVE_ROWS.filter(
+  (r): r is LiveRow & { txHash: `0x${string}` } => typeof r.txHash === "string" && r.txHash.startsWith("0x"),
+);
+const LIVE_UNSENT = LIVE_ROWS.filter((r) => refusedRow(r) && !r.txHash);
+const sentence = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+const LIVE_ATTACKS_SENT = LIVE_TXS.filter(refusedRow);
+const LIVE_HONEST = LIVE_TXS.filter((r) => !refusedRow(r));
+/** "reverted on chain: BadSignature" / "refused: NoPqKey" -> the contract's own error name. */
+const errorName = (outcome: string) => outcome.replace(/^(reverted on chain|refused):\s*/, "");
+const gasOf = (outcome: string) => /gas(?: used)? (\d+)/.exec(outcome)?.[1];
+
+function LiveTx({ r, attempt }: { r: (typeof LIVE_TXS)[number]; attempt: number }) {
+  const read = useCallback(() => evmOutcome(r.txHash), [r.txHash]);
+  const st = useRead(read, attempt);
+  const attack = refusedRow(r);
+  const asExpected = st.s === "ok" && (attack ? st.v.status === "reverted" : st.v.status === "success");
+  const gas = gasOf(r.outcome);
+  return (
+    <li>
+      <span className={s.what}>
+        <b>{sentence(r.name)}</b>
+        <span>
+          {attack
+            ? `The contract answered ${errorName(r.outcome)}`
+            : gas
+              ? `Gas ${Number(gas).toLocaleString("en-US")}`
+              : sentence(r.outcome)}
+        </span>
+      </span>
+      <span className={s.when}>
+        {st.s === "loading" ? (
+          "reading…"
+        ) : st.s === "ok" ? (
+          <StatusChip status={asExpected ? "ok" : "danger"}>
+            {st.v.status === "reverted"
+              ? `Refused by the contract · block ${n(st.v.block)}`
+              : `Recorded · block ${n(st.v.block)}`}
+          </StatusChip>
+        ) : (
+          "could not read it now"
+        )}
+      </span>
+      <a href={explorerTx(r.txHash)} target="_blank" rel="noreferrer" aria-label={`Transaction ${r.txHash}`}>
+        <code>{short(r.txHash, 10, 0)}</code> <Icon name="share" size={12} />
+      </a>
+    </li>
+  );
+}
+
+function LiveSuite({ attempt }: { attempt: number }) {
+  return (
+    <>
+      <p className={s.drillTotal}>
+        <b>
+          {live.passed} of {live.total}
+        </b>{" "}
+        checks passed · {live.attacks} attacks refused, {live.onChainRefusals} of them sent as real transactions
+      </p>
+      <h3 className={s.listHead}>Attacks sent as real transactions</h3>
+      <ol className={s.activity} aria-label="Attacks sent as real transactions">
+        {LIVE_ATTACKS_SENT.map((r) => (
+          <LiveTx key={r.txHash} r={r} attempt={attempt} />
+        ))}
+      </ol>
+      <h3 className={s.listHead}>Attacks refused before any block</h3>
+      <p className={s.note}>
+        Checked against the chain&apos;s current state first, as a careful sender would; each was refused there, so no
+        fee was spent.
+      </p>
+      <ul className={s.never} aria-label="Attacks refused before any block">
+        {LIVE_UNSENT.map((r) => (
+          <li key={r.name}>
+            <Icon name="lock" size={16} />
+            <span>
+              <b>{sentence(r.name)}.</b> {errorName(r.outcome)}
+            </span>
+          </li>
+        ))}
+      </ul>
+      <h3 className={s.listHead}>The honest steps around them</h3>
+      <ol className={s.activity} aria-label="The honest steps, recorded on chain">
+        {LIVE_HONEST.map((r) => (
+          <LiveTx key={r.txHash} r={r} attempt={attempt} />
+        ))}
+      </ol>
+      <p className={s.note}>
+        Three throwaway accounts with real ML-DSA-87 keys: the owner, a guardian, and an attacker who signs with her own
+        key, copies signatures, replays them, changes their deadline and takes ids. Run on{" "}
+        {new Date(live.ranAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.{" "}
+        <a href="/evidence/contracts-live.json">Every step, with the chain&apos;s answer</a> · run it yourself:{" "}
+        <code>pnpm --filter @mizuhiki/testnet contracts:live</code>.
+      </p>
+    </>
+  );
+}
+
 export function OnChain() {
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt((x) => x + 1), []);
@@ -492,6 +598,15 @@ export function OnChain() {
           lead="Three contracts on QoreChain's EVM lane. Every change made for an account, such as a name, a fingerprint, a room or a capsule, must carry that account's ML-DSA-87 signature and a deadline, which the contract checks. Your browser reads each contract's code from both QoreChain nodes and compares it with the build this repository records; pnpm --filter @mizuhiki/testnet verify:contracts rebuilds it from source and compares again."
         >
           <Contracts attempt={attempt} retry={retry} />
+        </Section>
+
+        <Section
+          id="attacks"
+          jp="ためし"
+          title="Our contracts, attacked on chain"
+          lead="The deployed contracts, attacked with real post-quantum keys against QoreChain's own precompiles. Every attack that was sent as a transaction is read back from the chain by your browser now: each one must show as refused."
+        >
+          <LiveSuite attempt={attempt} />
         </Section>
 
         <Section

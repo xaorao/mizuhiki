@@ -275,3 +275,11 @@
     gap: 4px;
   }
 }
+
+.listHead {
+  margin: 12px 0 0;
+  font-family: var(--font-round);
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink);
+}
