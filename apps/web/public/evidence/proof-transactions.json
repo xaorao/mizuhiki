@@ -1,0 +1,43 @@
+{
+  "title": "Real transactions the site's proof cards read from QoreChain",
+  "network": "qorechain-diana",
+  "transactions": [
+    {
+      "label": "Signing key registered for @aria",
+      "title": "ML-DSA-87",
+      "detail": "The post-quantum key that signs @aria's page, now on QoreChain.",
+      "hash": "0821042CA8C9B4F860B2A0509ABB9AD9C68F0B0ED45C699DD5017765DFE72928",
+      "kind": "enrollment"
+    },
+    {
+      "label": "Sealing key registered, hybrid-signed",
+      "title": "ML-KEM-1024",
+      "detail": "The key visitors seal to. The transaction carries a verified ML-DSA-87 signature.",
+      "hash": "FB32F67622C7F7B37CDD58FB068341AAD092856387FCD02716A7063AA3BC95DE",
+      "kind": "hybrid"
+    },
+    {
+      "label": "Page name claimed on MizuhikiRegistry",
+      "title": "@aria",
+      "detail": "The name points to the account and its key card, for any browser to check.",
+      "hash": "5C69B6EB902C0221452640C76D1127496A6048230F64EB7F3FC94D143F9045EE",
+      "kind": "contract",
+      "contract": "registry",
+      "evmTx": "0x0f0041c2b2f0fab49038376210af246a4bae424a3420fe888db5f29e097a1fb8"
+    },
+    {
+      "label": "Capsule check-in, checked by a contract",
+      "title": "CapsuleVault",
+      "detail": "An owner's check-in, authorised by an ML-DSA-87 signature the contract verified.",
+      "hash": "14A04F2BAA5552F1CF5504746680842B1EA2F5C70153AC32C3FE1D321B558A29",
+      "kind": "contract",
+      "contract": "vault",
+      "evmTx": "0x5d17414371a65259213bc9d89a92ba504c8a25ee6782779cd598fb4f024a3547"
+    }
+  ],
+  "kinds": {
+    "hybrid": "a native-lane transaction whose ML-DSA-87 layer verifies against the signer's registered key",
+    "enrollment": "registers the ML-DSA-87 key itself, with proof of possession",
+    "contract": "a call to one of our contracts, which checked the account's ML-DSA-87 signature before accepting it"
+  }
+}

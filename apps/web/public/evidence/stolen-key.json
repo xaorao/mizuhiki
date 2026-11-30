@@ -1,0 +1,15 @@
+{
+  "title": "A stolen classical key, published on purpose",
+  "network": "qorechain-diana",
+  "address": "qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+  "evm": "0xA8DBFdA47E195Dcb44e3AcE7c5C9F891f3e72dfe",
+  "classicalPrivateKey": "0x4ff6765e12090df35c9d1a77dcc0cd9982728a1da7f920c47c40d353a0fd0cf2",
+  "classicalKeyType": "eth_secp256k1",
+  "mlDsa87PublicKeySha256": "aa6c377effe1c0796d3f0e689be38c45647255a88e13a5a0be2677e8a3fccf9d",
+  "registerTx": "C36F47545D8BDE6B3C50ABB726CB51B238D963217CBAC26AB23326E61200E4F8",
+  "heldAtSetup": {
+    "uqor": "1969149",
+    "fusd": "25000000"
+  },
+  "note": "Testnet only. This is the account's real classical secp256k1 private key. Its ML-DSA-87 key is registered with proof of possession and is not published, so the chain refuses anything signed with this key alone. Try it."
+}

@@ -19,6 +19,7 @@
     "test:contracts:realsig": "cd contracts && FOUNDRY_PROFILE=realsig forge test",
     "test:contracts:deep": "cd contracts && FOUNDRY_PROFILE=deep forge test",
     "verify:contracts": "pnpm --filter @mizuhiki/testnet verify:contracts",
+    "verify": "pnpm --filter @mizuhiki/testnet verify",
     "test:e2e": "pnpm --filter @mizuhiki/e2e test",
     "test:testnet": "pnpm --filter @mizuhiki/testnet test",
     "check": "pnpm audit:repo && pnpm format:check && pnpm lint && pnpm typecheck && pnpm test:unit && pnpm test:contracts && pnpm test:integration && pnpm test:e2e",

@@ -1,0 +1,37 @@
+# Checks Mizuhiki's public claims against QoreChain testnet with no wallet and no secret: `pnpm verify`.
+# Runs on every push to main, once a day (the chain keeps moving), and on demand.
+name: verify
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: pnpm install --frozen-lockfile
+      # The same pinned test library `pnpm run setup` installs, so contracts/src builds as it was deployed.
+      - run: forge install foundry-rs/forge-std@v1.17.0 --no-git
+        working-directory: contracts
+      - run: pnpm verify
+        env:
+          CI: "true"

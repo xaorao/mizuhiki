@@ -23,7 +23,7 @@ export default defineConfig({
       {
         test: {
           name: "integration",
-          include: ["services/*/test/integration/**/*.test.ts"],
+          include: ["services/*/test/integration/**/*.test.ts", "tests/testnet/test/**/*.test.ts"],
           environment: "node",
           testTimeout: 180_000,
           fileParallelism: false,

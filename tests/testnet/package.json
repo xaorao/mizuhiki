@@ -7,6 +7,8 @@
   "scripts": {
     "test": "tsx src/contracts.live.ts",
     "contracts:live": "tsx src/contracts.live.ts",
+    "stolen-key": "tsx src/stolen-key.ts",
+    "verify": "tsx src/verify.ts",
     "typecheck": "tsc -p tsconfig.json",
     "drill": "tsx src/qday-drill.live.ts",
     "deploy:v2": "tsx src/deploy-v2.ts",

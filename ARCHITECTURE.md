@@ -668,6 +668,42 @@ deadline, actionHash)`. A call after its deadline is refused (`Expired`), and so
 - Live: `pnpm --filter @mizuhiki/testnet test` attacks the deployed contracts with real keys; the most important
   refusals are sent as real transactions (record in `apps/web/public/evidence/contracts-live.json`).
 
+## 8m. `pnpm verify`: every public claim, checked from outside (Win plan W1.3)
+
+One command anyone can run from a clone, with no wallet, no account and no secret: `pnpm verify`
+(`tests/testnet/src/verify.ts`). It prints PASS or FAIL per check with the chain's own answer, then the counts, and
+exits 1 on any failure. CI runs it on every push to main, daily and on demand (`.github/workflows/verify.yml`), with
+`CI=true` so a check it cannot make (Foundry missing) fails instead of being skipped.
+
+- Where it looks. The live site's `/deployment.json` (a static route built from the same `CONTRACTS` and API address
+  the pages use) names the API; `MZK_SITE` and `MZK_API_URL` point it elsewhere. Every chain read goes through the
+  two-node snapshot (8k) with `oneNode: "never"`, so a single lying node fails the run.
+- What it checks. (1) Both nodes agree at one block. (2) The site names this repository's network, contracts and code
+  hashes. (3) Each contract's code on both nodes has the recorded hash, equals a fresh `forge build` byte for byte,
+  and was created by its recorded deployment transaction. (4) Each demo page the landing shows: the name's owner from
+  the registry, its ML-DSA-87 key registered with proof of possession, the page's signature against that key for that
+  name and account, and the sealing card verified against the account's ML-KEM and ML-DSA keys with its hash equal to
+  the registry's. (5) Every transaction the site and the records cite (`proof-transactions.json`, `qday-drill.json`,
+  `contracts-live.json`, `stolen-key.json`), by kind: a hybrid native-lane transaction must carry an ML-DSA-87 layer
+  that verifies here against the signer's registered key (QoreSign `inspectTransaction`, bytes hashed to the id first);
+  a key registration must be an enrollment that succeeded; a contract call must have succeeded on our contract in the
+  same block on both lanes; recorded attacks must have reverted. (6) The published stolen key (below).
+- The published stolen key. A real testnet account (`apps/web/public/evidence/stolen-key.json`) holding test QOR and
+  fUSD, whose classical secp256k1 private key is published on purpose and whose ML-DSA-87 key is registered with proof
+  of possession and kept off the repository (`pnpm --filter @mizuhiki/testnet stolen-key` sets it up; its keys come
+  from fresh random bytes, not a phrase, so the published key reveals nothing else). Verify sends, for real: its whole
+  balance with the classical key alone, the same with a forged ML-DSA-87 signature, an EVM transfer with a fee well
+  above the minimum, and simulates a registry write in its name with a forged signature. Each must be refused for the
+  post-quantum reason, named in the chain's words (a refusal for a fee or a nonce fails the check), and the balances
+  must be unchanged. Refused before any block, so they cost nothing.
+- Proof it catches a lie (`tests/testnet/test/verify.test.ts`): a lying server between verify and the real site or API
+  names another registry, changes a signed page after signing, and serves another account's card; each run exits 1
+  with the right check failing and the honest ones passing.
+- Found on its first run, and fixed: names re-claimed in the move to the second release carried a freshly made card's
+  hash instead of the card each account publishes (`cutover:v2 --align-cards` put the published hash back for all 39,
+  after checking each card against the account's keys); two proof cards pointed at first-release contracts (now the
+  current ones, each card with its kind).
+
 ## 9. Sources behind the facts used here
 
 - QoreSign 0.2.0 source: `repos/qoresign/packages/ts/src` (`sign.ts`, `message.ts`, `network.ts`, `siwq.ts`).
