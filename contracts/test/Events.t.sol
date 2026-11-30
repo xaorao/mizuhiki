@@ -140,6 +140,22 @@ contract EventsTest is Base {
         _exactly(address(reg), w);
     }
 
+    /// A reservation still usable keeps its time when sent again, up to and including its last second; one second later
+    /// it has expired and is recorded afresh.
+    function test_commit_again_at_the_last_usable_second_keeps_its_time() public {
+        bytes32 c = keccak256(abi.encode("aria", alice, SECRET));
+        reg.commit(c);
+        uint64 first = uint64(vm.getBlockTimestamp());
+        vm.warp(first + reg.MAX_COMMIT_AGE());
+        vm.recordLogs();
+        reg.commit(c);
+        assertEq(vm.getRecordedLogs().length, 0, "no new reservation at the last usable second");
+        assertEq(reg.commitTime(c), first);
+        vm.warp(first + reg.MAX_COMMIT_AGE() + 1);
+        reg.commit(c);
+        assertEq(reg.commitTime(c), first + reg.MAX_COMMIT_AGE() + 1);
+    }
+
     function test_register_emits_card_name_and_primary() public {
         _commit("aria", alice);
         uint64 d = _deadline();
@@ -408,6 +424,7 @@ contract EventsTest is Base {
         assertEq(v.OUTAGE_GRACE(), 1 days);
         assertEq(v.FINALIZE_MIN_GAS(), 120_000);
         assertEq(reg.DOMAIN(), keccak256("MIZUHIKI_PQ_AUTH_V2"));
+        assertEq(reg.ROLE_NONE(), 0);
         assertEq(reg.ROLE_MEMBER(), 1);
         assertEq(reg.ROLE_ADMIN(), 2);
         assertEq(reg.ROLE_OWNER(), 3);
