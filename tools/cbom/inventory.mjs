@@ -99,7 +99,12 @@ export const algorithms = [
         "a room invite link's secret derives an ML-DSA-87 key that signs the join request, which proves the person holds the link; the server sees neither the secret nor the key",
       ),
       use(
-        ["packages/chain/src/native.ts", "packages/chain/src/attack.ts", "tests/testnet/src/*.ts"],
+        [
+          "packages/chain/src/native.ts",
+          "packages/chain/src/attack.ts",
+          "packages/chain/src/extwallet.ts",
+          "tests/testnet/src/*.ts",
+        ],
         /\bsignHybrid\(|\bpqKeyFromSeed\(/,
         "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)",
       ),
@@ -552,12 +557,22 @@ export const algorithms = [
         "the account's eth_secp256k1 key and address, derived from the recovery phrase (QoreSign)",
       ),
       use(
+        "tests/testnet/src/keplr.ts",
+        /\b(deriveClassicalKey|addressFromPublicKey)\(/,
+        "the test stand-in for Keplr derives a plain Cosmos secp256k1 key and address, as Keplr and Leap hold them",
+      ),
+      use(
         "packages/core/src/signed.ts",
         /\b(signMessage|verifyMessage)\(/,
         "the classical half of every hybrid message signature (ADR-36, Keccak-256 digest)",
       ),
       use(
-        ["packages/chain/src/native.ts", "packages/chain/src/attack.ts", "tests/testnet/src/*.ts"],
+        [
+          "packages/chain/src/native.ts",
+          "packages/chain/src/attack.ts",
+          "packages/chain/src/extwallet.ts",
+          "tests/testnet/src/*.ts",
+        ],
         /\bsignHybrid\(/,
         "the classical half of every native-lane transaction signature",
       ),
@@ -983,6 +998,25 @@ export const libraries = {
     provides: ["ecdsa-secp256k1", "sha-256"],
   },
   "@cosmjs/amino": { role: "Cosmos amino signing documents beneath the QoreChain SDK.", provides: [] },
+  "@qorechain/wallet-adapter": {
+    role: "QoreChain's official wallet adapter: Keplr and Leap make the classical signature when paying with QOR from an external wallet; the page adds the ML-DSA-87 half.",
+    specifiers: ["@qorechain/wallet-adapter"],
+    provides: ["ecdsa-secp256k1", "ml-dsa-87"],
+  },
+  elliptic: {
+    role: "secp256k1 inside @cosmjs/crypto 0.32, a dependency of the wallet adapter; our code never calls it.",
+    provides: [],
+  },
+  "hmac-drbg": { role: "Deterministic signing nonces inside elliptic, beneath the wallet adapter.", provides: [] },
+  "minimalistic-crypto-utils": { role: "Helpers inside elliptic, beneath the wallet adapter.", provides: [] },
+  "libsodium-sumo": {
+    role: "libsodium inside @cosmjs/crypto 0.32, a dependency of the wallet adapter; our code never calls it.",
+    provides: [],
+  },
+  "libsodium-wrappers-sumo": {
+    role: "The JavaScript wrapper of libsodium-sumo, beneath the wallet adapter.",
+    provides: [],
+  },
   "micro-key-producer": { role: "Key generation helpers beneath the QoreChain SDK.", provides: [] },
   "shamir-secret-sharing": {
     role: "Shamir secret sharing over GF(256) for recovery pieces.",

@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:f625c09a-563c-5f6c-b96b-0853472694ec",
+  "serialNumber": "urn:uuid:08775a69-355e-56e2-9497-f177108435c8",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-01T07:19:07Z",
@@ -1163,6 +1163,18 @@
             "additionalContext": "the account's eth_secp256k1 key and address, derived from the recovery phrase (QoreSign)"
           },
           {
+            "location": "tests/testnet/src/keplr.ts",
+            "line": 28,
+            "symbol": "deriveClassicalKey(",
+            "additionalContext": "the test stand-in for Keplr derives a plain Cosmos secp256k1 key and address, as Keplr and Leap hold them"
+          },
+          {
+            "location": "tests/testnet/src/keplr.ts",
+            "line": 30,
+            "symbol": "addressFromPublicKey(",
+            "additionalContext": "the test stand-in for Keplr derives a plain Cosmos secp256k1 key and address, as Keplr and Leap hold them"
+          },
+          {
             "location": "packages/core/src/signed.ts",
             "line": 53,
             "symbol": "signMessage(",
@@ -1181,6 +1193,12 @@
             "additionalContext": "the classical half of every native-lane transaction signature"
           },
           {
+            "location": "packages/chain/src/extwallet.ts",
+            "line": 253,
+            "symbol": "signHybrid(",
+            "additionalContext": "the classical half of every native-lane transaction signature"
+          },
+          {
             "location": "packages/chain/src/native.ts",
             "line": 131,
             "symbol": "signHybrid(",
@@ -1189,6 +1207,12 @@
           {
             "location": "packages/chain/src/native.ts",
             "line": 203,
+            "symbol": "signHybrid(",
+            "additionalContext": "the classical half of every native-lane transaction signature"
+          },
+          {
+            "location": "tests/testnet/src/pay-swap.live.ts",
+            "line": 141,
             "symbol": "signHybrid(",
             "additionalContext": "the classical half of every native-lane transaction signature"
           },
@@ -2436,6 +2460,12 @@
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
           {
+            "location": "packages/chain/src/extwallet.ts",
+            "line": 253,
+            "symbol": "signHybrid(",
+            "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
+          },
+          {
             "location": "packages/chain/src/native.ts",
             "line": 131,
             "symbol": "signHybrid(",
@@ -2444,6 +2474,12 @@
           {
             "location": "packages/chain/src/native.ts",
             "line": 203,
+            "symbol": "signHybrid(",
+            "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
+          },
+          {
+            "location": "tests/testnet/src/pay-swap.live.ts",
+            "line": 141,
             "symbol": "signHybrid(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
@@ -5396,6 +5432,25 @@
     },
     {
       "type": "library",
+      "bom-ref": "lib/npm/@cosmjs/crypto@0.32.4",
+      "name": "@cosmjs/crypto",
+      "version": "0.32.4",
+      "purl": "pkg:npm/%40cosmjs/crypto@0.32.4",
+      "scope": "required",
+      "description": "Cosmos key and hash helpers beneath the QoreChain SDK.",
+      "properties": [
+        {
+          "name": "mizuhiki:source",
+          "value": "inventory"
+        },
+        {
+          "name": "mizuhiki:dependency",
+          "value": "transitive"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "lib/npm/@cosmjs/crypto@0.38.1",
       "name": "@cosmjs/crypto",
       "version": "0.38.1",
@@ -6064,6 +6119,18 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "packages/chain/src/extwallet.ts",
+            "line": 22,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "packages/chain/src/extwallet.ts",
+            "line": 28,
+            "symbol": "@qorechain/qoresign/network",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "packages/chain/src/keys.ts",
             "line": 2,
             "symbol": "@qorechain/qoresign",
@@ -6220,6 +6287,30 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "tests/testnet/src/keplr.ts",
+            "line": 15,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "tests/testnet/src/pay-ext.live.ts",
+            "line": 13,
+            "symbol": "@qorechain/qoresign/network",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "tests/testnet/src/pay-swap.live.ts",
+            "line": 21,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "tests/testnet/src/pay-swap.live.ts",
+            "line": 22,
+            "symbol": "@qorechain/qoresign/network",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "tests/testnet/src/qday-drill.live.ts",
             "line": 41,
             "symbol": "@qorechain/qoresign",
@@ -6306,6 +6397,35 @@
             "location": "tests/testnet/src/qday-drill.live.ts",
             "line": 40,
             "symbol": "@qorechain/sdk",
+            "additionalContext": "imported here"
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "lib/npm/@qorechain/wallet-adapter@0.6.0",
+      "name": "@qorechain/wallet-adapter",
+      "version": "0.6.0",
+      "purl": "pkg:npm/%40qorechain/wallet-adapter@0.6.0",
+      "scope": "required",
+      "description": "QoreChain's official wallet adapter: Keplr and Leap make the classical signature when paying with QOR from an external wallet; the page adds the ML-DSA-87 half.",
+      "properties": [
+        {
+          "name": "mizuhiki:source",
+          "value": "inventory"
+        },
+        {
+          "name": "mizuhiki:dependency",
+          "value": "direct"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "packages/chain/src/extwallet.ts",
+            "line": 69,
+            "symbol": "@qorechain/wallet-adapter",
             "additionalContext": "imported here"
           }
         ]
@@ -6530,6 +6650,25 @@
     },
     {
       "type": "library",
+      "bom-ref": "lib/npm/bn.js@5.2.5",
+      "name": "bn.js",
+      "version": "5.2.5",
+      "purl": "pkg:npm/bn.js@5.2.5",
+      "scope": "required",
+      "description": "Big numbers beneath asn1.js; no cryptography.",
+      "properties": [
+        {
+          "name": "mizuhiki:source",
+          "value": "inventory"
+        },
+        {
+          "name": "mizuhiki:dependency",
+          "value": "transitive"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "lib/npm/ecdsa-sig-formatter@1.0.11",
       "name": "ecdsa-sig-formatter",
       "version": "1.0.11",
@@ -6549,12 +6688,50 @@
     },
     {
       "type": "library",
+      "bom-ref": "lib/npm/elliptic@6.6.1",
+      "name": "elliptic",
+      "version": "6.6.1",
+      "purl": "pkg:npm/elliptic@6.6.1",
+      "scope": "required",
+      "description": "secp256k1 inside @cosmjs/crypto 0.32, a dependency of the wallet adapter; our code never calls it.",
+      "properties": [
+        {
+          "name": "mizuhiki:source",
+          "value": "inventory"
+        },
+        {
+          "name": "mizuhiki:dependency",
+          "value": "transitive"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "lib/npm/fast-sha256@1.3.0",
       "name": "fast-sha256",
       "version": "1.3.0",
       "purl": "pkg:npm/fast-sha256@1.3.0",
       "scope": "required",
       "description": "SHA-256 and HMAC for webhook signatures, beneath standardwebhooks in the Anthropic SDK's dependencies; the product code never calls it.",
+      "properties": [
+        {
+          "name": "mizuhiki:source",
+          "value": "inventory"
+        },
+        {
+          "name": "mizuhiki:dependency",
+          "value": "transitive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "lib/npm/hmac-drbg@1.0.1",
+      "name": "hmac-drbg",
+      "version": "1.0.1",
+      "purl": "pkg:npm/hmac-drbg@1.0.1",
+      "scope": "required",
+      "description": "Deterministic signing nonces inside elliptic, beneath the wallet adapter.",
       "properties": [
         {
           "name": "mizuhiki:source",
@@ -6644,12 +6821,69 @@
     },
     {
       "type": "library",
+      "bom-ref": "lib/npm/libsodium-sumo@0.7.16",
+      "name": "libsodium-sumo",
+      "version": "0.7.16",
+      "purl": "pkg:npm/libsodium-sumo@0.7.16",
+      "scope": "required",
+      "description": "libsodium inside @cosmjs/crypto 0.32, a dependency of the wallet adapter; our code never calls it.",
+      "properties": [
+        {
+          "name": "mizuhiki:source",
+          "value": "inventory"
+        },
+        {
+          "name": "mizuhiki:dependency",
+          "value": "transitive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "lib/npm/libsodium-wrappers-sumo@0.7.16",
+      "name": "libsodium-wrappers-sumo",
+      "version": "0.7.16",
+      "purl": "pkg:npm/libsodium-wrappers-sumo@0.7.16",
+      "scope": "required",
+      "description": "The JavaScript wrapper of libsodium-sumo, beneath the wallet adapter.",
+      "properties": [
+        {
+          "name": "mizuhiki:source",
+          "value": "inventory"
+        },
+        {
+          "name": "mizuhiki:dependency",
+          "value": "transitive"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "lib/npm/micro-key-producer@0.9.0",
       "name": "micro-key-producer",
       "version": "0.9.0",
       "purl": "pkg:npm/micro-key-producer@0.9.0",
       "scope": "required",
       "description": "Key generation helpers beneath the QoreChain SDK.",
+      "properties": [
+        {
+          "name": "mizuhiki:source",
+          "value": "inventory"
+        },
+        {
+          "name": "mizuhiki:dependency",
+          "value": "transitive"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "lib/npm/minimalistic-crypto-utils@1.0.1",
+      "name": "minimalistic-crypto-utils",
+      "version": "1.0.1",
+      "purl": "pkg:npm/minimalistic-crypto-utils@1.0.1",
+      "scope": "required",
+      "description": "Helpers inside elliptic, beneath the wallet adapter.",
       "properties": [
         {
           "name": "mizuhiki:source",
@@ -7488,6 +7722,7 @@
         "lib/npm/@qorechain/qoreseal@0.1.0",
         "lib/npm/@qorechain/qoresign@0.2.0",
         "lib/npm/@qorechain/sdk@0.14.0",
+        "lib/npm/@qorechain/wallet-adapter@0.6.0",
         "lib/npm/@scure/bip39@1.6.0",
         "lib/npm/@scure/bip39@2.4.0",
         "lib/npm/http_ece@1.2.0",
@@ -7807,6 +8042,13 @@
       ]
     },
     {
+      "ref": "lib/npm/@cosmjs/crypto@0.32.4",
+      "provides": [
+        "crypto/algorithm/ecdsa-secp256k1",
+        "crypto/algorithm/sha-256"
+      ]
+    },
+    {
       "ref": "lib/npm/@cosmjs/crypto@0.38.1",
       "provides": [
         "crypto/algorithm/ecdsa-secp256k1",
@@ -7921,6 +8163,13 @@
     },
     {
       "ref": "lib/npm/@qorechain/sdk@0.14.0",
+      "provides": [
+        "crypto/algorithm/ecdsa-secp256k1",
+        "crypto/algorithm/ml-dsa-87"
+      ]
+    },
+    {
+      "ref": "lib/npm/@qorechain/wallet-adapter@0.6.0",
       "provides": [
         "crypto/algorithm/ecdsa-secp256k1",
         "crypto/algorithm/ml-dsa-87"
