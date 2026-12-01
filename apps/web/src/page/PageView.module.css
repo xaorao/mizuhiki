@@ -220,3 +220,11 @@
   font-weight: 700;
   text-decoration: none;
 }
+
+/* Touch: the message pill and the "sealed to" badge are 44px tall to tap (not in the editor's small preview). */
+@media (pointer: coarse), (max-width: 640px) {
+  .page:not(.compact) .pill,
+  .page:not(.compact) .badge {
+    min-height: var(--tap);
+  }
+}

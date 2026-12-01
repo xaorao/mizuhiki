@@ -139,6 +139,8 @@
 .icon {
   padding: 0;
   aspect-ratio: 1;
+  /* A long line beside an icon button must not squeeze it narrower than it is tall. */
+  flex: none;
 }
 .icon.sm {
   width: 36px;
@@ -174,4 +176,14 @@
   background: transparent;
   border-color: transparent;
   color: var(--ink-subtle);
+}
+
+/* Touch: a small button is as tall and wide as every other target (44px), so a thumb finds it. */
+@media (pointer: coarse), (max-width: 640px) {
+  .sm {
+    min-height: var(--tap);
+  }
+  .icon.sm {
+    width: var(--tap);
+  }
 }

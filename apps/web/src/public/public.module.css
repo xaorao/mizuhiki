@@ -626,3 +626,25 @@
     animation: none;
   }
 }
+
+/* Touch: every choice, chip and link is at least 44px to tap. The small round button that removes an attached file
+   keeps its look and takes a 44px hit area around it. */
+@media (pointer: coarse), (max-width: 640px) {
+  .reasons button,
+  .presets button {
+    min-height: var(--tap);
+  }
+  .foot button,
+  .foot a {
+    min-height: var(--tap);
+    min-width: var(--tap);
+  }
+  .files button {
+    position: relative;
+  }
+  .files button::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
+  }
+}

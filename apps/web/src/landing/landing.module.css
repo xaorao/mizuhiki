@@ -351,6 +351,7 @@
 }
 .claimField input {
   flex: 1;
+  align-self: stretch;
   min-width: 0;
   border: 0;
   outline: none;
@@ -2116,4 +2117,17 @@
   font-family: var(--font-round);
   font-weight: 800;
   text-underline-offset: 4px;
+}
+
+/* Touch: every link is at least 44px tall to tap. */
+@media (pointer: coarse), (max-width: 640px) {
+  .foot nav a {
+    display: flex;
+    align-items: center;
+    min-height: var(--tap);
+    padding: 0;
+  }
+  .proofMore a {
+    min-height: var(--tap);
+  }
 }

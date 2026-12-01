@@ -85,3 +85,18 @@
     transition: none;
   }
 }
+
+/* Touch: every footer link is at least 44px tall and wide to tap. */
+@media (pointer: coarse), (max-width: 640px) {
+  .foot nav {
+    gap: 0 6px;
+  }
+  .foot a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--tap);
+    min-width: var(--tap);
+    padding: 0 6px;
+  }
+}

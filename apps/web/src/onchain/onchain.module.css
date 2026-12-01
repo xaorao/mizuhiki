@@ -312,3 +312,20 @@
   font-weight: 800;
   color: var(--ink);
 }
+
+/* Touch: every link is at least 44px tall to tap (a link inside a sentence keeps its place in the line). */
+@media (pointer: coarse), (max-width: 640px) {
+  .bar nav {
+    gap: 0 14px;
+  }
+  .bar nav a,
+  .link,
+  .main li > a,
+  .main article > a,
+  .activity a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    min-width: var(--tap);
+  }
+}

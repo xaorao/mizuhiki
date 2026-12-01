@@ -475,6 +475,7 @@
   min-width: 0;
 }
 .copy button {
+  position: relative;
   border: 2px solid var(--ink);
   background: var(--white);
   border-radius: 50%;
@@ -483,6 +484,14 @@
   display: grid;
   place-items: center;
   flex: none;
+}
+/* Touch: the round copy button keeps its look and takes a 44px hit area around it. */
+@media (pointer: coarse), (max-width: 640px) {
+  .copy button::after {
+    content: "";
+    position: absolute;
+    inset: -8px;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .skAvatar,

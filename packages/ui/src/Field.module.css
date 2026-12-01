@@ -243,6 +243,12 @@
   color: var(--ink);
   box-shadow: 0 3px 0 var(--ink);
 }
+/* Touch: every option is 44px tall. */
+@media (pointer: coarse), (max-width: 640px) {
+  .seg button {
+    min-height: var(--tap);
+  }
+}
 /* High contrast: the track is white too, so the chosen option is an ink pill with white text. */
 :global([data-theme="contrast"]) .seg button[aria-pressed="true"] {
   background: var(--ink);

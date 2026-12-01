@@ -1150,3 +1150,28 @@
     border-top: 1px solid var(--hair-20);
   }
 }
+
+/* Touch: every link, button and summary is at least 44px tall to tap (a link inside a sentence keeps its place in the
+   line). The copy button beside a command never shrinks below its size. */
+@media (pointer: coarse), (max-width: 640px) {
+  .bar nav {
+    gap: 0 14px;
+  }
+  .bar nav a,
+  .steps2 a,
+  .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    min-width: var(--tap);
+  }
+  .steps2 li {
+    padding-block: 0;
+    align-items: center;
+  }
+  .bytes summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--tap);
+  }
+}
