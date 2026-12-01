@@ -39,4 +39,14 @@ pays no one) need no signature.
 The auditor read the first release of `MizuhikiRegistry` with an EVM setting and scored it 85 of 100; quantum readiness
 is "Not scored" for EVM settings, as the FAQ says. Each of its findings is answered in SECURITY_REVIEW.md ("QCAIA
 results"): the high (room roles) and medium (commit sum overflow) are not defects, with the tests that show it; the low
-(name loop) is bounded by the length check. The second release has not been put through the auditor again.
+(name loop) is bounded by the length check.
+
+The second release of `MizuhikiRegistry` was put through the auditor again (flattened source in
+[`audit/source`](audit/source/MizuhikiRegistry.flat.sol), report in
+[`audit/qcai/MizuhikiRegistry-qcai.pdf`](audit/qcai/MizuhikiRegistry-qcai.pdf)): 85 of 100, the same four findings.
+Its high, that `transferRoom` does not check the new owner has a post-quantum key, is not so: `transferRoom` calls
+[`_pqKey`](../contracts/src/MizuhikiRegistry.sol#L279) on the new owner and reverts with `NoPqKey`, covered by
+`Registry.t.sol` `test_a_room_is_only_handed_to_an_account_that_can_sign`, a fuzz test in `Fuzz.t.sol`, and the live
+suite's refused transfer to a key-less address. Its low (two
+callers racing for one commitment) is the intended behaviour: a commitment names its owner inside its hash, so only one
+claim can succeed and the other reverts without effect. CapsuleVault and AnchorBook have not been through the auditor.
