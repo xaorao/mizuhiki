@@ -4,16 +4,17 @@
  * checkout must refuse each before anything is signed. Source of truth: the buyer's balance on QoreChain, unchanged.
  *
  * Uses the product the shop spec publishes on @mzk-shop-e2e (run specs/shop.spec.ts once on a fresh database).
- * Its buyer is its own: each refused order stays unpaid for an hour, and a buyer with several unpaid orders is told to
- * pay or wait, so sharing the shop spec's buyer would stop that spec.
+ * Our server holds each unpaid order for an hour, at most three per seller per IP, so the three lies share one real
+ * order (run in one worker, in order) and leave room for the shop spec run from the same machine.
  */
 import { test, expect } from "./fixtures";
 import type { Page, Route } from "@playwright/test";
-import { personaPhrase, ensurePersona } from "@mizuhiki/testnet";
-import { restoreInBrowser } from "./owner";
+import { personaPhrase } from "@mizuhiki/testnet";
+import { ensureOwner, restoreInBrowser } from "./owner";
 import { DENOMS, balanceOf } from "@mizuhiki/chain";
 
 test.use({ actionTimeout: 90_000, navigationTimeout: 90_000 });
+test.describe.configure({ mode: "serial" });
 
 const NAME = "mzk-shop-e2e";
 const THIEF = "qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4";
@@ -50,23 +51,35 @@ async function toCheckout(page: Page): Promise<void> {
   await page.getByRole("radio", { name: /Pay with my Mizuhiki wallet/ }).click();
 }
 
+let buyer: Awaited<ReturnType<typeof ensureOwner>>;
+let honest: Record<string, unknown> | null = null;
+test.beforeAll(async () => {
+  test.setTimeout(360_000);
+  // A full Mizuhiki account (keys on chain, a published card): the checkout seals the purchase to it.
+  buyer = await ensureOwner("shop-e2e-liar-buyer", "mzk-shop-e2e-liar");
+});
+
 for (const lie of LIES) {
   test(`shop checkout refuses an order where our server names ${lie.name}, and nothing is paid`, async ({ page }) => {
     test.skip(
       test.info().project.name !== "desktop",
       "one browser is enough for a refusal that never reaches the chain",
     );
-    const buyer = await ensurePersona("shop-e2e-liar-buyer");
     await restoreInBrowser(page, personaPhrase("shop-e2e-liar-buyer"));
     const qor = () => balanceOf(buyer.address, DENOMS.QOR.denom);
     const before = await qor();
 
     await page.route(/\/orders$/, async (route: Route) => {
       if (route.request().method() !== "POST") return route.continue();
-      const res = await route.fetch();
-      const body = (await res.json()) as Record<string, unknown>;
+      // One real order per run: our server holds each unpaid order for an hour, three per seller per IP, and every
+      // test on this machine shares one IP. The first lie places it; the others replay its answer with their own lie.
+      if (!honest) {
+        const res = await route.fetch();
+        honest = (await res.json()) as Record<string, unknown>;
+      }
+      const body = structuredClone(honest);
       lie.change(body);
-      await route.fulfill({ response: res, json: body });
+      await route.fulfill({ status: 200, contentType: "application/json", json: body });
     });
 
     await toCheckout(page);
