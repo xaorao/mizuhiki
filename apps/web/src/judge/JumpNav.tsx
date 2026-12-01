@@ -13,9 +13,26 @@ export interface Step {
   time: string;
 }
 
-/** Move focus to a part's heading once the browser has scrolled to it. */
+/**
+ * Move focus to a part's heading once the browser has scrolled to it. A part that is still loading replaces its heading
+ * when it arrives, which drops focus to the page; for two seconds the new heading takes focus back, unless the person
+ * has moved on to something else in the meantime.
+ */
 export function focusPart(id: string): void {
-  requestAnimationFrame(() => document.getElementById(`${id}-h`)?.focus({ preventScroll: true }));
+  const started = Date.now();
+  let placed: HTMLElement | null = null;
+  const settle = () => {
+    const h = document.getElementById(`${id}-h`);
+    const active = document.activeElement;
+    const movedOn = placed && active && active !== document.body && active !== placed && active !== h;
+    if (movedOn) return;
+    if (h && active !== h) {
+      h.focus({ preventScroll: !placed });
+      placed = h;
+    }
+    if (Date.now() - started < 2000) setTimeout(settle, 100);
+  };
+  requestAnimationFrame(settle);
 }
 
 /** The part whose heading has passed the reading line (the top third of the screen): the one being read. */
