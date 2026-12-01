@@ -47,7 +47,7 @@ export const algorithms = [
         "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)",
       ),
       use(
-        "apps/web/src/rooms/engine.ts",
+        "apps/web/src/rooms/crypto.ts",
         /\b(sealBatch|openBatch|openEpochKey)\(|\bnew EpochKeyManager\b/,
         "room epoch keys are sealed to each member's ML-KEM-1024 key; room messages are batches under that key (QoreSeal)",
       ),
@@ -192,7 +192,7 @@ export const algorithms = [
         "wraps each item's data key and encrypts the item itself (QoreSeal)",
       ),
       use(
-        "apps/web/src/rooms/engine.ts",
+        "apps/web/src/rooms/crypto.ts",
         /\b(sealBatch|openBatch)\(/,
         "room messages are encrypted as QoreSeal batches under the room's epoch key",
       ),
@@ -591,6 +591,11 @@ export const algorithms = [
         ["apps/web/src/judge/ThiefSection.tsx", "tests/testnet/src/verify.ts"],
         /\baddressFromPublicKey\(/,
         "the /judge page and `pnpm verify` derive the published stolen key's address to show it holds only a classical key",
+      ),
+      use(
+        "tests/testnet/src/room-removal.ts",
+        /\baddressFromPublicKey\(/,
+        "the recorded room-removal run on testnet derives its throwaway members' addresses from fresh classical keys",
       ),
     ],
   ),

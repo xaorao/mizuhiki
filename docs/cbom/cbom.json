@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:9ccf3221-0ee4-52ec-b25f-09214595974a",
+  "serialNumber": "urn:uuid:f625c09a-563c-5f6c-b96b-0853472694ec",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-01T07:19:07Z",
@@ -474,20 +474,20 @@
           },
           {
             "location": "packages/core/src/seal.ts",
-            "line": 68,
+            "line": 79,
             "symbol": "qsOpen(",
             "additionalContext": "wraps each item's data key and encrypts the item itself (QoreSeal)"
           },
           {
-            "location": "apps/web/src/rooms/engine.ts",
-            "line": 465,
-            "symbol": "openBatch(",
+            "location": "apps/web/src/rooms/crypto.ts",
+            "line": 82,
+            "symbol": "sealBatch(",
             "additionalContext": "room messages are encrypted as QoreSeal batches under the room's epoch key"
           },
           {
-            "location": "apps/web/src/rooms/engine.ts",
-            "line": 600,
-            "symbol": "sealBatch(",
+            "location": "apps/web/src/rooms/crypto.ts",
+            "line": 101,
+            "symbol": "openBatch(",
             "additionalContext": "room messages are encrypted as QoreSeal batches under the room's epoch key"
           },
           {
@@ -570,19 +570,19 @@
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 241,
+            "line": 238,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "encrypts a room's local cache under a key derived from the account's sealing seed"
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 252,
+            "line": 249,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "encrypts a room's local cache under a key derived from the account's sealing seed"
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 264,
+            "line": 261,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "encrypts a room's local cache under a key derived from the account's sealing seed"
           },
@@ -1299,6 +1299,12 @@
             "line": 400,
             "symbol": "addressFromPublicKey(",
             "additionalContext": "the /judge page and `pnpm verify` derive the published stolen key's address to show it holds only a classical key"
+          },
+          {
+            "location": "tests/testnet/src/room-removal.ts",
+            "line": 99,
+            "symbol": "addressFromPublicKey(",
+            "additionalContext": "the recorded room-removal run on testnet derives its throwaway members' addresses from fresh classical keys"
           }
         ]
       },
@@ -1604,7 +1610,7 @@
           },
           {
             "location": "packages/core/src/seal.ts",
-            "line": 68,
+            "line": 79,
             "symbol": "qsOpen(",
             "additionalContext": "inside QoreSeal: each item's key-encryption key is HKDF-SHA-256 of the shared secret, bound to chain id and purpose"
           },
@@ -1634,7 +1640,7 @@
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 235,
+            "line": 232,
             "symbol": "name: \"HKDF\"",
             "additionalContext": "the room cache key from the account's sealing seed"
           }
@@ -1718,13 +1724,13 @@
         "occurrences": [
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 549,
+            "line": 538,
             "symbol": "name: \"HMAC\"",
             "additionalContext": "the delete token for a room message, derived from the account's sealing seed so its author can delete from any device"
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 552,
+            "line": 541,
             "symbol": ".sign(\"HMAC\"",
             "additionalContext": "the delete token for a room message, derived from the account's sealing seed so its author can delete from any device"
           },
@@ -2359,7 +2365,7 @@
           },
           {
             "location": "packages/core/src/seal.ts",
-            "line": 133,
+            "line": 156,
             "symbol": "verifyRecipientCard(",
             "additionalContext": "a recipient card is checked against the ML-DSA-87 key registered on chain before anything is sealed to it"
           },
@@ -2445,6 +2451,12 @@
             "location": "tests/testnet/src/qday-drill.live.ts",
             "line": 217,
             "symbol": "signHybrid(",
+            "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
+          },
+          {
+            "location": "tests/testnet/src/room-removal.ts",
+            "line": 100,
+            "symbol": "pqKeyFromSeed(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
           {
@@ -2641,7 +2653,7 @@
           },
           {
             "location": "packages/core/src/seal.ts",
-            "line": 68,
+            "line": 79,
             "symbol": "qsOpen(",
             "additionalContext": "sealItem and openItem: every sealed item is encapsulated to each reader's ML-KEM-1024 key (QoreSeal)"
           },
@@ -2664,14 +2676,32 @@
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
           {
+            "location": "apps/web/src/judge/TamperSection.tsx",
+            "line": 194,
+            "symbol": "generateSealKeys(",
+            "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
+          },
+          {
             "location": "apps/web/src/judge/lies.ts",
             "line": 107,
             "symbol": "generateSealKeys(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
           {
+            "location": "apps/web/src/judge/roomsRecord.ts",
+            "line": 238,
+            "symbol": "sealKeysFromSeed(",
+            "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
+          },
+          {
             "location": "apps/web/src/judge/stored.ts",
             "line": 41,
+            "symbol": "generateSealKeys(",
+            "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
+          },
+          {
+            "location": "apps/web/src/judge/tamper.ts",
+            "line": 62,
             "symbol": "generateSealKeys(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
@@ -2749,38 +2779,44 @@
           },
           {
             "location": "packages/core/src/seal.ts",
-            "line": 159,
+            "line": 182,
             "symbol": "sealKeysFromSeed(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
           {
-            "location": "apps/web/src/rooms/engine.ts",
-            "line": 321,
+            "location": "tests/testnet/src/room-removal.ts",
+            "line": 101,
+            "symbol": "sealKeysFromSeed(",
+            "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
+          },
+          {
+            "location": "apps/web/src/rooms/crypto.ts",
+            "line": 41,
+            "symbol": "new EpochKeyManager",
+            "additionalContext": "room epoch keys are sealed to each member's ML-KEM-1024 key; room messages are batches under that key (QoreSeal)"
+          },
+          {
+            "location": "apps/web/src/rooms/crypto.ts",
+            "line": 54,
+            "symbol": "new EpochKeyManager",
+            "additionalContext": "room epoch keys are sealed to each member's ML-KEM-1024 key; room messages are batches under that key (QoreSeal)"
+          },
+          {
+            "location": "apps/web/src/rooms/crypto.ts",
+            "line": 60,
             "symbol": "openEpochKey(",
             "additionalContext": "room epoch keys are sealed to each member's ML-KEM-1024 key; room messages are batches under that key (QoreSeal)"
           },
           {
-            "location": "apps/web/src/rooms/engine.ts",
-            "line": 465,
-            "symbol": "openBatch(",
-            "additionalContext": "room epoch keys are sealed to each member's ML-KEM-1024 key; room messages are batches under that key (QoreSeal)"
-          },
-          {
-            "location": "apps/web/src/rooms/engine.ts",
-            "line": 600,
+            "location": "apps/web/src/rooms/crypto.ts",
+            "line": 82,
             "symbol": "sealBatch(",
             "additionalContext": "room epoch keys are sealed to each member's ML-KEM-1024 key; room messages are batches under that key (QoreSeal)"
           },
           {
-            "location": "apps/web/src/rooms/engine.ts",
-            "line": 697,
-            "symbol": "new EpochKeyManager",
-            "additionalContext": "room epoch keys are sealed to each member's ML-KEM-1024 key; room messages are batches under that key (QoreSeal)"
-          },
-          {
-            "location": "apps/web/src/rooms/engine.ts",
-            "line": 812,
-            "symbol": "new EpochKeyManager",
+            "location": "apps/web/src/rooms/crypto.ts",
+            "line": 101,
+            "symbol": "openBatch(",
             "additionalContext": "room epoch keys are sealed to each member's ML-KEM-1024 key; room messages are batches under that key (QoreSeal)"
           }
         ]
@@ -3364,13 +3400,13 @@
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 236,
+            "line": 233,
             "symbol": "hash: \"SHA-256\"",
             "additionalContext": "the hash parameter of HKDF, PBKDF2 and HMAC through Web Crypto"
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 549,
+            "line": 538,
             "symbol": "hash: \"SHA-256\"",
             "additionalContext": "the hash parameter of HKDF, PBKDF2 and HMAC through Web Crypto"
           },
@@ -3477,13 +3513,13 @@
           },
           {
             "location": "packages/core/src/seal.ts",
-            "line": 68,
+            "line": 79,
             "symbol": "qsOpen(",
             "additionalContext": "inside QoreSeal: the hybrid combiner, recipient hints and the recipient card's hash of the ML-KEM-1024 key"
           },
           {
             "location": "packages/core/src/seal.ts",
-            "line": 133,
+            "line": 156,
             "symbol": "verifyRecipientCard(",
             "additionalContext": "inside QoreSeal: the hybrid combiner, recipient hints and the recipient card's hash of the ML-KEM-1024 key"
           }
@@ -3651,7 +3687,7 @@
           },
           {
             "location": "packages/core/src/seal.ts",
-            "line": 68,
+            "line": 79,
             "symbol": "qsOpen(",
             "additionalContext": "the classical half of the hybrid key agreement in every sealed item (QoreSeal)"
           },
@@ -4839,7 +4875,7 @@
           },
           {
             "location": "packages/core/src/seal.ts",
-            "line": 68,
+            "line": 79,
             "symbol": "qsOpen(",
             "additionalContext": "sealItem and openItem"
           }
@@ -5729,14 +5765,38 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "apps/web/src/judge/TamperSection.tsx",
+            "line": 8,
+            "symbol": "@qorechain/qoreseal",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "apps/web/src/judge/lies.ts",
             "line": 28,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           },
           {
+            "location": "apps/web/src/judge/roomsRecord.ts",
+            "line": 19,
+            "symbol": "@qorechain/qoreseal",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "apps/web/src/judge/roomsRun.ts",
+            "line": 24,
+            "symbol": "@qorechain/qoreseal",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "apps/web/src/judge/stored.ts",
             "line": 6,
+            "symbol": "@qorechain/qoreseal",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "apps/web/src/judge/tamper.ts",
+            "line": 30,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           },
@@ -5771,8 +5831,14 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "apps/web/src/rooms/crypto.ts",
+            "line": 34,
+            "symbol": "@qorechain/qoreseal",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 62,
+            "line": 58,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           },
@@ -5901,6 +5967,12 @@
             "line": 43,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
+          },
+          {
+            "location": "tests/testnet/src/room-removal.ts",
+            "line": 26,
+            "symbol": "@qorechain/qoreseal",
+            "additionalContext": "imported here"
           }
         ]
       }
@@ -5962,8 +6034,14 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "apps/web/src/rooms/crypto.ts",
+            "line": 24,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 63,
+            "line": 59,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -6151,6 +6229,12 @@
             "location": "tests/testnet/src/qday-drill.live.ts",
             "line": 42,
             "symbol": "@qorechain/qoresign/network",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "tests/testnet/src/room-removal.ts",
+            "line": 25,
+            "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
           {
@@ -6696,6 +6780,18 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "apps/web/src/judge/RoomsSection.tsx",
+            "line": 12,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "apps/web/src/judge/roomsRecord.ts",
+            "line": 8,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "apps/web/src/judge/thief.ts",
             "line": 8,
             "symbol": "viem",
@@ -6715,7 +6811,7 @@
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 64,
+            "line": 60,
             "symbol": "viem",
             "additionalContext": "imported here"
           },
@@ -7042,6 +7138,24 @@
             "additionalContext": "a node:crypto call"
           },
           {
+            "location": "tests/testnet/src/room-removal.ts",
+            "line": 77,
+            "symbol": "randomBytes(",
+            "additionalContext": "a node:crypto call"
+          },
+          {
+            "location": "tests/testnet/src/room-removal.ts",
+            "line": 78,
+            "symbol": "randomBytes(",
+            "additionalContext": "a node:crypto call"
+          },
+          {
+            "location": "tests/testnet/src/room-removal.ts",
+            "line": 79,
+            "symbol": "randomBytes(",
+            "additionalContext": "a node:crypto call"
+          },
+          {
             "location": "tests/testnet/src/stolen-key.ts",
             "line": 36,
             "symbol": "randomBytes(",
@@ -7161,37 +7275,37 @@
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 232,
+            "line": 229,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 233,
+            "line": 230,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 252,
+            "line": 249,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 264,
+            "line": 261,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 549,
+            "line": 538,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
-            "line": 552,
+            "line": 541,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
