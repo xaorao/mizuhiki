@@ -11,7 +11,7 @@ import type { BrowserContext } from "@playwright/test";
 import { Purpose, fromUtf8, openItem, replyKeys, parseStatusFragment } from "@mizuhiki/core";
 import { test, expect } from "./fixtures";
 import { PSQL } from "./pg";
-import { API, ensureOwner, gotoUnlocked, restoreInBrowser } from "./owner";
+import { API, apiToken, ensureOwner, gotoUnlocked, restoreInBrowser } from "./owner";
 
 const OWNER = "mzk-e2e-editor";
 const DB = process.env.DATABASE_URL ?? "postgres://mizuhiki:mizuhiki-local-dev@127.0.0.1:5432/mizuhiki";
@@ -197,12 +197,12 @@ test.describe("replies to an anonymous sender", () => {
     expect(JSON.parse(fromUtf8(openItem({ purpose: Purpose.reply(id), envelope: bytes, keys: owner.seal }))).text).toBe(
       replyText,
     );
-    // Marked opened on the server, but not shown while the owner keeps it private.
+    // While the owner keeps opens private, nothing is recorded (so turning it on later reveals nothing from before).
     expect(
       sql(
         `select (opened_at is not null) from reply_status where id_hash = '${createHash("sha256").update(id).digest("hex")}'`,
       ),
-    ).toBe("t");
+    ).toBe("f");
     expect((await statusOf(id)).openedShared).toBe(false);
     expect("opened" in (await statusOf(id))).toBe(false);
 
@@ -224,6 +224,19 @@ test.describe("replies to an anonymous sender", () => {
     await expect(o.getByText("Senders will see when you open their message.")).toBeVisible();
     await o.screenshot({ path: info.outputPath("owner-settings.png") });
     try {
+      // Turning it on reveals nothing from before: the earlier open was never recorded.
+      expect(await statusOf(id)).toMatchObject({ openedShared: true, opened: false });
+      // The owner opens the message again, now with opens shown: that open is recorded and the visitor sees it.
+      const envelope = sql(
+        `select envelope from reply_status where id_hash = '${createHash("sha256").update(id).digest("hex")}'`,
+      );
+      const token = await apiToken(owner);
+      const patched = await fetch(`${API}/owner/inbox/${envelope}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+        body: JSON.stringify({ read: true }),
+      });
+      expect(patched.ok).toBe(true);
       expect(await statusOf(id)).toMatchObject({ openedShared: true, opened: true });
       await st.reload();
       await expect(st.getByText("Opened", { exact: true })).toBeVisible({ timeout: 60_000 });
