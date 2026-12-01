@@ -13,8 +13,11 @@ import { NETWORK, NODES } from "@mizuhiki/chain";
 const API = (process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:4000").replace(/\/+$/, "");
 const API_WS = API.replace(/^http/, "ws");
 
-/** Published forms are made to be embedded on owners' own sites (spec 5.9); everything else may not be framed. */
-const EMBEDDABLE = /^\/(@[^/]+|p\/[^/]+)\/f\/[a-z0-9-]{1,48}\/?$/;
+/**
+ * Published forms are made to be embedded on owners' own sites (spec 5.9), and so is the sealed-send frame that
+ * embed/send.js opens (ARCHITECTURE 8p); everything else may not be framed.
+ */
+const EMBEDDABLE = /^\/(?:(?:@[^/]+|p\/[^/]+)\/f\/[a-z0-9-]{1,48}|embed\/send\/[a-z0-9._-]{1,30})\/?$/;
 
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
@@ -53,7 +56,8 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|fonts/|sw.js|embed.js|vendor/).*)",
+      source:
+        "/((?!_next/static|_next/image|favicon.ico|icon.svg|apple-icon.png|fonts/|sw.js|embed.js|embed/send.js|vendor/).*)",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

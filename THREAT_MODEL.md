@@ -175,6 +175,36 @@ Others:
 - Metadata the owner chooses to share: "Opened" reaches the sender only while Settings, Replies, "Show when I open their message"
   is on (off by default). **Owner's choice.**
 
+### A11. Sending from outside the app: the command, the library and the embeddable button (ARCHITECTURE 8p)
+
+`@mizuhiki/send` makes the checks the app makes (the name's owner, the page's and the card's signatures, the sealing key, the
+page floor, each against both QoreChain nodes) before it seals; the command and the library run on the sender's own machine, the
+button's frame on our origin.
+
+Our server (or anyone who takes it over):
+
+- Swapping the owner, the page, the card or a reader the page lists: each is compared with QoreChain's answer, and the send is
+  refused with the reason. Tests: a server that names another owner, changes the page after it was signed, serves another
+  account's card or another owner's page, each refused with nothing stored, against the real API and testnet
+  (`services/api/test/integration/send.test.ts`); every refusal state offline (`packages/send/test`). **Stopped.**
+- Answering a drop with a different hash than what was sealed: the receipt is refused. **Stopped.**
+- An API address other than the one meant: the command takes it from the site's `/deployment.json` or the person's `--api`. What
+  travels is sealed and the keys come from QoreChain, so a wrong API cannot read or redirect a message, only withhold it; a
+  non-https address is refused unless it is on this machine. **Reduced.**
+
+A website that embeds the button:
+
+- Reading what a visitor types or attaches, or the sealed bytes: the sealing runs in a frame from our origin (sandboxed, a
+  different origin from the page), so the page cannot reach into it; the page is told only to close the dialog, and that message
+  is accepted only from the frame's own window and our origin. The frame never uses an account on the device and sends
+  anonymously. Test: the page's text never holds what was typed, and `contentDocument` of the frame is null (Chromium, Firefox).
+  **Stopped.**
+- Changing or hiding what the dialog says: the dialog's bar and the frame are inside shadow roots and a frame the page cannot
+  restyle; the bar names Mizuhiki and the frame names the recipient. A website that does not load our script can show anything
+  it likes, as with any link. **Reduced.**
+- Framing the send frame to trick a click (clickjacking): it can be framed by any site, like a form. All it can make a visitor do
+  is send something they wrote to the owner named in the address, and the frame says whom. **Bounded.**
+
 ## Things we explicitly do not claim
 
 - That metadata is hidden from us.

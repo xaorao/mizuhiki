@@ -1,0 +1,35 @@
+{
+  "name": "@mizuhiki/send",
+  "version": "0.1.0",
+  "description": "Seal a message or files to a Mizuhiki @name from anywhere, after the same QoreChain checks the app makes.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "mizuhiki": "./dist/mizuhiki.mjs"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "node tools/build.mjs",
+    "cli": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@mizuhiki/chain": "workspace:*",
+    "@mizuhiki/core": "workspace:*"
+  },
+  "devDependencies": {
+    "@qorechain/qoreseal": "0.1.0",
+    "esbuild": "0.28.2"
+  },
+  "sideEffects": false
+}

@@ -150,6 +150,29 @@ Twelve blocks can go on a page; each one that takes something in seals it before
 
 Behind the page: the **public page** itself, checked against your key on QoreChain before anything can be sent from it; the **inbox**, where sealed items open on your device; and **settings** (names on chain, passphrase and passkey, notifications, default reader, export, delete).
 
+## Seal to @name from anywhere
+
+You do not need the app to send someone with a Mizuhiki page a sealed message or file. [`@mizuhiki/send`](packages/send) makes the same QoreChain checks the app makes (the name's owner, the page's ML-DSA-87 signature, the card, the sealing key, each on both nodes), refuses with the reason if any fails, then seals on your machine and drops it in their inbox.
+
+```sh
+pnpm --filter @mizuhiki/send build
+node packages/send/dist/mizuhiki.mjs send @aria ./contract.pdf --message "Signed copy attached"
+# Sealed for Aria Kapoor (@aria). Only they can open it.
+```
+
+In code (Node 24 or a browser), and on a website, in one line:
+
+```ts
+const api = httpApi(await discoverApi());
+await sendTo(api, "@aria", { text: "Signed copy attached", files: [{ name: "contract.pdf", source: bytes }] });
+```
+
+```html
+<script src="https://mizuhiki-app.vercel.app/embed/send.js" data-name="aria"></script>
+```
+
+The button opens a frame from our site, so the keys and the sealing never run in your page, and it works under a strict Content-Security-Policy that allows only our script and our frame. Exit codes, options and limits: [packages/send/README.md](packages/send/README.md); design and tests: [ARCHITECTURE 8p](ARCHITECTURE.md).
+
 ## How it works
 
 - **Keys live only on your devices.** Your 24 recovery words derive a QoreChain account with a secp256k1 key, an ML-DSA-87 signing key (FIPS 204) and an ML-KEM-1024 sealing key (FIPS 203). On each device the phrase is kept encrypted with AES-256-GCM under a key from your device passphrase (PBKDF2-SHA-256, 600,000 iterations) or from a passkey (WebAuthn PRF).
@@ -190,6 +213,7 @@ apps/web               Next.js app: every screen, and the only place keys exist
 packages/core          sealing, keys, files, manifests, records (browser and Node)
 packages/chain         QoreChain access: native lane, EVM lane, contracts, proof reads
 packages/ui            design system (tokens, components, Musubi)
+packages/send          seal to @name from anywhere: library, command line, embeddable button
 packages/db            PostgreSQL schema and migrations (Drizzle)
 services/api           content-blind HTTP and WebSocket API (Fastify)
 services/indexer       follows our contracts' events and payments to page owners

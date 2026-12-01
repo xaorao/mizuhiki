@@ -33,6 +33,7 @@
   },
   "devDependencies": {
     "@mizuhiki/delivery-agent": "workspace:*",
+    "@mizuhiki/send": "workspace:*",
     "@mizuhiki/testnet": "workspace:*",
     "@types/web-push": "3.6.4",
     "@types/ws": "8.18.1",
