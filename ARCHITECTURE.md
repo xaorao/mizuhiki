@@ -803,6 +803,56 @@ needs the link copied over.
   the key never in any request the visitor's browser made, the database checked directly; every bad link state; a message
   sent without a link; a link naming another page.
 
+## 8o. The knot is the key (Win plan W2.3)
+
+Every key and every sealed item has a mizuhiki knot drawn from its fingerprint, so two people can compare by eye
+before they compare digits. It is a picture to compare at a glance, not a check: see "What it is not" below.
+
+- The mapping (`packages/core/src/knot.ts`, version 1). `digest = SHA-256("mizuhiki:knot:v1" || 0x00 || bytes)`; the
+  description is read from the digest's bits in a fixed order, so every byte of the input decides every field and one
+  changed bit redraws the knot. Fields: the form (a woven ring, an oval weave or a bow), the weave (one of eight pairs
+  of leads and bights, from 2 and 3 up to 4 and 5), a bow's ears and wraps, the hand (which strand lies over where two
+  cross, or which way a bow's band leans), two different cord colours, an accent colour that is neither, and an
+  ornament (none, bead, seal, blossom, coin, tassel). Two leads and five bights is the plum-blossom knot (ume-musubi),
+  three and four the awaji knot (awaji-musubi), the other weaves flower knots (hana-musubi), a bow cho-musubi. The
+  version is inside the digest's label, `knotFromFingerprint` throws for any version it does not hold, and six frozen
+  vectors in the tests fail if the mapping changes, so a later mapping can never redraw a knot already seen: it must
+  bump `KNOT_VERSION` and add vectors beside the old ones.
+- The drawing (`packages/ui/src/knotGeometry.ts`, `KeyKnot.tsx`; `<Knot fingerprint size />` renders it too). A woven
+  ring is a Turk's head: one closed cord at radius `R + A cos(B t)` and angle `L t`, resampled evenly, its self-crossings
+  found on the sampled cord and given over and under in turn along it; each "over" is redrawn on top as a short piece
+  of the same cord whose colour runs one step past its outline, so no seam shows. A weave of `L` leads and `B` bights
+  must cross itself `B (L - 1)` times, and the tests check the drawing for all sixteen rings and ovals. A bow is built
+  by hand: ears, two tails, a band. Every cord is two strands side by side (first colour at full width, second on one
+  half, along an offset path) under an ink outline, the sticker style of the rest of the app. Path data is relative and
+  rounded to a tenth, so a knot is about 10 to 50 KB of markup and the same text on a server and in a browser.
+- Colours are `--knot-<name>` tokens in `tokens.css`, each the brand palette by reference; the high-contrast theme
+  names its own eleven and keeps the brand gold, all under a black outline. Cord width follows the weave's crossing count and the picture's
+  size; the tying animation (cords draw in, crossings settle, the ornament pops) is on the receipt and the design page's
+  demo only, and stops under reduced motion. Each knot is a labelled image: its words and the first eight digits of its fingerprint, and
+  `data-knot`, a 12-digit hash of its description.
+- Where it shows, from bytes the screen already prints. The sender's seal receipt and the owner's opened item (and
+  the sent copy): the envelope's SHA-256, which the API stores as the item's id, so they draw the same knot. A public
+  page's footer: the fingerprint (first eight bytes of the SHA-256 of the key) of the owner's ML-DSA-87 key as the
+  visitor's browser read it from QoreChain while checking the page. The `/onchain` key cards: the same fingerprint
+  for the signing key, and the sealing key's. `keyFingerprint` in core is the one function behind both, so the page
+  footer and `/onchain` cannot drift apart. The design page has an input that redraws the knot as you type.
+- What it is not. About 396,000 different knots exist (2^18.6), so someone can grind a key whose knot looks the same
+  after some hundreds of thousands of tries. The digits beside every knot are what to check, and the knot is never
+  used to decide anything. Measured on 10,000 random inputs (SHA-256 in counter mode, fixed seed, the same on every
+  run): 8-byte fingerprints gave 9,882 different knots and 118 identical pairs of 49,995,000 (0.00024 %), against
+  an exact expectation of 126.6 from the mapping's own probabilities; 32-byte hashes gave 9,881 and 121. Two random
+  inputs draw the same knot about once in 395,000 pairs. Pairs that agree on knot, loops, twists and both cord
+  colours, which is what two people notice first, are about 15,000 in 10,000 inputs (0.03 % of pairs, 3,100 kinds).
+- Tests. Core: determinism, version, golden vectors, every field in range over 20,000 inputs, every value reachable,
+  one flipped bit changing the description at each of 40,000 byte positions, the collision measurement above.
+  UI: crossing counts and one pass over per crossing, nothing outside the 200 by 200 box at 24, 48 and 160 px with
+  every ornament, picture snapshots for six fixed inputs, the colour tokens in both themes, reduced motion. End to
+  end (`tests/e2e/specs/knot.spec.ts`, desktop and phone): the sender's receipt and the owner's opened item, in two
+  browsers, show the same `data-knot` as the core library computes from the stored envelope hash; a public page's
+  footer and `/onchain` show the knot of the fingerprint a QoreChain read made by the test returns; one changed byte
+  draws another knot; reduced motion stops the tying; zero console errors.
+
 ## 9. Sources behind the facts used here
 
 - QoreSign 0.2.0 source: `repos/qoresign/packages/ts/src` (`sign.ts`, `message.ts`, `network.ts`, `siwq.ts`).

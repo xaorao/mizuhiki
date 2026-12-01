@@ -104,6 +104,16 @@
   font-size: 14px;
   line-height: 1.5;
 }
+.keyKnot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 100%;
+}
+.keyKnot p {
+  font-size: 13px;
+  color: var(--ink-muted);
+}
 .facts {
   margin: 4px 0;
   display: grid;

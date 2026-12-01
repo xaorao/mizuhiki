@@ -24,3 +24,4 @@ export * from "./filerequests";
 export * from "./roomjoin";
 export * from "./peoplesets";
 export * from "./replies";
+export * from "./knot";

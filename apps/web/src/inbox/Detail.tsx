@@ -12,6 +12,7 @@ import {
   Chip,
   Icon,
   IconButton,
+  KeyKnot,
   Oops,
   Readers,
   Skeleton,
@@ -630,6 +631,16 @@ function ItemDetail({
             </ul>
           ) : null}
           <Readers readers={readersOf(row, box)} />
+          {row.envelope ? (
+            <div className={s.itemKnot}>
+              <KeyKnot fingerprint={row.envelope} size={56} label="Knot of this sealed item" />
+              <div>
+                <b>Its knot</b>
+                <span>Drawn from the digits below, so it is the same on every screen that shows them.</span>
+                <code>{row.envelope.replace(/(.{8})/g, "$1 ").trim()}</code>
+              </div>
+            </div>
+          ) : null}
           {row.expiresAt ? (
             <p className={s.expires}>
               <Icon name="clock" size={13} />

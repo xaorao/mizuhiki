@@ -1,6 +1,7 @@
 export * from "./Icon";
 export * from "./Musubi";
 export * from "./Knot";
+export * from "./KeyKnot";
 export * from "./Button";
 export * from "./Field";
 export * from "./Display";

@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, type ReactNode } from "react";
 import { Knot } from "./Knot";
+import { KeyKnot } from "./KeyKnot";
 import { Musubi } from "./Musubi";
 import { Icon } from "./Icon";
 import { Button } from "./Button";
@@ -93,6 +94,7 @@ export function Receipt({
   when,
   lines,
   hash,
+  knotNote,
   foot = "Keep this to prove what you sealed and when. It holds no part of your message.",
   stamp = "封",
 }: {
@@ -100,6 +102,8 @@ export function Receipt({
   when: string;
   lines: ReceiptLine[];
   hash?: string | undefined;
+  /** Draws the item's knot, from `hash`, above the digits, with this line beside it. */
+  knotNote?: ReactNode | undefined;
   foot?: ReactNode | undefined;
   stamp?: string | undefined;
 }) {
@@ -124,7 +128,13 @@ export function Receipt({
           </div>
         ))}
       </dl>
-      {hash ? <div className={s.hash}>{hash.replace(/(.{8})/g, "$1 ").trim()}</div> : null}
+      {hash && knotNote ? (
+        <div className={s.knotRow}>
+          <KeyKnot fingerprint={hash} size={64} animate label="Knot of this sealed item" />
+          <p>{knotNote}</p>
+        </div>
+      ) : null}
+      {hash ? <div className={knotNote ? s.hashAfterKnot : s.hash}>{hash.replace(/(.{8})/g, "$1 ").trim()}</div> : null}
       {foot ? <p className={s.tiny}>{foot}</p> : null}
     </div>
   );

@@ -1,7 +1,18 @@
 "use client";
 import { useState, type ReactNode } from "react";
 import { generateSealKeys, recipientOf } from "@qorechain/qoreseal";
-import { Purpose, sealItem, openItem, utf8, fromUtf8 } from "@mizuhiki/core";
+import {
+  Purpose,
+  sealItem,
+  openItem,
+  utf8,
+  fromUtf8,
+  fingerprintBytes,
+  toHex,
+  sha256Hex,
+  knotFromFingerprint,
+  knotWords,
+} from "@mizuhiki/core";
 import {
   Avatar,
   Button,
@@ -14,6 +25,7 @@ import {
   ICON_NAMES,
   Icon,
   IconButton,
+  KeyKnot,
   Kicker,
   Knot,
   LockLine,
@@ -48,6 +60,71 @@ import {
   type SealStep,
 } from "@mizuhiki/ui";
 import s from "./design.module.css";
+
+const GALLERY = Array.from({ length: 24 }, (_, i) => sha256Hex(utf8(`design-gallery-${i}`)));
+const DEMO_FINGERPRINT = "7F3A91C022BE0D14";
+
+/** The same fingerprint with its last byte changed by one: a different knot. */
+function nudged(hex: string): string {
+  const b = fingerprintBytes(hex);
+  b[b.length - 1] = ((b[b.length - 1] ?? 0) + 1) & 0xff;
+  return toHex(b).toUpperCase();
+}
+
+function KnotShowcase() {
+  const [hex, setHex] = useState(DEMO_FINGERPRINT);
+  let error: string | undefined;
+  let next = "";
+  let words = "";
+  try {
+    words = knotWords(knotFromFingerprint(fingerprintBytes(hex)));
+    next = nudged(hex);
+  } catch {
+    error = "Type hexadecimal digits, in pairs. The knot is drawn from them.";
+  }
+  return (
+    <>
+      <p className="body">
+        Every key and every sealed item has a knot drawn from its fingerprint, so two people can compare keys by eye.
+        Change one digit and the knot is a different one. The digits stay what to check.
+      </p>
+      <div className={s.row}>
+        <TextField label="Fingerprint (hex)" value={hex} onChange={(e) => setHex(e.target.value)} error={error} />
+      </div>
+      {error ? null : (
+        <div className={s.row}>
+          <figure className={s.knotFig}>
+            <KeyKnot fingerprint={hex} size={160} animate />
+            <figcaption>
+              <span className="mono">{hex.toUpperCase()}</span>
+              <span>{words}</span>
+            </figcaption>
+          </figure>
+          <figure className={s.knotFig}>
+            <KeyKnot fingerprint={next} size={160} />
+            <figcaption>
+              <span className="mono">{next}</span>
+              <span>The same, one byte changed</span>
+            </figcaption>
+          </figure>
+        </div>
+      )}
+      <div className={s.row}>
+        {[24, 32, 48, 64, 96].map((n) => (
+          <figure key={n} className={s.knotFig}>
+            <KeyKnot fingerprint={DEMO_FINGERPRINT} size={n} />
+            <figcaption>{n} px</figcaption>
+          </figure>
+        ))}
+      </div>
+      <div className={s.knotGrid}>
+        {GALLERY.map((g) => (
+          <KeyKnot key={g} fingerprint={g} size={104} />
+        ))}
+      </div>
+    </>
+  );
+}
 
 function Section({ id, title, jp, children }: { id: string; title: string; jp: string; children: ReactNode }) {
   return (
@@ -165,6 +242,7 @@ export function DesignSystem() {
           "colour",
           "type",
           "mascot",
+          "knot",
           "buttons",
           "fields",
           "rows",
@@ -246,6 +324,10 @@ export function DesignSystem() {
             <Hanko rotate={-6}>封</Hanko>
             <Wordmark size={32} />
           </div>
+        </Section>
+
+        <Section id="knot" title="The knot is the key" jp="水引">
+          <KnotShowcase />
         </Section>
 
         <Section id="buttons" title="Buttons" jp="ボタン">
