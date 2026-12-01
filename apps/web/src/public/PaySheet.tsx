@@ -31,23 +31,36 @@ import { explorerTx, fromBaseUnits } from "@mizuhiki/chain";
 import { useAccount } from "@/account/AccountProvider";
 import { mediaUrl } from "@/lib/api";
 import {
+  EXT_NAMES,
   PayFailure,
+  PriceMoved,
   addTip,
+  confirmExt,
+  confirmSwap,
+  extProvider,
   findPayment,
+  payWithExt,
   payWithMizuhiki,
   payWithQorex,
   preparePayment,
   prepareInvoicePayment,
   qorex,
   deliverNote,
+  reviewExt,
   reviewMizuhiki,
+  reviewSwap,
   startManual,
+  type ExtLink,
+  type ExtWalletId,
   type PaidResult,
   type PayMethod,
+  type PayReview,
   type PayStage,
   type PayToken,
   type PreparedPayment,
 } from "@/lib/pay";
+import { swapLines } from "@/lib/swapLines";
+import { ExtWalletGate } from "./ExtWalletGate";
 import s from "./public.module.css";
 import { failureText, PAY_UNKNOWN_TEXT } from "@/lib/failure";
 
@@ -97,27 +110,40 @@ export function PaySheet({
   const [method, setMethod] = useState<PayMethod | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<PreparedPayment | null>(null);
-  const [review, setReview] = useState<{ fee: bigint | null; problem: string | null } | null>(null);
+  const [review, setReview] = useState<PayReview | null>(null);
   const [steps, setSteps] = useState<SealStep[]>([]);
   const [result, setResult] = useState<PaidResult | null>(null);
   const [failure, setFailure] = useState<PayFailure | null>(null);
   const [pass, setPass] = useState("");
   const [unlockErr, setUnlockErr] = useState<string | null>(null);
   const [unlocking, setUnlocking] = useState(false);
-  // "Pay with my Mizuhiki wallet" chosen before the wallet was unlocked: carried out as soon as it is.
-  const [wantMzk, setWantMzk] = useState(false);
+  // "Pay with my Mizuhiki wallet" (or "Pay with QOR") chosen before the wallet was unlocked: carried out as soon as it is.
+  const [wantMzk, setWantMzk] = useState<"mizuhiki" | "swap" | null>(null);
   const [resending, setResending] = useState(false);
   const [hasQorex, setHasQorex] = useState(false);
+  // Keplr and Leap, when installed: the one being connected, and the account ready to pay (its keys live only here).
+  const [exts, setExts] = useState<ExtWalletId[]>([]);
+  const [ext, setExt] = useState<ExtWalletId | null>(null);
+  const [link, setLink] = useState<ExtLink | null>(null);
   const waitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   useEffect(() => {
     if (initialAmount !== undefined) setAmount(initialAmount);
   }, [initialAmount]);
-  // QoreX injects itself after load; look again when the sheet opens.
+  // QoreX, Keplr and Leap inject themselves after load; look again when the sheet opens.
   useEffect(() => {
-    if (!open) return;
-    setHasQorex(!!qorex());
-    const t = setTimeout(() => setHasQorex(!!qorex()), 600);
+    if (!open) {
+      // The post-quantum key made from a recovery code does not outlive the sheet.
+      setExt(null);
+      setLink(null);
+      return;
+    }
+    const look = () => {
+      setHasQorex(!!qorex());
+      setExts((["keplr", "leap"] as const).filter((id) => !!extProvider(id)));
+    };
+    look();
+    const t = setTimeout(look, 600);
     return () => clearTimeout(t);
   }, [open]);
   useEffect(() => () => clearTimeout(waitTimer.current), []);
@@ -125,6 +151,8 @@ export function PaySheet({
   const self = acct.account?.owner.address === owner.address;
   const mzkReady = acct.status === "unlocked" && !!acct.account && !self;
   const decimals = 6;
+  // What the payee is owed in: an invoice names its token; a pay block takes the one chosen on the amount screen.
+  const dueToken: PayToken = invoice ? invoice.token : token;
   const valid = /^\d+(\.\d{1,6})?$/.test(amount) && Number(amount) > 0;
   const totals = useMemo(() => (valid ? addTip(amount, tip, decimals) : null), [amount, tip, valid]);
   const noteReaders = mzkReady ? `Only ${first} and you can read this.` : `Only ${first} can read this.`;
@@ -165,7 +193,7 @@ export function PaySheet({
     setPhase("method");
   };
 
-  const toReview = async (m: PayMethod) => {
+  const toReview = async (m: PayMethod, ready?: ExtLink) => {
     setMethod(m);
     setError(null);
     try {
@@ -177,14 +205,26 @@ export function PaySheet({
             amount,
             tipPercent: tip,
             note,
-            payer: m === "mizuhiki" && mzkReady ? acct.account : undefined,
+            payer: (m === "mizuhiki" || m === "swap") && mzkReady ? acct.account : undefined,
           });
       setPrepared(p);
-      if (m === "mizuhiki" && acct.account) {
+      if ((m === "keplr" || m === "leap") && ready) {
         setReview({ fee: null, problem: null });
         setPhase("review");
         try {
-          setReview(await reviewMizuhiki(acct.account, owner.address, p));
+          setReview(await reviewExt(ready, owner.address, p));
+        } catch (e) {
+          setReview({ fee: null, problem: failureText(e, "The payment could not be checked. Try again.") });
+        }
+      } else if ((m === "mizuhiki" || m === "swap") && acct.account) {
+        setReview({ fee: null, problem: null });
+        setPhase("review");
+        try {
+          setReview(
+            m === "swap"
+              ? await reviewSwap(acct.account, owner.address, p)
+              : await reviewMizuhiki(acct.account, owner.address, p),
+          );
         } catch (e) {
           setReview({ fee: null, problem: failureText(e, "The fee could not be worked out. Try again.") });
         }
@@ -201,7 +241,17 @@ export function PaySheet({
   const runPay = async () => {
     if (!prepared || !method) return;
     const order: { k: PayStage; label: string }[] = [
-      { k: "signing", label: method === "qorex" ? "Waiting for you in QoreX" : "Signing with your post-quantum key" },
+      {
+        k: "signing",
+        label:
+          method === "qorex"
+            ? "Waiting for you in QoreX"
+            : method === "keplr" || method === "leap"
+              ? `Checking the price, waiting for you in ${EXT_NAMES[method]}`
+              : method === "swap"
+                ? "Checking the price, signing the swap and payment"
+                : "Signing with your post-quantum key",
+      },
       { k: "submitted", label: "Submitted to QoreChain" },
       { k: "confirmed", label: "Confirmed on QoreChain" },
       ...(prepared.note ? [{ k: "note" as const, label: "Delivering your sealed note" }] : []),
@@ -214,14 +264,22 @@ export function PaySheet({
     setPhase("sending");
     try {
       const common = { owner: owner.address, ownerName: owner.name, p: prepared, onStage: (st: PayStage) => mark(st) };
+      const swap =
+        method === "swap" && acct.account && review?.swap
+          ? await confirmSwap(acct.account, owner.address, prepared, review.swap)
+          : (method === "keplr" || method === "leap") && link
+            ? await confirmExt(link, owner.address, prepared, review?.swap ?? null)
+            : null;
       const r =
         method === "qorex"
           ? await payWithQorex(common)
-          : acct.account
-            ? await payWithMizuhiki({ ...common, account: acct.account })
-            : (() => {
-                throw new PayFailure("Unlock your Mizuhiki wallet first. No money moved.", "no");
-              })();
+          : (method === "keplr" || method === "leap") && link
+            ? await payWithExt({ ...common, link, swap })
+            : acct.account
+              ? await payWithMizuhiki({ ...common, account: acct.account, swap })
+              : (() => {
+                  throw new PayFailure("Unlock your Mizuhiki wallet first. No money moved.", "no");
+                })();
       setSteps(
         order.map((o) => ({ label: o.label, state: o.k === "note" && r.noteDelivered === false ? "failed" : "done" })),
       );
@@ -229,6 +287,8 @@ export function PaySheet({
       onPaid?.(r);
       setPhase("done");
     } catch (e) {
+      // The price moved: the review shows the new numbers when the person goes back to it.
+      if (e instanceof PriceMoved) setReview(e.review);
       setFailure(e instanceof PayFailure ? e : new PayFailure(PAY_UNKNOWN_TEXT, "unknown"));
       setPhase("failed");
     }
@@ -263,22 +323,23 @@ export function PaySheet({
       await acct.unlock(pass);
       setPass("");
     } catch (e) {
-      setWantMzk(false);
+      setWantMzk(null);
       setUnlockErr(failureText(e, "That passphrase did not unlock this device."));
     } finally {
       setUnlocking(false);
     }
   };
-  const chooseMzk = () => {
+  const chooseWallet = (m: "mizuhiki" | "swap") => {
     if (self) return;
-    if (mzkReady) return void toReview("mizuhiki");
+    if (mzkReady) return void toReview(m);
     if (acct.status !== "locked") return;
-    setWantMzk(true);
+    setWantMzk(m);
     if (!unlocking) document.getElementById(PASS_FIELD)?.focus();
   };
   const continueMzk = useEffectEvent(() => {
-    setWantMzk(false);
-    void toReview("mizuhiki");
+    const m = wantMzk;
+    setWantMzk(null);
+    if (m) void toReview(m);
   });
   useEffect(() => {
     if (wantMzk && mzkReady && phase === "method") continueMzk();
@@ -419,7 +480,7 @@ export function PaySheet({
             />
             <ChoiceCard
               selected={false}
-              onSelect={chooseMzk}
+              onSelect={() => chooseWallet("mizuhiki")}
               title="Pay with my Mizuhiki wallet"
               detail={
                 self
@@ -429,7 +490,7 @@ export function PaySheet({
                     : acct.status === "locked"
                       ? unlocking
                         ? "Unlocking your wallet. This continues by itself."
-                        : wantMzk
+                        : wantMzk === "mizuhiki"
                           ? "Type your device passphrase below; this continues once it unlocks."
                           : "Unlock Mizuhiki on this device first."
                       : "Needs a Mizuhiki account on this device."
@@ -437,6 +498,42 @@ export function PaySheet({
               icon={<Icon name="key" />}
               tone="sakura"
             />
+            {dueToken === "fUSD" ? (
+              <ChoiceCard
+                selected={false}
+                onSelect={() => chooseWallet("swap")}
+                title="Pay with QOR"
+                detail={
+                  self
+                    ? "This is your own page."
+                    : acct.status === "none"
+                      ? "Needs a Mizuhiki account on this device."
+                      : acct.status === "locked" && unlocking
+                        ? "Unlocking your wallet. This continues by itself."
+                        : acct.status === "locked" && wantMzk === "swap"
+                          ? "Type your device passphrase below; this continues once it unlocks."
+                          : `Swaps your test QOR into the dollars due and pays, in one signed step.${mzkReady ? "" : " Unlock Mizuhiki first."}`
+                }
+                icon={<Icon name="refresh" />}
+                tone="matcha"
+              />
+            ) : null}
+            {exts.map((id) => (
+              <ChoiceCard
+                key={id}
+                selected={ext === id}
+                onSelect={() => {
+                  setExt(id);
+                  if (link?.id === id) void toReview(id, link);
+                }}
+                title={`Pay with ${EXT_NAMES[id]}`}
+                detail={`${EXT_NAMES[id]} signs it. ${
+                  dueToken === "fUSD" ? "Swaps QOR into the dollars due if the account has none. " : ""
+                }Needs a one-time post-quantum setup.`}
+                icon={<Icon name="wallet" />}
+                tone="fuji"
+              />
+            ))}
             <ChoiceCard
               selected={false}
               onSelect={() => void toReview("manual")}
@@ -446,6 +543,16 @@ export function PaySheet({
               tone="butter"
             />
           </div>
+          {ext && link?.id !== ext ? (
+            <ExtWalletGate
+              key={ext}
+              id={ext}
+              onReady={(l) => {
+                setLink(l);
+                void toReview(l.id, l);
+              }}
+            />
+          ) : null}
           {acct.status === "locked" && !self ? (
             <form
               className={s.unlock}
@@ -498,12 +605,27 @@ export function PaySheet({
               <dt>Total</dt>
               <dd>
                 {prepared.total} {prepared.token}
+                {method === "swap" || ((method === "keplr" || method === "leap") && (review?.swap?.buy ?? 0n) > 0n) ? (
+                  <small>{first} receives exactly this, in fUSD.</small>
+                ) : null}
               </dd>
             </div>
+            {(method === "swap" || ((method === "keplr" || method === "leap") && (review?.swap?.buy ?? 0n) > 0n)) &&
+            review?.swap
+              ? swapLines(review.swap).map((l) => (
+                  <div key={l.term}>
+                    <dt>{l.term}</dt>
+                    <dd>
+                      {l.value}
+                      {l.note ? <small>{l.note}</small> : null}
+                    </dd>
+                  </div>
+                ))
+              : null}
             <div>
               <dt>Network fee</dt>
               <dd>
-                {method === "mizuhiki"
+                {method === "mizuhiki" || method === "swap" || method === "keplr" || method === "leap"
                   ? review?.fee !== null && review?.fee !== undefined
                     ? `${fromBaseUnits(review.fee, 6)} QOR`
                     : "Working it out…"
@@ -548,6 +670,11 @@ export function PaySheet({
             </p>
           ) : null}
           {review?.problem ? <Oops title="Can't pay this way">{review.problem}</Oops> : null}
+          {method === "mizuhiki" && review?.swapHint ? (
+            <Button variant="line" icon="refresh" onClick={() => void toReview("swap")}>
+              Pay with QOR instead
+            </Button>
+          ) : null}
           <div className={s.row}>
             <Button variant="line" icon="back" onClick={() => setPhase("method")}>
               Back
@@ -563,11 +690,16 @@ export function PaySheet({
                 className={s.grow}
                 icon="coin"
                 disabled={
-                  !!review?.problem || (method === "mizuhiki" && (review?.fee === null || review?.fee === undefined))
+                  !!review?.problem ||
+                  ((method === "mizuhiki" || method === "swap" || method === "keplr" || method === "leap") &&
+                    (review?.fee === null || review?.fee === undefined))
                 }
                 onClick={() => void runPay()}
               >
-                Pay {prepared.total} {prepared.token}
+                {(method === "swap" || method === "keplr" || method === "leap") && review?.swap && review.swap.buy > 0n
+                  ? "Swap and pay"
+                  : "Pay"}{" "}
+                {prepared.total} {prepared.token}
               </Button>
             )}
           </div>
@@ -630,6 +762,14 @@ export function PaySheet({
               lines={[
                 { term: "Amount", value: `${prepared.total} ${prepared.token}` },
                 { term: "To", value: `@${owner.name}` },
+                ...(result.swapped
+                  ? [
+                      {
+                        term: "Swapped",
+                        value: `${fromBaseUnits(BigInt(result.swapped.qor), 6)} QOR → ${fromBaseUnits(BigInt(result.swapped.fusd), 6)} fUSD`,
+                      },
+                    ]
+                  : []),
                 { term: "Reference", value: prepared.ref },
                 {
                   term: "Note",

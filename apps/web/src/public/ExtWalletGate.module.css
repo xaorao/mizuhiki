@@ -1,0 +1,88 @@
+/* The Keplr / Leap connection step inside the pay sheet and the shop's pay panel (Win plan W2.2). */
+.gate {
+  display: grid;
+  gap: 12px;
+  border: 2px dashed var(--sora);
+  border-radius: 18px;
+  padding: 14px;
+  background: var(--wash-sky);
+  animation: mz-pop-in 0.25s var(--ease-pop);
+}
+.gate h3 {
+  margin: 0;
+  font-family: var(--font-round);
+  font-weight: 900;
+  font-size: 17px;
+}
+.gate p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+}
+.gate a {
+  color: var(--cord-text);
+  font-weight: 700;
+}
+.wait {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+.spin {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 3px solid var(--rule);
+  border-top-color: var(--cord);
+  animation: mz-gate-spin 0.9s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation-duration: 2.4s;
+  }
+}
+.codeBox {
+  display: grid;
+  gap: 8px;
+  border: var(--line) solid var(--ink);
+  border-radius: 14px;
+  background: var(--white);
+  padding: 12px 14px;
+}
+.saved {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.saved input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin-top: 1px;
+  accent-color: var(--cord);
+}
+.row {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+@keyframes mz-pop-in {
+  from {
+    transform: translateY(6px) scale(0.97);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+@keyframes mz-gate-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

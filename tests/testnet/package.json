@@ -13,7 +13,9 @@
     "drill": "tsx src/qday-drill.live.ts",
     "deploy:v2": "tsx src/deploy-v2.ts",
     "verify:contracts": "tsx src/verify-contracts.ts",
-    "cutover:v2": "tsx src/cutover-v2.ts"
+    "cutover:v2": "tsx src/cutover-v2.ts",
+    "pay-swap:live": "tsx src/pay-swap.live.ts",
+    "pay-ext:live": "tsx src/pay-ext.live.ts"
   },
   "dependencies": {
     "@mizuhiki/chain": "workspace:*",

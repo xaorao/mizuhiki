@@ -20,3 +20,5 @@ export * from "./onchain";
 export * from "./pagefloor";
 export * from "./notes";
 export * from "./attack";
+export * from "./amm";
+export * from "./extwallet";

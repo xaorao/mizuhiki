@@ -25,17 +25,26 @@ import {
 } from "@mizuhiki/core";
 import {
   ChainError,
+  DENOMS,
   NETWORK,
   balanceOf,
   denomBySymbol,
   fromBaseUnits,
   estimateTx,
+  extFee,
   getTx,
   msgSend,
+  planSwapPay,
   resolveOwner,
   sendTx,
+  sendViaWallet,
+  swapFillOf,
   toBaseUnits,
   type Denom,
+  type ExtPqKey,
+  type ExtSession,
+  type ExtWallet,
+  type SwapPlan,
 } from "@mizuhiki/chain";
 import { getQorexNative, type QorexNativeProvider } from "@qorechain/qorex-types";
 import type { Account } from "@/account/AccountProvider";
@@ -45,7 +54,14 @@ import { idb } from "@/lib/idb";
 import { PAY_UNKNOWN_TEXT } from "@/lib/failure";
 
 export type PayToken = "fUSD" | "QOR";
-export type PayMethod = "mizuhiki" | "qorex" | "manual";
+/**
+ * "swap": the Mizuhiki wallet pays dollars it does not hold by swapping QOR for them in the same transaction.
+ * "keplr" and "leap": those extensions pay through QoreChain's wallet adapter (chain/extwallet.ts), swapping the same way
+ * when the account lacks the dollars due.
+ */
+export type PayMethod = "mizuhiki" | "swap" | "qorex" | "manual" | "keplr" | "leap";
+export type ExtWalletId = "keplr" | "leap";
+export const EXT_NAMES: Record<ExtWalletId, string> = { keplr: "Keplr", leap: "Leap" };
 
 export interface PayNotePayload {
   v: 1;
@@ -270,12 +286,18 @@ export function qorex(): QorexNativeProvider | undefined {
   return q && q.capabilities.includes("signAndBroadcast") ? q : undefined;
 }
 
+/** What a review screen shows before anything is signed: the network fee, why paying this way is not possible (if so), the swap. */
+export interface PayReview {
+  fee: bigint | null;
+  problem: string | null;
+  /** Set when the wallet is short of dollars the page asks for and QOR could cover them: the screen offers the swap. */
+  swapHint?: boolean;
+  /** The swap that will be signed, for the "swap" method; its `buy` is 0 when the wallet already holds enough. */
+  swap?: SwapPlan | null;
+}
+
 /** What the Mizuhiki wallet would pay: balance check and the simulated network fee. */
-export async function reviewMizuhiki(
-  account: Account,
-  to: string,
-  p: PreparedPayment,
-): Promise<{ fee: bigint | null; problem: string | null }> {
+export async function reviewMizuhiki(account: Account, to: string, p: PreparedPayment): Promise<PayReview> {
   const [balance, qor] = await Promise.all([
     balanceOf(account.owner.address, p.denom.denom),
     balanceOf(account.owner.address, "uqor"),
@@ -286,6 +308,7 @@ export async function reviewMizuhiki(
     return {
       fee: null,
       problem: `Your Mizuhiki wallet has ${fromBaseUnits(balance, p.denom.decimals)} ${p.token}. Add funds or pay another way. Nothing was sent.`,
+      swapHint: p.denom.denom === DENOMS.fUSD.denom && qor > 0n,
     };
   const { fee } = await estimateTx(account.owner, [msgSend(account.owner.address, to, p.denom.denom, p.units)], p.memo);
   const needQor = p.denom.denom === "uqor" ? p.units + fee : fee;
@@ -300,13 +323,153 @@ export async function reviewMizuhiki(
   return { fee, problem: null };
 }
 
+/**
+ * What paying with QOR would do, for the review screen: the swap quoted by the chain, the most it may cost, the network
+ * fee of the whole transaction (simulated, nothing sent) and whether the wallet's QOR covers that most.
+ */
+export async function reviewSwap(account: Account, to: string, p: PreparedPayment): Promise<PayReview> {
+  if (p.denom.denom !== DENOMS.fUSD.denom)
+    return { fee: null, problem: "Swapping is for payments in dollars (fUSD). Nothing was sent.", swap: null };
+  try {
+    const plan = await planSwapPay({ payer: account.owner.address, to, due: p.units });
+    const [{ fee }, qor] = await Promise.all([
+      estimateTx(account.owner, plan.messages, p.memo),
+      balanceOf(account.owner.address, DENOMS.QOR.denom),
+    ]);
+    const need = plan.maxIn + fee;
+    if (qor < need)
+      return {
+        fee,
+        swap: plan,
+        problem:
+          plan.buy === 0n
+            ? `Your Mizuhiki wallet has ${fromBaseUnits(qor, 6)} QOR, not enough for the ${fromBaseUnits(fee, 6)} QOR network fee. Nothing was sent.`
+            : `Your Mizuhiki wallet has ${fromBaseUnits(qor, 6)} QOR. This payment needs up to ${fromBaseUnits(need, 6)} QOR: the swap's limit of ${fromBaseUnits(plan.maxIn, 6)} plus the ${fromBaseUnits(fee, 6)} QOR network fee. Nothing was sent.`,
+      };
+    return { fee, swap: plan, problem: null };
+  } catch (e) {
+    if (e instanceof ChainError) return { fee: null, swap: null, problem: e.message };
+    throw e;
+  }
+}
+
+/** The price moved while the review was open: carries the new review, so the screen can show it. */
+export class PriceMoved extends PayFailure {
+  readonly review: PayReview;
+  constructor(review: PayReview, message: string) {
+    super(message, "no");
+    this.review = review;
+  }
+}
+
+/**
+ * Right before signing: ask the chain again. The person agreed to at most `shown.maxIn`; if the swap now needs more
+ * than that, nothing is sent and the new numbers go back to the review. A lower price signs the lower limit.
+ */
+export function notWorse(fresh: PayReview, shown: SwapPlan): SwapPlan {
+  if (fresh.problem || !fresh.swap)
+    throw new PayFailure(fresh.problem ?? "The swap could not be checked. Nothing was sent.", "no");
+  if (fresh.swap.maxIn > shown.maxIn)
+    throw new PriceMoved(
+      fresh,
+      `The swap price moved while you were reviewing: the most it can now cost is ${fromBaseUnits(fresh.swap.maxIn, 6)} QOR, above the ${fromBaseUnits(shown.maxIn, 6)} QOR you were shown. Nothing was sent. Check the new numbers and pay again.`,
+    );
+  return fresh.swap;
+}
+export async function confirmSwap(
+  account: Account,
+  to: string,
+  p: PreparedPayment,
+  shown: SwapPlan,
+): Promise<SwapPlan> {
+  return notWorse(await reviewSwap(account, to, p), shown);
+}
+
+// ---- Keplr and Leap, through the wallet adapter ---------------------------------------------------------------------
+
+/** A connected wallet account that can pay: the wallet, its classical key, and the post-quantum key from the recovery code. */
+export interface ExtLink {
+  id: ExtWalletId;
+  wallet: ExtWallet;
+  session: ExtSession;
+  key: ExtPqKey;
+}
+
+/** The extension in this browser, if there is one (`window.keplr`, `window.leap`). */
+export function extProvider(id: ExtWalletId): ExtWallet | undefined {
+  if (typeof window === "undefined") return undefined;
+  const w = (window as unknown as Record<ExtWalletId, ExtWallet | undefined>)[id];
+  return w && typeof w.signDirect === "function" && typeof w.enable === "function" ? w : undefined;
+}
+
+/**
+ * What paying from the wallet account would do: dollars are bought with QOR only for what the account lacks (the same
+ * swap as the Mizuhiki wallet), a QOR payment is sent as it is. The network fee is the fixed one the wallet signs.
+ */
+export async function reviewExt(link: ExtLink, to: string, p: PreparedPayment): Promise<PayReview> {
+  const fee = extFee();
+  const who = EXT_NAMES[link.id];
+  const qor = await balanceOf(link.session.address, DENOMS.QOR.denom);
+  if (p.denom.denom === DENOMS.QOR.denom) {
+    const need = p.units + fee;
+    return qor < need
+      ? {
+          fee,
+          swap: null,
+          problem: `Your ${who} account has ${fromBaseUnits(qor, 6)} QOR, not enough for ${fromBaseUnits(p.units, 6)} QOR plus the ${fromBaseUnits(fee, 6)} QOR network fee. Nothing was sent.`,
+        }
+      : { fee, swap: null, problem: null };
+  }
+  if (p.denom.denom !== DENOMS.fUSD.denom)
+    return { fee: null, swap: null, problem: "That token cannot be paid from here. Nothing was sent." };
+  try {
+    const plan = await planSwapPay({ payer: link.session.address, to, due: p.units });
+    const need = plan.maxIn + fee;
+    if (qor < need)
+      return {
+        fee,
+        swap: plan,
+        problem:
+          plan.buy === 0n
+            ? `Your ${who} account has ${fromBaseUnits(qor, 6)} QOR, not enough for the ${fromBaseUnits(fee, 6)} QOR network fee. Nothing was sent.`
+            : `Your ${who} account has ${fromBaseUnits(qor, 6)} QOR. This payment needs up to ${fromBaseUnits(need, 6)} QOR: the swap's limit of ${fromBaseUnits(plan.maxIn, 6)} plus the ${fromBaseUnits(fee, 6)} QOR network fee. Nothing was sent.`,
+      };
+    return { fee, swap: plan, problem: null };
+  } catch (e) {
+    if (e instanceof ChainError) return { fee: null, swap: null, problem: e.message };
+    throw e;
+  }
+}
+
+/** Right before the wallet is asked: the price again; a payment that now costs more than was shown stops here. */
+export async function confirmExt(
+  link: ExtLink,
+  to: string,
+  p: PreparedPayment,
+  shown: SwapPlan | null,
+): Promise<SwapPlan | null> {
+  const fresh = await reviewExt(link, to, p);
+  if (!shown) {
+    if (fresh.problem) throw new PayFailure(fresh.problem, "no");
+    return fresh.swap?.buy ? fresh.swap : null;
+  }
+  return notWorse(fresh, shown);
+}
+
 export interface PaidResult {
   txHash: string;
   height: string;
   from: string;
   fee: string | null;
   noteDelivered: boolean | null;
+  /** What the pool actually did for a swap-and-pay, read from the committed transaction (base units). */
+  swapped?: { qor: string; fusd: string } | null;
 }
+
+const swappedOf = (tx: Parameters<typeof swapFillOf>[0], from: string): { qor: string; fusd: string } | null => {
+  const fill = swapFillOf(tx, from);
+  return fill ? { qor: fill.amountIn.toString(), fusd: fill.amountOut.toString() } : null;
+};
 
 async function afterPaid(args: {
   owner: string;
@@ -340,13 +503,15 @@ export async function payWithMizuhiki(args: {
   owner: string;
   ownerName: string;
   p: PreparedPayment;
+  /** Pay with QOR: the swap and the payment, as planned and shown (confirmSwap). Left out, only the payment is sent. */
+  swap?: SwapPlan | null;
   onStage: (s: PayStage, txHash?: string) => void;
 }): Promise<PaidResult> {
   try {
     args.onStage("signing");
     const r = await sendTx(
       args.account.owner,
-      [msgSend(args.account.owner.address, args.owner, args.p.denom.denom, args.p.units)],
+      args.swap?.messages ?? [msgSend(args.account.owner.address, args.owner, args.p.denom.denom, args.p.units)],
       args.p.memo,
       {
         onStage: (st, h) => {
@@ -368,6 +533,7 @@ export async function payWithMizuhiki(args: {
       from: args.account.owner.address,
       fee: r.fee.toString(),
       noteDelivered,
+      swapped: args.swap && args.swap.buy > 0n ? swappedOf(r.tx, args.account.owner.address) : null,
     };
   } catch (e) {
     throw asFailure(e);
@@ -421,6 +587,46 @@ export async function payWithQorex(args: {
   } catch (e) {
     const f = asFailure(e);
     throw txHash && !f.txHash ? new PayFailure(f.message, f.moved === "no" ? "unknown" : f.moved, txHash) : f;
+  }
+}
+
+/** Pay from a Keplr or Leap account: the wallet signs the classical half, this page the post-quantum half (the adapter). */
+export async function payWithExt(args: {
+  link: ExtLink;
+  owner: string;
+  ownerName: string;
+  p: PreparedPayment;
+  /** The swap as reviewed and confirmed; left out, only the payment is sent. */
+  swap?: SwapPlan | null;
+  onStage: (s: PayStage, txHash?: string) => void;
+}): Promise<PaidResult> {
+  const { link, p } = args;
+  try {
+    const messages = args.swap?.messages ?? [msgSend(link.session.address, args.owner, p.denom.denom, p.units)];
+    const r = await sendViaWallet(link.wallet, link.session, link.key, messages, p.memo, {
+      onStage: (st, h) => {
+        if (st === "signing") args.onStage("signing");
+        if (st === "submitted") args.onStage("submitted", h);
+        if (st === "confirmed") args.onStage("confirmed", h);
+      },
+    });
+    const noteDelivered = await afterPaid({
+      owner: args.owner,
+      ownerName: args.ownerName,
+      p,
+      txHash: r.txHash,
+      onStage: args.onStage,
+    });
+    return {
+      txHash: r.txHash,
+      height: r.height.toString(),
+      from: link.session.address,
+      fee: r.fee.toString(),
+      noteDelivered,
+      swapped: args.swap && args.swap.buy > 0n ? swappedOf(r.tx, link.session.address) : null,
+    };
+  } catch (e) {
+    throw asFailure(e);
   }
 }
 

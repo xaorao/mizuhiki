@@ -853,6 +853,90 @@ before they compare digits. It is a picture to compare at a glance, not a check:
   footer and `/onchain` show the knot of the fingerprint a QoreChain read made by the test returns; one changed byte
   draws another knot; reduced motion stops the tying; zero console errors.
 
+## 8p. Pay with QOR (Win plan W2.2)
+
+Read from the AMM page (docs.qorechain.io/architecture/amm, `llms.txt`), the SDK's proto
+(`repos/qorechain-sdk/proto/qorechain/amm/v1/tx.proto`, `query.proto`), `repos/qorechain-core/x/amm` (message
+validation, error registry; the keeper in the public core build is a stub, so swap behaviour was settled on testnet),
+`repos/qorechain-wallet-adapter` (0.6.0, the npm release) and QoreSign's `registration.ts`. Every number below was read
+from `qorechain-diana` with the REST routes the page lists, or measured by the live scripts.
+
+- **One transaction, two messages.** A payer who holds QOR but not the fUSD an invoice, order or pay link asks for sends
+  `MsgSwapExactOut` (`/qorechain.amm.v1.MsgSwapExactOut`: sender, pool_id, denom_in, token_out, max_in) and then the
+  usual `MsgSend` of exactly the amount due, with the payment memo. A Cosmos transaction is atomic: tx
+  `78BA6793...E46B` swaps and then fails its payment, is committed with code 5 (insufficient funds, message index 1),
+  and the chain shows no swap, no fUSD moved and only the 0.04 QOR fee spent.
+- **Exact-out, not exact-in.** The payee receives exactly the amount due, so the invoice, the order's `paidOnChain`
+  sum and `/pay/:owner/:ref` all see what they always see. The payer's cost is capped by `max_in`: the chain's quote
+  plus 1%, rounded up, shown before signing as "At most", and enforced by the pool (the whole transaction fails with
+  `amm` "slippage tolerance exceeded" when the price is past it). "Minimum received" is the exact amount. Only the
+  shortfall is bought: a payer who holds part of the fUSD swaps the rest.
+- **The pool.** `pool_by_denoms` finds the uqor / fUSD pool (pool 2: constant product, `swap_fee_bps` 30 taken from the
+  input and included in the quote's `amount_in`, `max_swap_impact_bps` 500). It is shared and traded, so its price
+  moves between reads, and it is small (about 177 fUSD of reserve), so one swap can buy about 8 to 9 fUSD: above that
+  the chain refuses with "impact N bps over the pool price, cap 500 bps". The screen then says how much the pool can
+  take at once and sends nothing. No pool, a paused pool, a switched-off module and a pool too small are each their own
+  sentence (`planSwapPay`, `explainRefusal`).
+- **The quote is the chain's; the curve is checked against it.** `quote/exact_out` is what is shown and signed.
+  `packages/chain/src/amm.ts` also holds the constant-product curve (`ceil(ceil(Rin*out/(Rout-out))*10000/(10000-fee))`,
+  the fee `ceil(in*30/10000)`, the impact `ceil(10000*(1-marginal/execution))`), which reproduces seven recorded
+  quotes and the four refusals exactly (`test/amm.test.ts`); it only sizes what the pool can take, for the message.
+- **Asked again before signing.** The review quotes and simulates the whole transaction (gas about 310,000, fee about
+  0.03 QOR). Right before signing the screen quotes again (`confirmSwap`): if the most it can now cost is above the
+  limit the person saw, nothing is sent and the new numbers replace the old ones. A lower price signs the lower limit.
+  The balance check is against the limit plus the fee, so a payer is never signed up for a swap their QOR might not cover.
+- **What the receipt says comes from the chain.** `swapFillOf` reads the pool's `amm_swap` event from the committed
+  transaction (amount in, amount out): the receipt's "Swapped X QOR to Y fUSD" is what the pool took, not what was quoted.
+- **Nothing else changed.** The indexer reads every `MsgSend` in a transaction by message index, the shop's
+  `paidOnChain` loops over all messages, and `/pay/:owner/:ref` reads the indexed rows, so a transaction whose first
+  message is a swap is read exactly like any other payment: checked on testnet for a pay link, an invoice (Paid on the
+  payer's page and in the owner's list) and a shop order.
+- **Where it is offered.** "Pay with QOR" is a method wherever fUSD is due: the pay sheet (pay links and invoices) and the
+  shop's pay panel (checkout and order pages). A wallet short of fUSD that picks "Pay with my Mizuhiki wallet" is offered
+  the swap in the message that says so. QOR payments never show it.
+
+### Keplr and Leap, through the official wallet adapter
+
+- **The split.** QoreChain wants an ML-DSA-87 signature in the body and a classical one over it. Keplr and Leap can only
+  make `SIGN_MODE_DIRECT`, so `@qorechain/wallet-adapter`'s `QoreChainSigner` puts the ML-DSA-87 layer into the body
+  first and the wallet signs that body as it would any other. The account is a plain secp256k1 account (a Cosmos
+  address, `/cosmos.crypto.secp256k1.PubKey`), not an Ethereum-style one; Ledger and Ethereum-style keys are refused
+  with a sentence, before anything is sent.
+- **The post-quantum key comes from a recovery code, not from the wallet.** The adapter withdrew the wallet-signature
+  derivation in 0.3.0 (a signature a page can ask for twice is not a secret). The page makes a random recovery code
+  (`generatePqcRecoveryCode`: 256 bits, checksummed, bound to the address), shows it once, and registers the key with a
+  classical-only `MsgRegisterPQCKeyV2` the wallet signs (the one message a classical key may send; gas used 279,706 of
+  500,000). A returning account types the code back; it must make exactly the registered key, or it is refused. The
+  code and the key stay in memory for the open sheet and are never stored or sent. Lost code: the account cannot pay
+  from here, and the screen says so before the key is registered.
+- **What the wallet signed must be what was asked.** The page asks Keplr not to let the person change the fee or the
+  memo (`preferNoSetFee`, `preferNoSetMemo`) and checks that the document it got back is byte for byte the one it sent:
+  an edited fee or memo would no longer match the post-quantum layer, so it is refused with nothing sent. A wallet that
+  declines is a person's choice and says "No money moved". Gas is fixed at 400,000 (fee 0.04 QOR; the swap-and-pay
+  used 268,117, a plain payment 167,472).
+- **The adapter is loaded when it is needed** (`import()` in `extwallet.ts`), like the SDK, so no page pays for it.
+
+### Tests
+
+- `packages/chain/test/amm.test.ts` (curve against the chain's quotes, the cap, `max_in`, the message against the SDK's
+  own encoding, the plan in every state, `swapFillOf`), `refusal.test.ts` (the pool's refusals), `extwallet.test.ts`
+  (the hybrid transaction the adapter builds, verified with QoreSign's own verifier for both halves, and every way a wallet
+  can misbehave), `apps/web/test/unit/swapLines.test.ts`, `paySwap.test.ts`.
+- `pnpm --filter @mizuhiki/testnet pay-swap:live` (QOR-only payer, partial holder, the atomic failure, the refusals) and
+  `pay-ext:live` (registration from a recovery code, swap-and-pay and a plain payment through the adapter): real
+  transactions, each judged on balances, committed messages and events.
+- `tests/e2e/specs/payswap.spec.ts` (pay link, invoice, shop checkout) and `payext.spec.ts` (Keplr), desktop and phone.
+
+### Not covered
+
+- The real Keplr and Leap extensions are not driven (they cannot be installed in a test browser here). A stand-in
+  injected as `window.keplr` answers `enable`, `experimentalSuggestChain`, `getKey` and `signDirect` as Keplr's API
+  documents and signs for real; the page, the adapter, the transaction and QoreChain are real. Leap uses the same
+  interface (`window.leap`) and is not run separately.
+- QoreX does not offer the swap: its extension has no swap screen and how it shows an AMM message is not verified.
+- The price is the pool's: a shared test pool, with no value. The quote comes from the same public REST host as balances;
+  `max_in` bounds what a wrong quote could cost, and the receipt is read back from the chain.
+
 ## 9. Sources behind the facts used here
 
 - QoreSign 0.2.0 source: `repos/qoresign/packages/ts/src` (`sign.ts`, `message.ts`, `network.ts`, `siwq.ts`).
@@ -860,3 +944,5 @@ before they compare digits. It is a picture to compare at a glance, not a check:
 - EVM window rules: `repos/qorechain-sdk/packages/ts/src/pqc/evm-window.ts` (nonce advance, `maxValue` includes fees, 17,280-block cap, rotation closes the window).
 - QoreX page API: the `integrate-qorex` skill and `repos/qorex-integrations`.
 - Live chain facts: spec section 10 (transactions listed there); `get_chain_info` on testnet (sign-bytes v2, PQC precompiles active, min gas price 0.1 uqor).
+- AMM: docs.qorechain.io/architecture/amm; `repos/qorechain-sdk/proto/qorechain/amm/v1`; `repos/qorechain-core/x/amm`.
+- Wallet adapter 0.6.0: `repos/qorechain-wallet-adapter` (README, `src/index.js`, `src/recovery.js`, `src/signbytes.js`).

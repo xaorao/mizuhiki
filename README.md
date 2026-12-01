@@ -135,7 +135,7 @@ Twelve blocks can go on a page; each one that takes something in seals it before
 
 | Block              | What people can do                                                                               |
 | ------------------ | ------------------------------------------------------------------------------------------------ |
-| Pay me             | Any amount in test QOR or test dollars, with a note only you (and the payer) can read            |
+| Pay me             | Test QOR or test dollars, with a sealed note; a payer with only QOR swaps and pays in one step   |
 | Invoices           | Line items sealed to you, your client and your accountant; paid status read from the chain       |
 | Messages and files | Notes and files (500 MB each by default, up to 2 GB), sealed before upload; no account to send   |
 | File requests      | Ask for documents (up to 2 GB each), sealed on the way in                                        |
