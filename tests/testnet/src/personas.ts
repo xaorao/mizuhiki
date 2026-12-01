@@ -84,6 +84,15 @@ export async function ensurePersona(
   return out;
 }
 
+/**
+ * A stored persona's account keys, or undefined when this machine holds none under the label. Never creates one,
+ * funds one or touches the chain: for a reader that must not have side effects (the live watcher).
+ */
+export function storedPersona(label: string): Persona | undefined {
+  const entry = load()[label];
+  return entry ? persona(entry.phrase, label) : undefined;
+}
+
 /** Every stored persona that has a name: labels and names only (the phrases stay in the file). */
 export function namedPersonas(): { label: string; name: string }[] {
   return Object.entries(load())

@@ -113,8 +113,9 @@ QoreChain faucet for the first test QOR unless you provision the starter sponsor
    test QOR and fUSD, whose classical key is in the repository and whose ML-DSA-87 key is not. With that key alone the
    chain refuses to move anything, and our contracts refuse to act in its name. CI runs the same command on every push.
 
-Paying with the QoreX extension: QoreX starts on mainnet. To use it here, tap the version number at the bottom of QoreX
-seven times, then choose **Switch to testnet (diana)**. If you forget, the payment screen says so and nothing is sent.
+Paying with QoreX: QoreX starts on mainnet. To use it here, in the app open **Settings** and turn on **Use testnet
+(developers)**; in the extension, tap the version number at the bottom seven times, then choose **Switch to testnet
+(diana)**. If you forget, the payment screen says so and nothing is sent.
 
 ## Encrypted Apps requirements, and where each is met
 
@@ -206,6 +207,8 @@ product moved.
 | [SECURITY_REVIEW.md](SECURITY_REVIEW.md) | The contract review: Slither, a manual review, the auditor's findings and the attacker tests        |
 | [docs/cbom](docs/cbom/README.md)         | Cryptography bill of materials (CycloneDX 1.6, made with QoreScan) and the crypto-agility statement |
 | [AI_USAGE.md](AI_USAGE.md)               | How the product was built with an AI agent: who decided what, how the work was checked              |
+| [docs/DEMO.md](docs/DEMO.md)             | The three-minute live demo, beat by beat with a fallback for each, rehearsed as an end-to-end test  |
+| [docs/WATCH.md](docs/WATCH.md)           | The watcher that checks the live site, the API and the chain on a schedule, and how it alerts       |
 
 ## Reports to QoreChain
 
@@ -301,9 +304,36 @@ pnpm test:e2e           # Playwright against the dev server
 pnpm test:e2e:prod      # the whole suite against a production build (stop the dev web server first)
 ```
 
+The three-minute live demo is an end-to-end test too (`pnpm --filter @mizuhiki/e2e exec playwright test specs/demo-script.spec.ts`, against the live site): it reads [docs/DEMO.md](docs/DEMO.md) and checks every beat, its cutoff and its fallback. `pnpm watch:live` runs the [live watcher](docs/WATCH.md) once.
+
 The product tour's screens are made by a script too: `pnpm --filter @mizuhiki/e2e demo:tour` drives every feature on the demo accounts against testnet, then `node tools/tour-images.mjs` turns the screenshots into the `/tour` page's images.
 
 The integration and end-to-end suites make real testnet transactions. They fund disposable accounts from a testnet-only wallet read from `~/.secrets/qorechain/testnet-wallet.env` (one `QORE_MNEMONIC` line holding a testnet phrase); persona phrases are kept in `var/personas.json`, both outside version control. The end-to-end suites run on desktop and phone viewports, with Firefox, WebKit and an iPhone profile for the core journey, and fail on any console error, page error or failed request.
+
+## Roadmap: after the test network
+
+What is not done, in the order it would be done. None of it is built yet.
+
+- **Mainnet, when QoreChain's post-quantum precompiles are live there.** Our contracts check every signature with
+  `pqcVerify` and `pqcKeyStatus` (addresses `0x0A01` and `0x0A02`, [`PqAuth.sol`](contracts/src/PqAuth.sol)). On QoreChain mainnet
+  (`qorechain-vladi`) no EVM precompile is active today (QoreChain's `get_chain_info` reports an empty list and
+  `pqc_precompiles_active: false`), so there is nothing to deploy against yet. When they are, we redeploy, run `pnpm verify`
+  and the Q-Day Drill against mainnet, and publish the records as we have for testnet.
+- **An external review of QoreSeal and of how we use it.** Every message, file piece and room key is sealed with QoreSeal
+  0.1.0. We test our use of it (changed bytes, wrong readers, replays) and the contracts have been reviewed
+  ([SECURITY_REVIEW.md](SECURITY_REVIEW.md)), but we know of no outside review of the library itself, and we would want one
+  before it protects anything of real value.
+- **Managed hosting instead of a tunnel.** The web app is on Vercel; the API, the database and the store of sealed bytes
+  run on one machine behind a Cloudflare tunnel whose address changes when it restarts. Next: a managed host with a stable
+  address, backed-up storage and the [watcher](docs/WATCH.md) as its monitor, so a page does not depend on one machine.
+- **Mobile.** The product is tested in Chromium on a phone viewport, in Firefox and in WebKit. Not yet verified: Safari
+  itself, a real iPhone, an Android browser, and paying from the QoreX app's own browser (what to test is written in
+  [docs/DEMO.md](docs/DEMO.md#paying-from-qorex-on-a-phone-not-tested)). After that, an installable app with notifications.
+- **Server keys under limits the chain enforces.** The starter sponsor and the delivery helper still hold keys on our server.
+  QoreChain's smart accounts can cap what such a key may spend per payment and per day; moving them there makes the worst case
+  of a breach a number the chain enforces ([THREAT_MODEL.md](THREAT_MODEL.md)).
+- **A trust centre on `/onchain`.** When a page's keys were registered and whether they ever changed, and, for a signed-in
+  owner, exactly what the server holds for them (counts, sizes, hashes).
 
 ## Built with
 

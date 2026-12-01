@@ -15,6 +15,7 @@ export default defineConfig({
             "packages/*/test/**/*.test.ts",
             "services/*/test/unit/**/*.test.ts",
             "apps/web/test/unit/**/*.test.ts",
+            "tests/*/test/unit/**/*.test.ts",
             "tools/test/**/*.test.mjs",
           ],
           environment: "node",
@@ -25,6 +26,7 @@ export default defineConfig({
         test: {
           name: "integration",
           include: ["services/*/test/integration/**/*.test.ts", "tests/testnet/test/**/*.test.ts"],
+          exclude: ["**/node_modules/**", "tests/*/test/unit/**"],
           environment: "node",
           testTimeout: 180_000,
           fileParallelism: false,
