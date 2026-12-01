@@ -57,6 +57,6 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter web build
+      - run: pnpm --filter @mizuhiki/web build
         env:
           NEXT_PUBLIC_API_URL: https://api.example.invalid
