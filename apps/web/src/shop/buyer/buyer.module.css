@@ -531,6 +531,35 @@
 .productRowChev {
   color: var(--ink-subtle);
 }
+/* On a phone the price moves under the name, so the name keeps the row's width instead of breaking word by word. */
+@media (max-width: 520px) {
+  .productRow {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "thumb text chev"
+      "thumb price chev";
+    column-gap: 12px;
+    row-gap: 6px;
+    border-radius: 34px;
+    padding: 10px 14px 12px 10px;
+  }
+  .productRow > :first-child {
+    grid-area: thumb;
+    align-self: center;
+  }
+  .productRowText {
+    grid-area: text;
+  }
+  .productRow > .ribbon {
+    grid-area: price;
+    justify-self: start;
+  }
+  .productRowChev {
+    grid-area: chev;
+    align-self: center;
+  }
+}
 .rowSkel {
   background: var(--white);
   border: var(--line) solid var(--ink);
