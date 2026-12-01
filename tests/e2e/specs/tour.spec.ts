@@ -19,6 +19,8 @@ test("tour: every chapter, every screen loaded, payments linked to the chain", a
   const count = await figures.count();
   expect(count).toBeGreaterThanOrEqual(40);
   await expect(page.getByText(`${count} screens of Mizuhiki doing real work`, { exact: false })).toBeVisible();
+  // The proof chapter shows the live attack suite on the deployed contracts, not only the contracts' own cards.
+  await expect(page.locator("main figcaption b", { hasText: "Our contracts, attacked on chain" })).toHaveCount(1);
 
   // Every screen really loaded (lazy images are scrolled into view first).
   for (let i = 0; i < count; i++) await figures.nth(i).scrollIntoViewIfNeeded();

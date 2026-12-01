@@ -31,7 +31,7 @@ publish), [CapsuleVault](contracts/src/CapsuleVault.sol#L159) (create, guardians
 [AnchorBook](contracts/src/AnchorBook.sol#L33); a room goes only to an account with a registered key
 ([MizuhikiRegistry.sol:279](contracts/src/MizuhikiRegistry.sol#L279)).
 
-**Product tour:** 46 screens of the product at work, captured from the running app on testnet, on [`/tour`](https://mizuhiki-app.vercel.app/tour) and in [`apps/web/src/tour/shots`](apps/web/src/tour/shots). **Proof page:** [`/onchain`](https://mizuhiki-app.vercel.app/onchain) reads our contracts, keys and signatures from the chain in your browser. **Check it yourself:** [`/judge`](https://mizuhiki-app.vercel.app/judge), with no wallet and no account, sends Aria a sealed message and shows the bytes our server stored for it, makes our server lie about her page and card so you can watch your browser refuse, and signs transactions with a published stolen key so you can read the chain's refusals.
+**Product tour:** 48 screens of the product at work, captured from the running app on testnet, on [`/tour`](https://mizuhiki-app.vercel.app/tour) and in [`apps/web/src/tour/shots`](apps/web/src/tour/shots). **Proof page:** [`/onchain`](https://mizuhiki-app.vercel.app/onchain) reads our contracts, keys and signatures from the chain in your browser. **Check it yourself:** [`/judge`](https://mizuhiki-app.vercel.app/judge), with no wallet and no account, sends Aria a sealed message and shows the bytes our server stored for it, makes our server lie about her page and card so you can watch your browser refuse, and signs transactions with a published stolen key so you can read the chain's refusals.
 
 ## Why it exists
 

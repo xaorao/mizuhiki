@@ -53,9 +53,11 @@ import app3 from "./shots/app-3-insights.webp";
 import app4 from "./shots/app-4-spare-key.webp";
 import recover1 from "./shots/recover-1.webp";
 import chain1 from "./shots/chain-1-contracts.webp";
-import chain2 from "./shots/chain-2-keys.webp";
-import chain3 from "./shots/chain-3-signatures.webp";
-import chain4 from "./shots/chain-4-drill.webp";
+import chain2 from "./shots/chain-5-attacks.webp";
+import chain3 from "./shots/chain-6-controls.webp";
+import chain4 from "./shots/chain-2-keys.webp";
+import chain5 from "./shots/chain-3-signatures.webp";
+import chain6 from "./shots/chain-4-drill.webp";
 
 interface Shot {
   img: StaticImageData;
@@ -113,7 +115,7 @@ const CHAPTERS: Chapter[] = [
         img: message3,
         size: "dialog",
         title: "A seal receipt",
-        text: "What was sealed, for whom, and that nothing readable went on chain. The fingerprint proves it later.",
+        text: "What was sealed, for whom, the block at which both QoreChain nodes agreed on her keys, and that nothing readable went on chain. The fingerprint proves it later.",
       },
       {
         img: message4,
@@ -147,7 +149,7 @@ const CHAPTERS: Chapter[] = [
         text: "The receipt carries the block and the transaction, signed with the client's ML-DSA-87 key.",
         proof: {
           label: "Payment on the explorer",
-          href: explorerTx("7852791672A1AF35E06D2F74F8D3DCBFCEB255F3497817DBF3AD6D8182D79288"),
+          href: explorerTx("984ED32D8B64E07A17909EB20BF248346B3652C04857BD1416452FC55D33CE86"),
         },
       },
     ],
@@ -175,7 +177,7 @@ const CHAPTERS: Chapter[] = [
         text: "Each step shows its own transaction. The buyer can close the page; it lands in their library.",
         proof: {
           label: "Order payment on the explorer",
-          href: explorerTx("426B6D5C5A0F7BA8AA2A7546097783E098B44F6FDCEEF9D16FBED86CDA9FDB94"),
+          href: explorerTx("2BA8CC21BBFB3DB14519ED5A5EBAEB04D96B8A21DD5707F52F99C127D35032DE"),
         },
       },
       {
@@ -196,7 +198,11 @@ const CHAPTERS: Chapter[] = [
     title: "Invoice a client",
     lead: "Line items are sealed to Aria and her client. The invoice reaches the client's inbox, signed; they pay it from there, and it turns paid from the chain, not from anyone's say-so.",
     shots: [
-      { img: invoice1, title: "Aria's invoices", text: "Due on receipt, so it shows as overdue until paid." },
+      {
+        img: invoice1,
+        title: "Aria's invoices",
+        text: "Invoice #0002 is due on receipt and waits for payment. #0001, sent earlier, is already marked paid.",
+      },
       {
         img: invoice2,
         title: "In the client's inbox",
@@ -213,7 +219,7 @@ const CHAPTERS: Chapter[] = [
         text: "108 fUSD, with the invoice reference in the payment memo. Aria's list updates by itself once the payment is on QoreChain.",
         proof: {
           label: "Invoice payment on the explorer",
-          href: explorerTx("F448E6DDBFA653DD29A8E3B64A359A7310350AE41DE5C7FC3DADC86E4FBF4E0C"),
+          href: explorerTx("50D900198D6876D9929718D5997324271446BD6D634AD7A987ADA9F4F6044D93"),
         },
       },
     ],
@@ -310,10 +316,10 @@ const CHAPTERS: Chapter[] = [
       {
         img: signup4,
         title: "On chain, step by step",
-        text: "Each step is a real transaction on testnet; finished steps are never repeated.",
+        text: "Each step is a real transaction on testnet; finished steps are never repeated. Here the test QOR has arrived and her ML-DSA-87 signing key is registered.",
         proof: {
-          label: "Starter test QOR on the explorer",
-          href: explorerTx("C7303B636A8F7ABBBED6A78227352D26CDE4E7EA3B40FA637CD273735C5291DF"),
+          label: "Signing-key registration on the explorer",
+          href: explorerTx("64ED05D3B3F127A19E6F96ADF2B1B13CFA18FF5E130B89E38CB136F4B99FACA2"),
         },
       },
       { img: signup5, title: "Her page is live", text: "Under a minute of on-chain setup." },
@@ -349,23 +355,33 @@ const CHAPTERS: Chapter[] = [
       {
         img: chain1,
         title: "Our contracts",
-        text: "Three contracts with no funds and no admin key. Every write carries the account's ML-DSA-87 signature.",
+        text: "Three contracts with no funds and no admin key. The code on both QoreChain nodes is the bytes of this repository's build, and every change made for an account carries its ML-DSA-87 signature and a deadline.",
       },
       {
         img: chain2,
+        title: "Our contracts, attacked on chain",
+        text: "The deployed contracts attacked with real post-quantum keys: a forged claim, an expired signature, a replay, someone else's room or capsule id. Each attack sent as a transaction is read back from the chain and shows as refused, with the contract's own error name.",
+      },
+      {
+        img: chain3,
+        title: "Refused before any block, and the honest steps",
+        text: "The attacks a careful sender's check already stops, so no fee is spent, and the legitimate steps run beside them to show the contracts still accept what they should.",
+      },
+      {
+        img: chain4,
         title: "Aria's keys",
         text: "Her ML-DSA-87 signing key (registered with proof of possession) and her ML-KEM-1024 sealing key.",
         proof: { label: "@aria's account on the explorer", href: explorerAddress(ARIA) },
       },
       {
-        img: chain3,
-        title: "Signatures you can check",
-        text: "The exact committed bytes of four transactions, verified in the browser against her registered key.",
+        img: chain5,
+        title: "Signatures you can check yourself",
+        text: "Four of her transactions, fetched as the exact bytes the chain committed. Two are verified in the browser against her registered key; two were accepted by our contracts, which checked the ML-DSA-87 signature themselves.",
       },
       {
-        img: chain4,
+        img: chain6,
         title: "A stolen classical key cannot act",
-        text: "The Q-Day Drill rehearsal, read back from the chain: every attack with only the classical key was stopped, and the owner lost nothing while it kept using the app.",
+        text: "The Q-Day Drill rehearsal, read back from the chain: 86 of 86 attacks with only the classical key were stopped, while the owner was idle and while the owner kept using the app. The owner lost 0 QOR, and 16 of 16 checks of the account afterwards passed.",
       },
     ],
   },
