@@ -32,6 +32,7 @@ import type { Box, OpenState, SenderCheck } from "./useInbox";
 import { TYPE_TONE, amountLabel, shortAddr, when, whoLabel } from "./Inbox";
 import { ComposeSheet, type ComposeMode } from "./ComposeSheet";
 import { fmtBytes } from "@/public/MessageSheet";
+import { ownReplies, replyAddressOf } from "@/replies/model";
 import { ProveSheet } from "@/proof/ProveSheet";
 import type { Hashed } from "@/proof/HashDrop";
 import s from "./inbox.module.css";
@@ -104,6 +105,9 @@ function SenderPanel({
           <span>
             Nothing about the sender was attached, so nobody, including Mizuhiki, can tell you who sent it.
             {claims ? " The note names an account, but it is not signed, so treat that as a claim." : ""}
+            {opened?.kind === "message" && opened.replyTo !== undefined
+              ? " They left a private link, so you can still answer, and they see it arrived."
+              : ""}
           </span>
         </div>
       </div>
@@ -322,6 +326,47 @@ export function FormAnswer({
   );
 }
 
+/** Replies already sent to an anonymous sender's private link, opened with the owner's own key (sealed to it too). */
+function AnonThread({
+  account,
+  token,
+  envelope,
+  replyTo,
+  version,
+}: {
+  account: Account;
+  token: () => Promise<string>;
+  envelope: string;
+  replyTo: unknown;
+  version: number;
+}) {
+  const [items, setItems] = useState<{ hash: string; at: string; text: string }[] | "failed">([]);
+  useEffect(() => {
+    let live = true;
+    void token()
+      .then((t) => ownReplies(account, t, { envelope, replyTo }))
+      .then(
+        (r) => live && setItems(r),
+        () => live && setItems("failed"),
+      );
+    return () => {
+      live = false;
+    };
+  }, [account, token, envelope, replyTo, version]);
+  if (items === "failed") return <p className={s.noReply}>Your earlier replies could not be opened here just now.</p>;
+  if (!items.length) return null;
+  return (
+    <div className={s.thread}>
+      {items.map((r) => (
+        <div key={r.hash} className={s.mine}>
+          <small>You replied · {when(r.at)}</small>
+          <p>{r.text}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function SentReply({ row, account }: { row: InboxRow; account: Account }) {
   const [item, setItem] = useState<Opened | null | "failed">(null);
   useEffect(() => {
@@ -457,8 +502,11 @@ function ItemDetail({
   const [compose, setCompose] = useState<ComposeMode | null>(null);
   const [proving, setProving] = useState<Hashed | null>(null);
   const [addingReader, setAddingReader] = useState(false);
+  const [anonReplies, setAnonReplies] = useState(0);
   const opened = state.state === "open" ? state.item : undefined;
   const msg = opened?.kind === "message" ? opened : undefined;
+  // An anonymous message can be answered when its sender left a reply address and the server holds their status.
+  const canAnonReply = box !== "sent" && !!row.envelope && !!row.reply && replyAddressOf(msg) !== null;
   const replyTo =
     box === "sent" ? null : row.sender && (row.sender.how === "payment" || check === "verified") ? row.sender : null;
 
@@ -606,6 +654,15 @@ function ItemDetail({
           ))}
         </div>
       ) : null}
+      {canAnonReply && row.envelope && msg ? (
+        <AnonThread
+          account={account}
+          token={token}
+          envelope={row.envelope}
+          replyTo={msg.replyTo}
+          version={anonReplies}
+        />
+      ) : null}
 
       <footer className={s.actions}>
         {replyTo ? (
@@ -622,10 +679,18 @@ function ItemDetail({
           >
             Reply sealed
           </Button>
+        ) : canAnonReply ? (
+          <Button variant="cord" icon="reply" onClick={() => setCompose({ kind: "anon-reply" })}>
+            Reply sealed
+          </Button>
         ) : box !== "sent" && !row.payment ? (
           <span className={s.noReply}>
             <Icon name="info" size={14} />{" "}
-            {msg?.contact ? "Anonymous: reply using what they left above." : "Anonymous: there is no way to reply."}
+            {msg?.replyTo !== undefined && !row.reply
+              ? "Anonymous: they asked for a reply link, but it could not be set up, so there is no way to reply."
+              : msg?.contact
+                ? "Anonymous: reply using what they left above."
+                : "Anonymous: there is no way to reply."}
           </span>
         ) : null}
         {msg ? (
@@ -695,7 +760,10 @@ function ItemDetail({
           token={token}
           original={{ row, opened: msg, check }}
           onClose={() => setCompose(null)}
-          onSent={onSent}
+          onSent={() => {
+            setAnonReplies((n) => n + 1);
+            onSent();
+          }}
         />
       ) : null}
     </article>

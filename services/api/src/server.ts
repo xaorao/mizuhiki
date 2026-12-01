@@ -32,6 +32,7 @@ import { relayRoutes } from "./routes/relay";
 import { proxyTrust } from "./lib/proxy";
 import { settingsRoutes } from "./routes/settings";
 import { fileRequestRoutes } from "./routes/filerequests";
+import { replyRoutes } from "./routes/replies";
 
 export interface Ctx {
   cfg: Config;
@@ -147,6 +148,7 @@ export async function buildServer(
   await app.register(capsuleRoutes(ctx));
   await app.register(insightRoutes(ctx));
   await app.register(fileRequestRoutes(ctx));
+  await app.register(replyRoutes(ctx));
   await app.register(settingsRoutes(ctx));
   await app.register(grantRoutes(ctx));
   await app.register(relayRoutes(ctx));

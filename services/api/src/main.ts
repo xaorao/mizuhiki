@@ -7,6 +7,7 @@ import { buildServer } from "./server";
 import { sweepBlobs } from "./routes/blobs";
 import { sweepRoomBatches } from "./routes/rooms";
 import { sweepRelayLog } from "./routes/relay";
+import { sweepReplyStatus } from "./routes/replies";
 import { remindCheckIns } from "./lib/reminders";
 
 // Local secrets (for example ANTHROPIC_API_KEY) live in services/api/.env.local,
@@ -28,6 +29,7 @@ const sweep = setInterval(() => {
   sweepRoomBatches(ctx.db).catch((e: unknown) => app.log.error(e, "room sweep failed"));
   sweepBlobs(ctx).catch((e: unknown) => app.log.error(e, "blob sweep failed"));
   sweepRelayLog(ctx.db).catch((e: unknown) => app.log.error(e, "relay log sweep failed"));
+  sweepReplyStatus(ctx.db).catch((e: unknown) => app.log.error(e, "reply status sweep failed"));
 }, 10 * 60_000);
 const reminders = setInterval(() => {
   remindCheckIns(ctx.db, ctx.push).catch((e: unknown) => app.log.error(e, "check-in reminders failed"));

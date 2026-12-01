@@ -9,6 +9,7 @@ What we protect, who might attack it, and how each attack is stopped or, where i
 5. A room member you remove keeps what they already saw.
 6. QoreSeal is version 0.1.0 and its design is awaiting an external review.
 7. Shop delivery uses a delivery helper that can read the files it delivers (only for products the seller switches to Instant delivery).
+8. Anyone with a private status link can read the replies behind it. Mizuhiki cannot, and cannot get a lost link back.
 
 ## Assets
 
@@ -124,12 +125,61 @@ The sponsor sends 0.3 test QOR once to a new account so sign-up needs no faucet 
   Taking the server takes the remaining test QOR, nothing else: the sponsor holds no one's data and signs nothing for
   anyone. **Bounded.** Tests: `services/api/test/integration/grants.test.ts`, `tests/e2e/specs/signup.spec.ts`.
 
+### A10. Replies to anonymous senders (ARCHITECTURE 8n)
+
+A visitor with no account keeps a private status link (`/status/<id>#k=<seed>&o=<owner>`); the owner answers from the inbox. The
+seed makes a reply key pair and the id in the visitor's browser and exists only in the link's fragment. The reply key's public half
+travels inside the sealed message.
+
+Our server (or anyone who takes it over):
+
+- Reading a message or a reply: sealed in the browser; the reply key comes from a seed the server never receives (a fragment is
+  never put in a request or a Referer, and `referrer: no-referrer` is set on the page). Tests: the seed is in no request the
+  visitor's browser made (e2e, every request recorded); the database holds only the hash of the id. **Stopped.**
+- Forging a reply: sealing to the visitor needs the reply public key, which is inside the message sealed to the owner; and any
+  reply it made up would fail the visitor's check of the owner's hybrid signature against the owner's ML-DSA-87 key on QoreChain,
+  made on both nodes in the visitor's browser. A reply signed by any account other than the one in the link is refused. **Stopped;
+  nodes that cannot be reached show "Not checked yet", never "Verified".**
+- Attaching its own, or someone else's, status to a message: a status is registered only by the request that stored the envelope
+  (or an exact replay of it); one status per envelope and per id. The owner's reply signature names the status the server
+  registered, so a sender who puts another id inside the message cannot make a reply land anywhere but the status they registered.
+  **Stopped.** (Tests: `replies.test.ts`.)
+- Withholding: it can delete a status or a reply, or say nothing is there; the visitor sees the same page as for an expired link.
+  Denial is not prevented. **Stated.**
+- "Delivered" and "Opened" are the server's word, not proof: it could show or hide either. The only proof the owner read a
+  message is a reply, signed by the owner and checked against the chain. The page says "Opened" only while the owner allows it,
+  and the owner can withdraw it; this is the server's enforcement of the owner's choice. **Stated.**
+- Metadata: it sees the status id of every look-up, the owner's address, when the message arrived, when it was opened (it records
+  that whatever the owner's choice) and when replies were stored, their sizes, and each look-up's network address. A visitor is
+  anonymous to the owner, not to us: later visits from one network address can be tied to the send from it. **Stated.**
+
+Someone who holds a status link (forwarded, copied into a chat, read from a shared computer's history or a synced browser):
+
+- Can see the status and read every reply, because the key is the link. The receipt says so beside the link; it is promise 8. They
+  cannot send, reply, change the status or read the original message (it is sealed to the owner only). **Stated.**
+- Guessing a link: 128-bit ids; every unknown, malformed or expired id gets one answer; 60 look-ups a minute per address; the
+  status route never confirms that an id ever existed. **Stopped.**
+- A lost link is lost: nothing on our side can recover the key, so a reply is unreadable. The receipt says this; closing it
+  before the link is copied, saved or opened asks once. **Stated.**
+
+Others:
+
+- A hostile sender: the owner's reply is sealed to the key the sender named, so the sender can read it (that is the point); the
+  owner's quote of the message is of what the sender wrote. A malformed reply address is refused before anything is sealed
+  (lengths and the ML-KEM-1024 encapsulation-key check). Up to 20 replies per message; 60 reply posts an hour per owner. **Bounded.**
+- A pass holder (accountant) who reads messages of a period can read the reply address and seal to it, but cannot post (the
+  route needs the owner's session) and cannot sign as the owner, so the visitor's check refuses it. **Stopped.**
+- The owner's own device or session compromised: it holds the keys that sign replies, as for every other signed action (A5). **Stated there.**
+- Metadata the owner chooses to share: "Opened" reaches the sender only while Settings, Replies, "Show when I open their message"
+  is on (off by default). **Owner's choice.**
+
 ## Things we explicitly do not claim
 
 - That metadata is hidden from us.
 - That a removed member forgets what they saw.
 - That screenshots can be prevented.
 - That web delivery of the app is immune to a compromised server.
+- That "Delivered" or "Opened" on a status link is proof. They are our server's word; only a reply signed by the owner proves the owner read it.
 - That a capsule is a cryptographic time lock. It is a threshold-and-wait lock enforced by guardians and a contract.
 
 ## How this is checked

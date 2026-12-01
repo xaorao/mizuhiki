@@ -127,6 +127,7 @@ By default the **seller's own device** delivers: when the dashboard is open (or 
 | `products`, `orders`                           | public product info, price, delivery mode; order id, buyer, tx, status, delivery envelope | contents sealed                      |
 | `passes`                                       | id, owner, invitee, scope, period index, status                                           | key handed over sealed               |
 | `capsules`                                     | id, vault id, state mirror                                                                | mirror of `CapsuleVault`             |
+| `reply_status`, `reply_messages`               | hash of the status id, envelope, owner, expiry, opened time; sealed reply hash, signature | anonymous senders' links (8n)        |
 | `counters`                                     | owner, block id, day, kind, count                                                         | views and clicks, no IPs, no cookies |
 | `push_subscriptions`, `notify_prefs`           | address, endpoint, keys, per-type toggles, optional email                                 | notify only, never content           |
 | `reports`, `rate_buckets`, `index_checkpoints` | abuse, limits, indexer progress                                                           |                                      |
@@ -703,6 +704,104 @@ exits 1 on any failure. CI runs it on every push to main, daily and on demand (`
   hash instead of the card each account publishes (`cutover:v2 --align-cards` put the published hash back for all 39,
   after checking each card against the account's keys); two proof cards pointed at first-release contracts (now the
   current ones, each card with its kind).
+
+## 8n. Replies to anonymous senders (Win plan W2.1)
+
+A visitor with no account can send a sealed message to a page. Until now the owner could not answer ("Anonymous: there is
+no way to reply"). The visitor now keeps a private status link; through it they see that the message arrived and, if the
+owner allows, that it was opened, and they read the owner's sealed reply. Nothing identifies the visitor, and the server
+can read none of it.
+
+Read first: the drop service (`services/api/src/routes/drop.ts`), the inbox (`routes/inbox.ts`, `inbox/Detail.tsx`),
+the link-key pattern (invoice links, `packages/core/src/seal.ts` `linkKeys`; room invites, `rooms/invite`, and the
+results snapshot, `forms/results/snapshot.ts`: the key after `#`, never sent) and THREAT_MODEL A1 and A2.
+
+**The seed.** The visitor's browser makes one 32-byte random seed per message. Two things derive from it, each under its
+own hash domain, so neither reveals the other (`packages/core/src/replies.ts`):
+
+- the reply key pair: `sealKeysFromSeed(SHA-256("mzk:reply-key:v1\n" || seed))`, a QoreSeal ML-KEM-1024 + X25519 pair, the
+  same key type the app seals to everywhere;
+- the status id: the first 16 bytes of `SHA-256("mzk:reply-id:v1\n" || seed)` as 32 hex characters (128 bits).
+
+**The link.** `https://<site>/status/<id>#k=<seed, base64url>&o=<owner address>`. Everything after `#` stays in the
+browser (a fragment is never put in a request or a Referer); the page sets `referrer: no-referrer` as well. The path holds
+only the id, which is what the server needs to find the status. `o` is the account the visitor wrote to, so a reply signed
+by any other account is refused. The visitor saves the link (copy, a text file, or open it); closing the receipt first asks
+once if none of those was done. Mizuhiki has no copy of the seed and cannot recover a lost link.
+
+**What the message carries.** The sealed payload gains `replyTo: { v: 1, id, mlkem, x25519 }`: the status id and the
+public half of the reply key. It is inside the envelope sealed to the owner, so only the owner reads it. The drop request
+carries `status: { id }` (the id only, never the key, never the public key). The drop service accepts it only for
+`kind: "message"`, and registers the status only when this request is the one that stored the envelope (or an exact
+replay of it), so nobody can attach a status of their own to someone else's envelope.
+
+**What the server keeps** (migration `0023_anon_replies.sql`):
+
+- `reply_status(id_hash PK = SHA-256(id), envelope UNIQUE, owner, created_at, expires_at, opened_at)`: one status per
+  envelope, keyed by the hash of the id, so a copy of the database holds no usable link. `expires_at` is the envelope's
+  retention end (30 days), moved on to a full retention period after each reply.
+- `reply_messages(hash PK, id_hash FK cascade, sig, created_at)`: the owner's sealed replies. The bytes are in the blob
+  store, held for the owner (`reply:<id_hash>` hold, same expiry) so the blob sweeper keeps them exactly as long as the
+  status answers; `sig` is the owner's signature record, served beside the reply.
+- `accounts.show_opened boolean default false`: whether anonymous senders may see "opened".
+- A sweep (every 10 minutes, with the blob sweep) deletes expired statuses; their replies cascade; "delete my page"
+  removes the owner's statuses and releases the `reply:` holds.
+
+**Routes** (all content-blind):
+
+| Route                                   | Who                 | What                                                                                                                                                                                                            |
+| --------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /drop/:address` + `status: {id}`  | anyone              | as before; also returns `status: true` when the status was set up                                                                                                                                               |
+| `GET /status/:id`                       | anyone with the id  | `deliveredAt`, `expiresAt`, `owner`, `openedShared`, `opened`/`openedAt` only while shared, `replies: [{hash, at, sig}]`; one 404 for unknown, malformed and expired ids; 60 a minute per address               |
+| `POST /owner/inbox/:hash/reply`         | the owner (session) | sealed reply bytes and the owner's `reply` signature; refused unless the status belongs to this owner's envelope, the signature names this reply, this status and that message, and fewer than 20 replies exist |
+| `GET /owner/inbox/:hash/replies`        | the owner           | the replies already sent to that message (hash, time), for the thread                                                                                                                                           |
+| `GET`/`PUT /owner/reply-settings`       | the owner           | `showOpened`                                                                                                                                                                                                    |
+| `GET /owner/inbox`                      | the owner           | each anonymous message with a status carries `reply: { count }`                                                                                                                                                 |
+| `PATCH /owner/inbox/:hash {read: true}` | the owner           | also records `opened_at` the first time (marking unread never takes it back)                                                                                                                                    |
+
+**The owner's reply.** The owner's device opens the message, reads `replyTo`, checks it (lengths, and the FIPS 203
+encapsulation-key check on the ML-KEM key), and seals the reply under purpose `mzk:reply:<id>` to the visitor's reply key
+and to the owner's own key (so the sent copy opens on any of the owner's devices). It signs, with the account's hybrid key
+(a new signed kind `reply`), `{ status: SHA-256(id), envelope: <reply hash>, inReplyTo: <message hash>, at }`, then posts.
+The purpose binds a reply to its status: a reply for one link does not open under another.
+
+**The visitor reads.** The status page asks the server only for `/status/<id>`. It then fetches each reply's blob,
+checks the bytes hash to the name the server gave, opens it with the key derived from the seed, and checks the owner's
+signature: the signer must be the account in the link's `o`, the signed body must name this reply and this status, and the
+signature must verify against that account's ML-DSA-87 key read from QoreChain on both nodes (the same check an owner's
+inbox does for a signed sender). Unreachable nodes show "Not checked yet" and are tried again, never "Verified". The
+account's @name is shown only once QoreChain confirms it. The page checks again every 15 seconds while it is visible.
+
+**"Opened" and the owner's choice.** The status always says delivered. It says opened only while the owner has switched
+on Settings, Replies, "Show when I open their message" (off by default). The choice is read when the visitor looks, so
+the owner can withdraw it; while it is off the fields are absent from the answer, not sent as false, and the page says
+"Opened: not shown". "Opened" is the first time the owner opens the item in the inbox, or answers it.
+
+**Beating the nearest alternatives.** Email-style "reply to" addresses identify the sender; a hosted chat would hold the
+messages in the clear. Here the visitor is identified by nothing, the reply key never leaves their browser (it is derived
+from a seed that exists only in a URL fragment), and a reply is both confidential (sealed to a key only they hold) and
+authenticated (signed by the owner's post-quantum key, checked against QoreChain, not against us). Weaknesses that remain
+are in THREAT_MODEL A10.
+
+**Not built here.** The visitor cannot answer the owner's reply through the link (they send a new message). File request
+uploads and form answers get no status link (messages only). A lost link cannot be recovered. A visitor's second device
+needs the link copied over.
+
+### Tests
+
+- Unit (`packages/core/test/replies.test.ts`): the seed alone makes key and id; the seed is only in the fragment; the id
+  and the stored hash reveal nothing; a damaged or incomplete link is refused; the reply address carries no secret half;
+  a reply opens only with the key from the right seed (not another seed, account, status, purpose, or one flipped byte).
+- Integration (`services/api/test/integration/replies.test.ts`, a real Postgres and testnet keys): the status is set up
+  by the drop and only by the request that stored the envelope; every unknown, malformed, upper-cased and expired id gets
+  one identical answer; the database holds only the hash; "opened" is absent until allowed, shown after, hidden again on
+  withdrawal, and unchanged by marking unread or by anyone else's session; a reply stores sealed bytes, is served with its
+  signature, opens only with the visitor's key (and the owner's own copy with the owner's); refused without a session, for
+  another account, for a message with no status, for each wrong signature field and for a forged signer; the twentieth
+  reply is the last; the sweep and "delete my page" remove everything.
+- End to end (`tests/e2e/specs/replies.spec.ts`, desktop and phone, two separate browser contexts): the whole flow with
+  the key never in any request the visitor's browser made, the database checked directly; every bad link state; a message
+  sent without a link; a link naming another page.
 
 ## 9. Sources behind the facts used here
 

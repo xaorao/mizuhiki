@@ -26,6 +26,7 @@ import {
   Sheet,
   TextArea,
   TextField,
+  ToggleRow,
   useToast,
   type SealStep,
 } from "@mizuhiki/ui";
@@ -41,6 +42,8 @@ import { useAccount } from "@/account/AccountProvider";
 import { api, mediaUrl } from "@/lib/api";
 import { SEND_STEP_LABEL, SendFailure, keyCheckLine, sendSealed, type SendResult, type SendStep } from "@/lib/send";
 import s from "./public.module.css";
+import { newStatusLink } from "@/replies/model";
+import { StatusLinkCard } from "@/replies/StatusLinkCard";
 import { failureText } from "@/lib/failure";
 
 export interface OwnerRef {
@@ -99,6 +102,13 @@ export function MessageSheet({
   const [contact, setContact] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [signed, setSigned] = useState(false);
+  // Anonymous senders can ask for a private status link, to see the message arrive and read a reply (ARCHITECTURE 8n).
+  const [replyWanted, setReplyWanted] = useState(true);
+  const [statusUrl, setStatusUrl] = useState<string | null>(null);
+  const [statusMissed, setStatusMissed] = useState(false);
+  // The link is the only copy of the key: closing the receipt before it is copied, saved or opened asks once first.
+  const [linkKept, setLinkKept] = useState(false);
+  const [linkWarn, setLinkWarn] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [steps, setSteps] = useState<SealStep[]>([]);
   const [progress, setProgress] = useState(0);
@@ -175,6 +185,18 @@ export function MessageSheet({
     setError(null);
     setResult(null);
     setFailure(null);
+    setStatusUrl(null);
+    setStatusMissed(false);
+    setLinkKept(false);
+    setLinkWarn(false);
+  };
+  /** Leave the receipt. With a status link not yet kept, the first try only says what would be lost. */
+  const leaveReceipt = (): boolean => {
+    if (statusUrl && !linkKept && !linkWarn) {
+      setLinkWarn(true);
+      return false;
+    }
+    return true;
   };
 
   const send = async () => {
@@ -195,8 +217,10 @@ export function MessageSheet({
     const outgoing = request
       ? files.map((f) => new File([f], namedFile(request.naming, f.name, { uploader: contact, at }), { type: f.type }))
       : files;
+    // The seed exists only here and in the link shown on the receipt: the server is told the id, never the key.
+    const status = !signed && replyWanted && !request ? newStatusLink(owner.address) : null;
     try {
-      const r = await sendSealed({
+      const sent = await sendSealed({
         to: { address: owner.address, card: owner.card },
         text,
         contact,
@@ -207,7 +231,9 @@ export function MessageSheet({
               ref: fileRequestRef(request.id),
               extra: { request: { id: request.id, title: request.title } },
             }
-          : {}),
+          : status
+            ? { extra: { replyTo: status.address } }
+            : {}),
         maxFileBytes: maxBytes,
         signer: signed && canSign ? acct.account : undefined,
         signal: ctl.current.signal,
@@ -224,7 +250,9 @@ export function MessageSheet({
       });
       setSteps(order.map((x) => ({ label: SEND_STEP_LABEL[x], state: "done" })));
       setProgress(1);
-      setResult(r);
+      setResult(sent);
+      setStatusUrl(status && sent.status ? status.url : null);
+      setStatusMissed(!!status && !sent.status);
       setPhase("done");
       onSent?.();
     } catch (e) {
@@ -253,6 +281,7 @@ export function MessageSheet({
       open={open}
       onClose={() => {
         if (sending) return;
+        if (phase === "done" && !leaveReceipt()) return;
         if (phase === "done" || phase === "failed") reset();
         onClose();
       }}
@@ -418,6 +447,14 @@ export function MessageSheet({
               tone="sora"
             />
           </div>
+          {!signed && !request ? (
+            <ToggleRow
+              title={`Let ${first} reply to me`}
+              detail="You get a private link to see when it arrives and to read a reply. No email, no account. The key for the reply stays in that link, on your device."
+              checked={replyWanted}
+              onChange={setReplyWanted}
+            />
+          ) : null}
           {signed && canUnlock ? (
             <form
               className={s.unlock}
@@ -488,6 +525,7 @@ export function MessageSheet({
         <SealDone
           headline={`Stored for ${first}, sealed.`}
           onDone={() => {
+            if (!leaveReceipt()) return;
             reset();
             onClose();
           }}
@@ -499,33 +537,51 @@ export function MessageSheet({
             );
           }}
           receipt={
-            <Receipt
-              title={`Sealed for ${first}`}
-              when={new Date().toLocaleString("en-GB", {
-                day: "numeric",
-                month: "short",
-                year: "numeric",
-                hour: "2-digit",
-                minute: "2-digit",
-              })}
-              lines={[
-                { term: "What", value: what },
-                { term: "Readers", value: `${owner.displayName} @${owner.name}` },
-                { term: "Sender", value: result.signedBy ? "Signed with your key" : "Anonymous" },
-                ...(result.late ? [{ term: "Arrived", value: "After the deadline, marked late" }] : []),
-                ...((c) => (c ? [{ term: "Keys checked", value: c }] : []))(keyCheckLine(result.keyCheck)),
-                { term: "On chain", value: "Nothing" },
-                {
-                  term: "Kept until",
-                  value: new Date(result.expiresAt).toLocaleDateString("en-GB", {
-                    day: "numeric",
-                    month: "short",
-                    year: "numeric",
-                  }),
-                },
-              ]}
-              hash={result.hash}
-            />
+            <>
+              {statusUrl ? (
+                <StatusLinkCard
+                  url={statusUrl}
+                  first={first}
+                  handle={`@${owner.name}`}
+                  warn={linkWarn && !linkKept}
+                  onKept={() => setLinkKept(true)}
+                />
+              ) : null}
+              {statusMissed ? (
+                <Oops title="No reply link this time">
+                  {first} got your message, but the private status link could not be set up, so there is nothing to open
+                  later. Send it again if you want to read a reply.
+                </Oops>
+              ) : null}
+              <Receipt
+                title={`Sealed for ${first}`}
+                when={new Date().toLocaleString("en-GB", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                  hour: "2-digit",
+                  minute: "2-digit",
+                })}
+                lines={[
+                  { term: "What", value: what },
+                  { term: "Readers", value: `${owner.displayName} @${owner.name}` },
+                  { term: "Sender", value: result.signedBy ? "Signed with your key" : "Anonymous" },
+                  ...(statusUrl ? [{ term: "Reply", value: `${first} can answer on your private link` }] : []),
+                  ...(result.late ? [{ term: "Arrived", value: "After the deadline, marked late" }] : []),
+                  ...((c) => (c ? [{ term: "Keys checked", value: c }] : []))(keyCheckLine(result.keyCheck)),
+                  { term: "On chain", value: "Nothing" },
+                  {
+                    term: "Kept until",
+                    value: new Date(result.expiresAt).toLocaleDateString("en-GB", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    }),
+                  },
+                ]}
+                hash={result.hash}
+              />
+            </>
           }
           extra={
             <Button variant="ghost" full icon={request ? "upload" : "send"} onClick={reset}>

@@ -24,6 +24,7 @@ import {
   recoveryContacts,
   recoveryOfflineItems,
   recoverySettings,
+  replyStatus,
 } from "@mizuhiki/db";
 import type { Ctx } from "../server";
 import { sessionAddress } from "../lib/auth";
@@ -67,6 +68,7 @@ const DELETED_WITH_PAGE = [
   "pass:",
   "recovery:owner",
   "capsule-draft:",
+  "reply:",
 ];
 
 export const settingsRoutes =
@@ -198,6 +200,8 @@ export const settingsRoutes =
       await db.transaction(async (tx) => {
         await tx.update(pages).set({ unpublished: true }).where(eq(pages.address, me));
         await tx.delete(envelopes).where(eq(envelopes.owner, me));
+        // Status links of the anonymous messages that were sent to this page, with their replies.
+        await tx.delete(replyStatus).where(eq(replyStatus.owner, me));
         await tx.delete(invoices).where(eq(invoices.owner, me));
         await tx.delete(forms).where(eq(forms.owner, me));
         await tx.delete(fileRequests).where(eq(fileRequests.owner, me));

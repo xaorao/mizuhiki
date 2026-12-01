@@ -28,7 +28,8 @@ export type SignedKind =
   | "snapshot"
   | "recovery"
   | "capsule"
-  | "filerequest";
+  | "filerequest"
+  | "reply";
 
 export interface Signed<T> {
   kind: SignedKind;

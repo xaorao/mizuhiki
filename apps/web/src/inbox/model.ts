@@ -23,6 +23,8 @@ export interface InboxRow {
   ref: string | null;
   /** A file request upload that arrived after its deadline (late uploads allowed). */
   late?: boolean;
+  /** An anonymous message whose sender left a status link: the owner can answer it (ARCHITECTURE 8n). */
+  reply?: { count: number };
   sender: { address: string; name: string | null; how: "signed" | "payment" | "request" } | null;
   /** The sender's signature record; checked again on this device against QoreChain. */
   senderSig: unknown;
@@ -47,6 +49,8 @@ export interface OpenedMessage {
   link?: string;
   /** An upload to one of your file requests: which one, and its title as the uploader saw it. */
   request?: { id: string; title: string };
+  /** An anonymous sender's reply address (validated before any reply is sealed to it). */
+  replyTo?: unknown;
 }
 
 export interface OpenedNote {
@@ -143,6 +147,7 @@ export function parseOpened(row: Pick<InboxRow, "kind" | "ref" | "at">, purpose:
     ...(typeof json.forwardNote === "string" ? { forwardNote: json.forwardNote } : {}),
     ...(typeof json.link === "string" ? { link: json.link } : {}),
     ...(isRequestRef(json.request) ? { request: { id: json.request.id, title: json.request.title } } : {}),
+    ...(typeof json.replyTo === "object" && json.replyTo !== null ? { replyTo: json.replyTo } : {}),
   };
 }
 

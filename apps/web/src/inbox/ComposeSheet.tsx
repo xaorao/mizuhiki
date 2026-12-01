@@ -21,6 +21,7 @@ import {
 } from "@mizuhiki/ui";
 import { normalizeNameInput } from "@mizuhiki/core";
 import type { Account } from "@/account/AccountProvider";
+import { sendAnonymousReply } from "@/replies/model";
 import { SEND_STEP_LABEL, keyCheckLine, sendSealed, type SendResult, type SendStep } from "@/lib/send";
 import type { InboxRow, OpenedMessage } from "./model";
 import type { SenderCheck } from "./useInbox";
@@ -28,11 +29,16 @@ import s from "./inbox.module.css";
 import { ownerOfName } from "@mizuhiki/chain";
 import { failureText } from "@/lib/failure";
 
-export type ComposeMode = { kind: "reply"; to: string; toLabel: string } | { kind: "forward" };
+export type ComposeMode =
+  | { kind: "reply"; to: string; toLabel: string }
+  | { kind: "forward" }
+  /** An answer to an anonymous sender, through the private link they left (ARCHITECTURE 8n). */
+  | { kind: "anon-reply" };
 
 export function ComposeSheet({
   mode,
   account,
+  token,
   original,
   onClose,
   onSent,
@@ -55,6 +61,7 @@ export function ComposeSheet({
   const [error, setError] = useState<string | null>(null);
 
   const resolveTarget = async (): Promise<{ address: string; label: string } | null> => {
+    if (mode.kind === "anon-reply") return { address: "", label: "the sender" };
     if (mode.kind === "reply") return { address: mode.to, label: mode.toLabel };
     const name = normalizeNameInput(toName);
     if (!name) {
@@ -82,12 +89,43 @@ export function ComposeSheet({
   const send = async () => {
     setToErr(null);
     setError(null);
-    if (mode.kind === "reply" && !text.trim()) {
+    if ((mode.kind === "reply" || mode.kind === "anon-reply") && !text.trim()) {
       setError("Write your reply first. Nothing has left your device.");
       return;
     }
     const target = await resolveTarget();
     if (!target) return;
+    if (mode.kind === "anon-reply") {
+      const order: SendStep[] = ["seal", "sign", "send"];
+      setSteps(order.map((k) => ({ label: SEND_STEP_LABEL[k], state: "waiting" })));
+      setProgress(0.1);
+      setPhase("sealing");
+      try {
+        if (!original.row.envelope || original.opened?.replyTo === undefined)
+          throw new Error("This message did not leave a way to reply.");
+        setSteps(order.map((k, i) => ({ label: SEND_STEP_LABEL[k], state: i === 0 ? "running" : "waiting" })));
+        const t = await token();
+        setProgress(0.5);
+        const r = await sendAnonymousReply({
+          account,
+          token: t,
+          original: { envelope: original.row.envelope, text: original.opened.text, replyTo: original.opened.replyTo },
+          text,
+        });
+        setSteps(order.map((x) => ({ label: SEND_STEP_LABEL[x], state: "done" })));
+        setProgress(1);
+        setResult({
+          r: { hash: r.hash, expiresAt: "", readers: 2, bytes: 0, files: 0, signedBy: account.owner.address },
+          label: target.label,
+        });
+        setPhase("done");
+        onSent();
+      } catch (e) {
+        setFailure(failureText(e, "Nothing was sent."));
+        setPhase("failed");
+      }
+      return;
+    }
     const order: SendStep[] = ["keys", "seal", "sign", "stamp", "send"];
     setSteps(order.map((k) => ({ label: SEND_STEP_LABEL[k], state: "waiting" })));
     setProgress(0.02);
@@ -137,7 +175,12 @@ export function ComposeSheet({
     }
   };
 
-  const title = mode.kind === "reply" ? `Reply to ${mode.toLabel}` : "Forward sealed";
+  const title =
+    mode.kind === "reply"
+      ? `Reply to ${mode.toLabel}`
+      : mode.kind === "anon-reply"
+        ? "Reply to the sender"
+        : "Forward sealed";
   return (
     <Sheet
       open
@@ -167,22 +210,30 @@ export function ComposeSheet({
               autoFocus
             />
           ) : (
-            <Readers readers={[{ label: mode.toLabel }, { label: "you" }]} />
+            <Readers
+              readers={[{ label: mode.kind === "anon-reply" ? "the sender" : mode.toLabel }, { label: "you" }]}
+            />
           )}
-          {original.opened?.text && mode.kind === "reply" ? (
+          {mode.kind === "anon-reply" ? (
+            <p className={s.signedNote}>
+              They left a private link instead of an account. Your reply is sealed to a key only they hold, and they
+              read it on that link.
+            </p>
+          ) : null}
+          {original.opened?.text && mode.kind !== "forward" ? (
             <blockquote className={s.quote}>{original.opened.text.slice(0, 280)}</blockquote>
           ) : null}
           <TextArea
-            label={mode.kind === "reply" ? "Your reply" : "Add a note (optional)"}
+            label={mode.kind === "forward" ? "Add a note (optional)" : "Your reply"}
             value={text}
             onChange={(e) => setText(e.target.value)}
             maxLength={20000}
-            autoFocus={mode.kind === "reply"}
+            autoFocus={mode.kind !== "forward"}
           />
           {error ? <Oops title="Nothing to seal yet">{error}</Oops> : null}
           <p className={s.signedNote}>Signed with your post-quantum key, so they can check it came from you.</p>
           <Button type="submit" variant="cord" size="lg" full icon="lock">
-            {mode.kind === "reply" ? "Seal and reply" : "Seal and forward"}
+            {mode.kind === "forward" ? "Seal and forward" : "Seal and reply"}
           </Button>
         </form>
       ) : null}
@@ -193,7 +244,7 @@ export function ComposeSheet({
           onDone={onClose}
           receipt={
             <Receipt
-              title={mode.kind === "reply" ? "Reply sealed" : "Forward sealed"}
+              title={mode.kind === "forward" ? "Forward sealed" : "Reply sealed"}
               when={new Date().toLocaleString("en-GB", {
                 day: "numeric",
                 month: "short",

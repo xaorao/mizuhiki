@@ -6,10 +6,18 @@
  * key on chain. It never sees what is inside.
  */
 import type { FastifyPluginCallback } from "fastify";
-import { eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { checkPow, envelopeFacts, fromBase64Url, verifyRecord, type Signed } from "@mizuhiki/core";
-import { blobs, cards, envelopes, pages } from "@mizuhiki/db";
+import {
+  STATUS_ID_RE,
+  checkPow,
+  envelopeFacts,
+  fromBase64Url,
+  statusIdHash,
+  verifyRecord,
+  type Signed,
+} from "@mizuhiki/core";
+import { blobs, cards, envelopes, pages, replyStatus } from "@mizuhiki/db";
 import type { Ctx } from "../server";
 import { pqKeyOf } from "../lib/chainreads";
 import { sha256Hex } from "../lib/blobstore";
@@ -35,20 +43,24 @@ export const DROP_KINDS = [
 export const SELF_KINDS: readonly string[] = ["proof", "formtags", "formsnaps"];
 const MAX_ENVELOPE = 256 * 1024;
 export const MAX_CHUNKS = 600; // 600 x 4 MiB = 2.4 GB across all files in one drop
+export const MAX_ENVELOPE_BYTES = MAX_ENVELOPE;
+
+/** A QoreSign hybrid signature as it travels in a request. */
+export const SignatureShape = z.object({
+  signatureType: z.enum(["ml-dsa-87-hybrid", "secp256k1"]),
+  classical: z.object({
+    keyType: z.enum(["secp256k1", "eth_secp256k1"]),
+    publicKey: z.string().max(200),
+    signature: z.string().max(200),
+  }),
+  pq: z.object({ algorithmId: z.number(), signature: z.string().max(8000) }).optional(),
+});
 
 const SenderSig = z.object({
   kind: z.literal("sender"),
   signer: z.string(),
   body: z.object({ envelope: z.string().regex(/^[0-9a-f]{64}$/), to: z.string(), at: z.string() }),
-  signature: z.object({
-    signatureType: z.enum(["ml-dsa-87-hybrid", "secp256k1"]),
-    classical: z.object({
-      keyType: z.enum(["secp256k1", "eth_secp256k1"]),
-      publicKey: z.string().max(200),
-      signature: z.string().max(200),
-    }),
-    pq: z.object({ algorithmId: z.number(), signature: z.string().max(8000) }).optional(),
-  }),
+  signature: SignatureShape,
 });
 
 const Body = z.object({
@@ -64,6 +76,8 @@ const Body = z.object({
     .default([]),
   pow: z.object({ minute: z.number().int(), nonce: z.number().int(), bits: z.number().int() }),
   sender: SenderSig.optional(),
+  /** A visitor's status link (ARCHITECTURE 8n): the unguessable id their browser made. Messages only. */
+  status: z.object({ id: z.string().regex(STATUS_ID_RE) }).optional(),
 });
 
 export const dropRoutes =
@@ -107,6 +121,14 @@ export const dropRoutes =
             400,
             "BAD_REQUEST",
             "The sealed item was incomplete. Nothing was stored.",
+            "nothing-stored",
+          );
+        if (b.data.status && b.data.kind !== "message")
+          return fail(
+            reply,
+            400,
+            "BAD_REQUEST",
+            "A status link can only go with a message. Nothing was stored.",
             "nothing-stored",
           );
         // A recipient needs a Mizuhiki account: a published page, or at least a signed
@@ -224,11 +246,14 @@ export const dropRoutes =
           );
         const expiresAt = self ? null : new Date(Date.now() + ctx.cfg.DROP_RETENTION_DAYS * 86400_000);
         await ctx.blobs.put(bytes);
+        // Whether the visitor's status link is now set up: only when this request stored the envelope, so nobody can
+        // attach a status of their own to a message someone else sealed (or replay of the same request: still yes).
+        let status: boolean | undefined;
         await ctx.db.transaction(async (tx) => {
           await tx.insert(blobs).values({ hash, size: bytes.length }).onConflictDoNothing();
           // The recipient holds the envelope and its pieces for the retention period (their own items: until deleted).
           await hold(tx, [hash, ...b.data.chunks], address, `drop:${hash}`, expiresAt);
-          await tx
+          const fresh = await tx
             .insert(envelopes)
             .values({
               hash,
@@ -243,10 +268,34 @@ export const dropRoutes =
               readAt: self || quiet ? new Date() : null,
               late,
             })
-            .onConflictDoNothing();
+            .onConflictDoNothing()
+            .returning({ hash: envelopes.hash });
+          if (b.data.status) {
+            const idHash = statusIdHash(b.data.status.id);
+            const made = fresh.length
+              ? await tx
+                  .insert(replyStatus)
+                  .values({ idHash, envelope: hash, owner: address, expiresAt: expiresAt ?? new Date() })
+                  .onConflictDoNothing()
+                  .returning({ idHash: replyStatus.idHash })
+              : [];
+            const [mine] = made.length
+              ? made
+              : await tx
+                  .select({ idHash: replyStatus.idHash })
+                  .from(replyStatus)
+                  .where(and(eq(replyStatus.idHash, idHash), eq(replyStatus.envelope, hash)));
+            status = !!mine;
+          }
           if (!quiet) await tx.execute(sql`select pg_notify('mzk_events', ${`drop:${address}`})`);
         });
-        return { hash, expiresAt: expiresAt?.toISOString() ?? null, readers: facts.readers, ...(late ? { late } : {}) };
+        return {
+          hash,
+          expiresAt: expiresAt?.toISOString() ?? null,
+          readers: facts.readers,
+          ...(late ? { late } : {}),
+          ...(status === undefined ? {} : { status }),
+        };
       },
     );
 

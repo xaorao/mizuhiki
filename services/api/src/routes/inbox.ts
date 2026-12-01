@@ -7,7 +7,16 @@
 import type { FastifyPluginCallback } from "fastify";
 import { and, desc, eq, inArray, isNull, lt, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
-import { envelopes, names, payments, roomMembers, roomRequests, sessions } from "@mizuhiki/db";
+import {
+  envelopes,
+  names,
+  payments,
+  replyMessages,
+  replyStatus,
+  roomMembers,
+  roomRequests,
+  sessions,
+} from "@mizuhiki/db";
 import type { Ctx } from "../server";
 import { sessionAddress } from "../lib/auth";
 import { SELF_KINDS } from "./drop";
@@ -34,6 +43,8 @@ export interface InboxRow {
   payment: { txHash: string; denom: string; amount: string; memo: string } | null;
   /** A file request upload that arrived after the deadline (late uploads allowed). */
   late?: boolean;
+  /** This anonymous message came with a status link the owner can answer on; how many replies they sent so far. */
+  reply?: { count: number };
   /** A payment whose memo names a sealed note that has not arrived (or a note whose payment is not on chain yet). */
   noteMissing?: boolean;
   paymentMissing?: boolean;
@@ -78,6 +89,24 @@ export const inboxRoutes =
         )
         .orderBy(desc(envelopes.createdAt))
         .limit(q.data.limit);
+      // Anonymous messages whose sender left a status link: the owner can answer these (ARCHITECTURE 8n).
+      const statuses = env.length
+        ? await db
+            .select({ envelope: replyStatus.envelope, n: sql<number>`count(${replyMessages.hash})::int` })
+            .from(replyStatus)
+            .leftJoin(replyMessages, eq(replyMessages.idHash, replyStatus.idHash))
+            .where(
+              and(
+                eq(replyStatus.owner, owner),
+                inArray(
+                  replyStatus.envelope,
+                  env.map((e) => e.hash),
+                ),
+              ),
+            )
+            .groupBy(replyStatus.envelope)
+        : [];
+      const replyOf = new Map(statuses.map((r) => [r.envelope, r.n]));
       const pays =
         box !== "inbox"
           ? []
@@ -169,6 +198,7 @@ export const inboxRoutes =
               payment: null,
               ...(e.kind === "paynote" ? { paymentMissing: true } : {}),
               ...(e.late ? { late: true } : {}),
+              ...(replyOf.has(e.hash) ? { reply: { count: replyOf.get(e.hash) ?? 0 } } : {}),
               expiresAt: e.expiresAt?.toISOString() ?? null,
             };
           }),
@@ -230,6 +260,13 @@ export const inboxRoutes =
         .where(and(eq(envelopes.hash, hash), eq(envelopes.owner, owner)))
         .returning({ hash: envelopes.hash });
       if (r.length === 0) return fail(reply, 404, "NOT_FOUND", "That item is not in your inbox.");
+      // The first time the owner opens an anonymous message that has a status link, that is recorded (and shown to the
+      // sender only if the owner allows it). Marking it unread again never takes it back: it was opened.
+      if (b.data.read === true)
+        await db
+          .update(replyStatus)
+          .set({ openedAt: sql`coalesce(${replyStatus.openedAt}, now())` })
+          .where(and(eq(replyStatus.envelope, hash), eq(replyStatus.owner, owner)));
       return { ok: true };
     });
 
