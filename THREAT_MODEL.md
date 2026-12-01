@@ -210,6 +210,11 @@ Our server (or anyone who takes it over):
 
 A website that embeds the button:
 
+- Trust in our script: `embed/send.js` runs in the embedding page's own origin, so the page trusts Mizuhiki's site to serve it
+  honestly, as with any third-party script. A site that wants to pin it uses `embed/send.v1.js`, which never changes, with the
+  Subresource Integrity hash in the README; a unit test holds the README's hash to the file. **Reduced** (a site that loads the
+  unpinned script trusts our site).
+
 - Reading what a visitor types or attaches, or the sealed bytes: the sealing runs in a frame from our origin (sandboxed, a
   different origin from the page), so the page cannot reach into it; the page is told only to close the dialog, and that message
   is accepted only from the frame's own window and our origin. The frame never uses an account on the device and sends

@@ -370,6 +370,12 @@ export class PriceMoved extends PayFailure {
 export function notWorse(fresh: PayReview, shown: SwapPlan): SwapPlan {
   if (fresh.problem || !fresh.swap)
     throw new PayFailure(fresh.problem ?? "The swap could not be checked. Nothing was sent.", "no");
+  // The payment itself must be the one reviewed: the same amount due, through the same pool.
+  if (fresh.swap.due !== shown.due || fresh.swap.poolId !== shown.poolId)
+    throw new PriceMoved(
+      fresh,
+      "The payment changed while you were reviewing. Nothing was sent. Check it and pay again.",
+    );
   if (fresh.swap.maxIn > shown.maxIn)
     throw new PriceMoved(
       fresh,

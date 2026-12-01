@@ -274,6 +274,29 @@ export async function planSwapPay(
   }
   if (quote.impactBps > params.maxSwapImpactBps)
     throw ammRefusal("That is more than the swap pool can take at once. Nothing was sent.", "AMM_IMPACT");
+  // The quote and the pool both come from one REST host. Where the pool is a constant-product pool, the quote must agree
+  // with the pool's own curve (the model matches the chain's quotes exactly; 0.5% allows for a trade in between), so a
+  // host that inflates one of them without the other is refused before anything is signed.
+  const sameDenoms =
+    (pool.denomA === QOR.denom && pool.denomB === FUSD.denom) ||
+    (pool.denomA === FUSD.denom && pool.denomB === QOR.denom);
+  if (!sameDenoms) throw ammRefusal("The swap pool named is not a QOR and fUSD pool. Nothing was sent.", "AMM_POOL");
+  if (pool.type === "constant_product" && params.swapFeeBps >= 0 && params.swapFeeBps < 10_000) {
+    const reserveIn = pool.denomA === QOR.denom ? pool.reserveA : pool.reserveB;
+    const reserveOut = pool.denomA === QOR.denom ? pool.reserveB : pool.reserveA;
+    let model: bigint;
+    try {
+      model = grossInForExactOut(reserveIn, reserveOut, buy, params.swapFeeBps);
+    } catch {
+      throw ammRefusal("The swap pool cannot release that much. Nothing was sent.", "AMM_IMPACT");
+    }
+    const gap = quote.amountIn > model ? quote.amountIn - model : model - quote.amountIn;
+    if (gap * 10_000n > model * 50n)
+      throw ammRefusal(
+        "The swap price QoreChain's node gave does not match its own pool, so it was not used. Nothing was sent. Try again in a moment.",
+        "AMM_QUOTE_MISMATCH",
+      );
+  }
   const maxIn = maxInFor(quote.amountIn, tolerance);
   const swap = msgSwapExactOut({
     sender: a.payer,

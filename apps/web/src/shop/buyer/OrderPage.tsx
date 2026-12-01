@@ -75,6 +75,7 @@ type Load =
 /** Read an order and check every product record it was priced with against its seller's key on chain. */
 export async function loadOrder(ref: string): Promise<{ o: OrderView; defs: Map<string, ProductDef> }> {
   const o = await getOrder(ref);
+  if (o.payTo !== o.seller) throw new Error("Our server named someone other than the seller to be paid.");
   const defs = new Map<string, ProductDef>();
   for (const r of o.records) {
     const d = await verifyProduct(r);

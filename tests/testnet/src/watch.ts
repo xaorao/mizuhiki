@@ -33,7 +33,7 @@ import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { keccak256 } from "viem";
 import { signSiwq } from "@qorechain/qoresign";
-import { Purpose, fromUtf8, openItem } from "@mizuhiki/core";
+import { Purpose, checkSignInMessage, fromUtf8, openItem } from "@mizuhiki/core";
 import { CONTRACTS, NETWORK, NODES, takeSnapshot, type Snapshot } from "@mizuhiki/chain";
 import { SendError, httpApi, sendTo } from "@mizuhiki/send";
 import { storedPersona } from "./personas";
@@ -218,6 +218,8 @@ const checks: Record<CheckId, Check> = {
       method: "POST",
       body: { address: p.address },
     });
+    // The persona signs only a sign-in for the site being watched, its own address and this challenge.
+    checkSignInMessage(c.message, { host: new URL(run.site).host, address: p.address, nonce: c.nonce });
     const { token } = await json<{ token: string }>(`${run.api}/auth/verify`, {
       method: "POST",
       body: { nonce: c.nonce, signature: signSiwq({ message: c.message, classicalKey: p.classical, pqKey: p.pq }) },
@@ -310,7 +312,7 @@ function runCommand(file: string, args: string[], input?: string, env?: Record<s
   });
 }
 
-/** Tell Prateek: a macOS notification here, the hook if one is set. A failure to tell is logged, never thrown. */
+/** Tell the maintainer: a macOS notification here, the hook if one is set. A failure to tell is logged, never thrown. */
 async function alert(n: Notice, opts: { notify: boolean }, dir: string): Promise<void> {
   if (opts.notify && platform() === "darwin") {
     const sound = n.level === "down" ? ' sound name "Basso"' : "";

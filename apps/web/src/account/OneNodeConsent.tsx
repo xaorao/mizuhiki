@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { setOneNodeConsent } from "@mizuhiki/chain";
 import { Button, LockLine, Sheet } from "@mizuhiki/ui";
 import p from "@/passes/passes.module.css";
+import { framed } from "@/lib/framed";
 
 const HOLD_MS = 10 * 60_000;
 
@@ -24,6 +25,8 @@ export function OneNodeConsent() {
   const shown = useRef<string | null>(null);
 
   useEffect(() => {
+    // In another site's frame the question is never asked: with one node there is nothing to compare, so it is a no.
+    if (framed()) return;
     const showNext = () => {
       const next = pending.current.keys().next();
       shown.current = next.done ? null : next.value;

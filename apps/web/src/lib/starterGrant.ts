@@ -4,7 +4,7 @@
  * sponsor is off, empty or at its limit, the funding step shows the faucet with the reason.
  */
 import { signSiwq } from "@qorechain/qoresign";
-import { sha256Hex, solvePowAsync, utf8 } from "@mizuhiki/core";
+import { checkSignInMessage, sha256Hex, solvePowAsync, utf8 } from "@mizuhiki/core";
 import type { Account } from "@/account/AccountProvider";
 import { api, ApiFailure } from "./api";
 
@@ -16,6 +16,7 @@ export async function askStarterGrant(a: Account, signal?: AbortSignal): Promise
     const cfg = await api.get<{ enabled: boolean; powBits?: number }>("/grants/starter");
     if (!cfg.enabled || cfg.powBits === undefined) return { s: "off" };
     const ch = await api.post<{ message: string; nonce: string }>("/auth/challenge", { address: a.owner.address });
+    checkSignInMessage(ch.message, { host: location.host, address: a.owner.address, nonce: ch.nonce });
     const signature = signSiwq({ message: ch.message, classicalKey: a.keys.classical });
     const pow = await solvePowAsync(a.owner.address, sha256Hex(utf8(ch.nonce)), cfg.powBits, signal);
     const r = await api.post<{ txHash: string; amount: string }>("/grants/starter", {

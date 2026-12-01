@@ -172,6 +172,17 @@ await sendTo(api, "@aria", { text: "Signed copy attached", files: [{ name: "cont
 <script src="https://mizuhiki-app.vercel.app/embed/send.js" data-name="aria"></script>
 ```
 
+To pin the exact script, use the fixed version with its hash; it never changes, and the browser refuses it if a byte differs:
+
+```html
+<script
+  src="https://mizuhiki-app.vercel.app/embed/send.v1.js"
+  integrity="sha384-SY2p+sJLQLKGNBaNalXDohmbly0kglLI8cvpWQ6pvlA29cMjGFkqey6PX2HVH56S"
+  crossorigin="anonymous"
+  data-name="aria"
+></script>
+```
+
 The button opens a frame from our site, so the keys and the sealing never run in your page, and it works under a strict Content-Security-Policy that allows only our script and our frame. Exit codes, options and limits: [packages/send/README.md](packages/send/README.md); design and tests: [ARCHITECTURE 8q](ARCHITECTURE.md).
 
 ## How it works

@@ -11,6 +11,8 @@ import { scan } from "./inventory.mjs";
 export async function runScan(root, bin = process.env.QORESCAN ?? "qorescan") {
   const deployment = await (await fetch(scan.deploymentUrl)).json();
   const apiHost = new URL(deployment.api).host;
+  // The host comes from a file on the network: only a plain host name (and port) is passed on to the scanner.
+  if (!/^[a-z0-9.-]{1,253}(?::\d{1,5})?$/i.test(apiHost)) throw new Error(`refusing to scan the API host ${apiHost}`);
   const tls = [...scan.tls, apiHost.includes(":") ? apiHost : `${apiHost}:443`];
 
   // QoreScan reports paths relative to the directory it is given, so the contract sources are copied to a scratch

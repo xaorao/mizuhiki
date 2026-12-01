@@ -63,6 +63,17 @@ const receipt = await sendTo(api, "@aria", {
 <script src="https://mizuhiki-app.vercel.app/embed/send.js" data-name="aria"></script>
 ```
 
+To pin the exact script, use the fixed version with its hash; it never changes, and the browser refuses it if a byte differs:
+
+```html
+<script
+  src="https://mizuhiki-app.vercel.app/embed/send.v1.js"
+  integrity="sha384-SY2p+sJLQLKGNBaNalXDohmbly0kglLI8cvpWQ6pvlA29cMjGFkqey6PX2HVH56S"
+  crossorigin="anonymous"
+  data-name="aria"
+></script>
+```
+
 One line puts a button on the page. It opens a dialog holding a frame from the Mizuhiki site, so the checks, the keys and the sealing run on our origin and never in your page: your page cannot read what is typed or attached, and is told only when to close the dialog. It works under a strict Content-Security-Policy that allows only the script and the frame (`script-src https://mizuhiki-app.vercel.app; frame-src https://mizuhiki-app.vercel.app`), and passes an axe scan.
 
 Options: `data-label` (up to 24 characters), `data-color` (`#rrggbb`), `data-mode` (`popup` or `slider`). Your own button or link: `<a href="https://mizuhiki-app.vercel.app/@aria/message" data-mizuhiki-send="aria">Message me</a>`; without the script the link opens the same page on Mizuhiki. JavaScript: `window.MizuhikiSend.open(name, { mode })`, `.close()`, `.scan()`.

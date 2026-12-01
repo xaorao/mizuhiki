@@ -241,7 +241,7 @@ function StatusView({ load }: { load: Extract<Load, { s: "ok" }> }) {
                     <StatusChip status="danger">Signature did not check out</StatusChip>
                   )}
                 </div>
-                <p>{r.text || "No text."}</p>
+                {r.check === "failed" ? null : <p>{r.text || "No text."}</p>}
                 {r.check === "verified" ? (
                   <small className={s.muted}>
                     Signed with {who}&apos;s post-quantum key, checked against QoreChain just now.
@@ -252,7 +252,8 @@ function StatusView({ load }: { load: Extract<Load, { s: "ok" }> }) {
                   </small>
                 ) : (
                   <small className={s.muted}>
-                    It opened with your key, but the signature does not match {who}&apos;s key on QoreChain. Be careful.
+                    It opened with your key, but it is not signed with {who}&apos;s key on QoreChain, so its text is not
+                    shown. Whoever wrote it is not {who}.
                   </small>
                 )}
               </article>

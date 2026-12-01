@@ -45,6 +45,13 @@ describe("the price is asked again before signing, and the limit the person saw 
     }
   });
 
+  it("stops, with nothing sent, when the fresh plan pays a different amount or goes through another pool", () => {
+    expect(() => notWorse(review(plan(20_000_000n, { due: 60_000n })), shown)).toThrow(PriceMoved);
+    expect(() => notWorse(review(plan(20_000_000n, { poolId: 7n })), shown)).toThrow(
+      "The payment changed while you were reviewing. Nothing was sent.",
+    );
+  });
+
   it("stops with the reason when the fresh review has a problem or no swap at all", () => {
     expect(() => notWorse(review(null, "Your wallet has 1 QOR. Nothing was sent."), shown)).toThrow(
       "Your wallet has 1 QOR. Nothing was sent.",

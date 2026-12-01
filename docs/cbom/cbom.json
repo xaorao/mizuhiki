@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:7c5a9967-12d6-5aaa-a07f-43e6e52e03a6",
+  "serialNumber": "urn:uuid:a7539ba3-a8cf-5848-80e8-f04d89c96d0d",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-01T07:19:07Z",
@@ -1284,13 +1284,13 @@
           },
           {
             "location": "apps/web/src/account/AccountProvider.tsx",
-            "line": 288,
+            "line": 295,
             "symbol": "signSiwq(",
             "additionalContext": "the classical half of the Sign In With QoreChain signature"
           },
           {
             "location": "apps/web/src/lib/starterGrant.ts",
-            "line": 19,
+            "line": 20,
             "symbol": "signSiwq(",
             "additionalContext": "the classical half of the Sign In With QoreChain signature"
           },
@@ -1320,7 +1320,7 @@
           },
           {
             "location": "tests/testnet/src/watch-setup.ts",
-            "line": 48,
+            "line": 49,
             "symbol": "signSiwq(",
             "additionalContext": "the classical half of the Sign In With QoreChain signature"
           },
@@ -2545,13 +2545,13 @@
           },
           {
             "location": "apps/web/src/account/AccountProvider.tsx",
-            "line": 288,
+            "line": 295,
             "symbol": "signSiwq(",
             "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
           },
           {
             "location": "apps/web/src/lib/starterGrant.ts",
-            "line": 19,
+            "line": 20,
             "symbol": "signSiwq(",
             "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
           },
@@ -2587,7 +2587,7 @@
           },
           {
             "location": "tests/testnet/src/watch-setup.ts",
-            "line": 48,
+            "line": 49,
             "symbol": "signSiwq(",
             "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
           },
@@ -3328,19 +3328,19 @@
           },
           {
             "location": "packages/core/src/pow.ts",
-            "line": 34,
-            "symbol": "sha256(",
-            "additionalContext": "proof-of-work stamp for spam control: SHA-256 with leading zero bits"
-          },
-          {
-            "location": "packages/core/src/pow.ts",
-            "line": 50,
+            "line": 46,
             "symbol": "sha256(",
             "additionalContext": "proof-of-work stamp for spam control: SHA-256 with leading zero bits"
           },
           {
             "location": "packages/core/src/pow.ts",
             "line": 62,
+            "symbol": "sha256(",
+            "additionalContext": "proof-of-work stamp for spam control: SHA-256 with leading zero bits"
+          },
+          {
+            "location": "packages/core/src/pow.ts",
+            "line": 75,
             "symbol": "sha256(",
             "additionalContext": "proof-of-work stamp for spam control: SHA-256 with leading zero bits"
           },
@@ -6011,7 +6011,7 @@
           },
           {
             "location": "packages/core/src/index.ts",
-            "line": 12,
+            "line": 13,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           },
@@ -6250,7 +6250,7 @@
           },
           {
             "location": "packages/core/src/index.ts",
-            "line": 13,
+            "line": 14,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -6269,6 +6269,12 @@
           {
             "location": "packages/core/src/signed.ts",
             "line": 13,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "packages/core/src/signin.ts",
+            "line": 7,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -7073,7 +7079,7 @@
         "occurrences": [
           {
             "location": "apps/web/src/account/AccountProvider.tsx",
-            "line": 9,
+            "line": 10,
             "symbol": "viem",
             "additionalContext": "imported here"
           },

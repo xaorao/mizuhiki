@@ -4,6 +4,7 @@
  * our script and our frame. Every check reads the source of truth behind the screen: the sealed envelope the API
  * stored for the persona, opened with the persona's own key.
  */
+import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { execFileSync } from "node:child_process";
 import type { AddressInfo } from "node:net";
@@ -26,6 +27,12 @@ let site = "";
 /** The strictest policy a site can reasonably have that still allows the button: this script, and this frame. */
 const strictCsp = (s: string) =>
   `default-src 'none'; script-src ${s}; frame-src ${s}; img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+
+/** The hash the README tells sites to pin embed/send.v1.js with. */
+const PINNED =
+  /send\.v1\.js"\s+integrity="(sha384-[A-Za-z0-9+/=]+)"/.exec(
+    readFileSync(new URL("../../../README.md", import.meta.url), "utf8"),
+  )?.[1] ?? "";
 
 function page(body: string): string {
   return `<!doctype html>
@@ -52,6 +59,13 @@ test.beforeAll(async () => {
     ),
     "/nobody.html": page(`<script src="${site}/embed/send.js" data-name="mzk-nobody-here"></script>`),
     "/bad-name.html": page(`<script src="${site}/embed/send.js" data-name="x/y"></script><p id="after">after</p>`),
+    // The fixed script, pinned by the hash the README prints; and the same tag with one wrong character in the hash.
+    "/pinned.html": page(
+      `<script src="${site}/embed/send.v1.js" integrity="${PINNED}" crossorigin="anonymous" data-name="${NAME}"></script>`,
+    ),
+    "/pinned-wrong.html": page(
+      `<script src="${site}/embed/send.v1.js" integrity="${PINNED.slice(0, -2)}AA" crossorigin="anonymous" data-name="${NAME}"></script><p id="after">after</p>`,
+    ),
   };
   host = createServer((req, res) => {
     // Firefox asks every page for its icon.
@@ -258,6 +272,21 @@ test("a name nobody holds shows the reason inside the dialog, and nothing is sen
   await f.getByRole("button", { name: "Close" }).click();
   await expect(p.getByRole("dialog")).toHaveCount(0);
   expect(await violations()).toEqual([]);
+});
+
+test("the fixed script pinned by its README hash makes the button; a wrong hash makes the browser refuse it", async ({
+  page: p,
+}) => {
+  p.on("console", () => undefined);
+  await p.goto(`${hostUrl}/pinned.html`);
+  await expect(p.getByRole("button", { name: "Send a private message" })).toBeVisible({ timeout: 30_000 });
+  const wrong = await p.context().newPage();
+  const refused: string[] = [];
+  wrong.on("console", (m) => refused.push(m.text()));
+  await wrong.goto(`${hostUrl}/pinned-wrong.html`);
+  await expect(wrong.locator("#after")).toBeVisible();
+  await expect(wrong.getByRole("button")).toHaveCount(0);
+  await wrong.close();
 });
 
 test("a name that cannot be a name makes no button at all, and breaks nothing", async ({ page: p }) => {

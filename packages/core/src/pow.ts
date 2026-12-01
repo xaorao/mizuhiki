@@ -25,10 +25,22 @@ const leadingZeroBits = (h: Uint8Array): number => {
   return n;
 };
 
+/** The most work a server may ask for. The server's own limit is 28 bits; a server asking for more is refused at once
+ * rather than left to spin the sender's device for hours. */
+export const MAX_POW_BITS = 28;
+
+function askable(bits: number): void {
+  if (!Number.isInteger(bits) || bits < 0 || bits > MAX_POW_BITS)
+    throw new Error(
+      `The server asked for an anti-spam stamp of ${String(bits)} bits, which no honest server asks for.`,
+    );
+}
+
 const input = (recipient: string, envelopeHash: string, minute: number, nonce: number): Uint8Array =>
   utf8(`mzk:pow:v1|${recipient}|${envelopeHash}|${minute}|${nonce}`);
 
 export function solvePow(recipient: string, envelopeHash: string, bits: number, now: number = Date.now()): PowStamp {
+  askable(bits);
   const minute = Math.floor(now / 60_000);
   for (let nonce = 0; nonce < 0x7fffffff; nonce++) {
     if (leadingZeroBits(sha256(input(recipient, envelopeHash, minute, nonce))) >= bits) return { minute, nonce, bits };
@@ -57,6 +69,7 @@ export async function solvePowAsync(
   bits: number,
   signal?: AbortSignal,
 ): Promise<PowStamp> {
+  askable(bits);
   const minute = Math.floor(Date.now() / 60_000);
   for (let nonce = 0; nonce < 0x7fffffff; nonce++) {
     if (leadingZeroBits(sha256(input(recipient, envelopeHash, minute, nonce))) >= bits) return { minute, nonce, bits };

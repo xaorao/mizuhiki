@@ -11,7 +11,7 @@
  * printed. It costs a few test QOR from the testnet dev wallet, once.
  */
 import { signSiwq } from "@qorechain/qoresign";
-import { DEFAULT_THEME, newId, signRecord, type Manifest } from "@mizuhiki/core";
+import { DEFAULT_THEME, checkSignInMessage, newId, signRecord, type Manifest } from "@mizuhiki/core";
 import { discoverApi } from "@mizuhiki/send";
 import { ensurePersona } from "./personas";
 
@@ -43,6 +43,7 @@ const ch = await call<{ message: string; nonce: string }>(api, "/auth/challenge"
   method: "POST",
   body: { address: p.address },
 });
+checkSignInMessage(ch.message, { host: new URL(site).host, address: p.address, nonce: ch.nonce });
 const { token } = await call<{ token: string }>(api, "/auth/verify", {
   method: "POST",
   body: { nonce: ch.nonce, signature: signSiwq({ message: ch.message, classicalKey: p.classical, pqKey: p.pq }) },
