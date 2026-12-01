@@ -23,6 +23,7 @@ import {
 } from "@mizuhiki/ui";
 import { useAccount } from "@/account/AccountProvider";
 import { SITE_HOST, pageUrl } from "@/lib/site";
+import { ContrastSwitch } from "@/site/ContrastSwitch";
 import { ClaimBox } from "./ClaimBox";
 import { TrySeal } from "./TrySeal";
 import { ProofCards } from "./ProofCards";
@@ -1144,6 +1145,7 @@ export function Landing() {
           <div className={s.footBot}>
             <span>© 2026 Mizuhiki · Runs on the QoreChain test network</span>
             <span>Built on QoreChain with QoreSeal and QoreSign</span>
+            <ContrastSwitch className={s.footContrast} />
           </div>
         </div>
       </footer>

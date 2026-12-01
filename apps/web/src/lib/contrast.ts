@@ -61,3 +61,17 @@ export function useContrast(): [ContrastChoice, (c: ContrastChoice) => void] {
   }, []);
   return [choice, set];
 }
+
+/** Whether high contrast is showing right now (the page's theme attribute), whichever way it got there. */
+export function useContrastOn(): boolean {
+  const [on, setOn] = useState(false);
+  useEffect(() => {
+    const root = document.documentElement;
+    const read = () => setOn(root.dataset.theme === "contrast");
+    read();
+    const watch = new MutationObserver(read);
+    watch.observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => watch.disconnect();
+  }, []);
+  return on;
+}

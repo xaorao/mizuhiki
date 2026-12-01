@@ -373,6 +373,12 @@ const PATHS = {
       <path d="M8 20h8M12 16v4" />
     </>
   ),
+  contrast: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" />
+    </>
+  ),
 } as const;
 
 export type IconName = keyof typeof PATHS;

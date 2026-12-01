@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button, Musubi, TextField, Wordmark, Kicker } from "@mizuhiki/ui";
 import { HashDrop } from "./HashDrop";
 import { certificatePath } from "./proof";
+import { SiteFooter } from "@/site/SiteFooter";
 import s from "./proof.module.css";
 
 export function CheckDocument() {
@@ -54,6 +55,7 @@ export function CheckDocument() {
           </form>
         </div>
       </main>
+      <SiteFooter />
     </div>
   );
 }

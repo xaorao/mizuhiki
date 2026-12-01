@@ -1767,10 +1767,22 @@
   border-top: 1px solid var(--rule-on-ink);
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 16px;
   flex-wrap: wrap;
-  padding-block: 26px 48px;
+  padding-block: 14px 40px;
   font-size: 14px;
+}
+/* The high-contrast switch on the dark footer: light line and label, the page's own red when it is on. */
+.foot .footContrast {
+  margin-left: -10px;
+  color: var(--on-ink-muted);
+  --switch-line: var(--on-ink-muted);
+  --switch-off: transparent;
+  --switch-knob: var(--on-ink-muted);
+}
+.foot .footContrast:hover {
+  color: #fff;
 }
 
 /* reveal on scroll (only once JS runs, so nothing hides without it) */

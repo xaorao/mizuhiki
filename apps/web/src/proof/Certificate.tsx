@@ -24,6 +24,7 @@ import { explorerTx, resolveOnChain, type AnchorRecord } from "@mizuhiki/chain";
 import { api } from "@/lib/api";
 import { anchorTx, readAnchors } from "./proof";
 import { HashDrop, type Hashed } from "./HashDrop";
+import { SiteFooter } from "@/site/SiteFooter";
 import s from "./proof.module.css";
 
 type Load =
@@ -254,6 +255,7 @@ export function Certificate({ hash }: { hash: string }) {
           </div>
         )}
       </main>
+      <SiteFooter />
     </div>
   );
 }

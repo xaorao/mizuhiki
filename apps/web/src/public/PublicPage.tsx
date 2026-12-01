@@ -44,6 +44,7 @@ import { ShopBlockView } from "@/shop/buyer/ShopBlocks";
 import { useShop } from "@/shop/buyer/parts";
 import s from "./public.module.css";
 import { ReportBody } from "./ReportBody";
+import { ContrastSwitch } from "@/site/ContrastSwitch";
 import { useCanShare } from "@/lib/useClient";
 
 type Verify =
@@ -374,6 +375,7 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
           <button type="button" onClick={() => setOpen({ kind: "report" })}>
             Report this page
           </button>
+          <ContrastSwitch />
           <a href="/">
             <Knot size={16} /> mizuhiki 水引
           </a>

@@ -1,5 +1,6 @@
 /** The small footer of Mizuhiki's own pages (legal, proof): where to go next, and nothing else. */
 import Link from "next/link";
+import { ContrastSwitch } from "./ContrastSwitch";
 import s from "./site.module.css";
 
 export function SiteFooter() {
@@ -15,6 +16,7 @@ export function SiteFooter() {
         <Link href="/legal/terms">Terms</Link>
         <Link href="/legal/report">Report a page</Link>
       </nav>
+      <ContrastSwitch />
       <p lang="en">
         mizuhiki <span lang="ja">水引</span> · on the QoreChain test network
       </p>

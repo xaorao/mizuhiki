@@ -48,6 +48,80 @@ test("high contrast follows the device before the first paint, on public pages",
   await plain.close();
 });
 
+test("high contrast for a visitor: a switch in the footer of every public page, kept across pages and reloads", async ({
+  browser,
+}, info) => {
+  test.setTimeout(240_000);
+  await ensureOwner("e2e-editor", NAME);
+  const ctx = await browser.newContext({ ...(info.project.use as object), contrast: "no-preference" });
+  const p = await ctx.newPage();
+  const errors: string[] = [];
+  // /judge reads the demo pages @aria and @rohan.law, which exist only where the demo data was seeded.
+  p.on(
+    "console",
+    (m) => m.type() === "error" && !/\/pages\/(aria|rohan\.law)$/.test(m.location().url) && errors.push(m.text()),
+  );
+  p.on("pageerror", (e) => errors.push(e.message));
+  const sw = () => p.getByRole("switch", { name: "High contrast" });
+  const stored = () => p.evaluate(() => localStorage.getItem("mz-contrast"));
+  const pages = ["/", `/@${NAME}`, "/judge", "/onchain", "/tour", "/proof", "/legal/privacy", "/legal/terms"];
+
+  // Off to begin with on every public page, and the switch is there to find at the foot of each.
+  for (const path of pages) {
+    await p.goto(path);
+    await expect(sw(), path).toBeVisible({ timeout: 60_000 });
+    await sw().scrollIntoViewIfNeeded();
+    await expect(sw(), path).toHaveAttribute("aria-checked", "false");
+    expect(await theme(p), path).toBeNull();
+  }
+
+  // On the landing page: switch it on. The page changes at once, the choice is kept on this device, and the same
+  // setting as Settings > Display (mz-contrast) is what is written.
+  await p.goto("/");
+  await sw().scrollIntoViewIfNeeded();
+  await p.screenshot({ path: info.outputPath("footer-switch-off.png") });
+  await sw().click();
+  await expect(sw()).toHaveAttribute("aria-checked", "true");
+  expect(await theme(p)).toBe("contrast");
+  expect(await stored()).toBe("on");
+  expect(await colours(p)).toEqual({ bg: "rgb(255, 255, 255)", ink: "rgb(0, 0, 0)" });
+  await p.screenshot({ path: info.outputPath("footer-switch-on.png") });
+
+  // It follows the visitor to every other public page, and survives a reload there, with no flash of the other theme.
+  for (const path of pages.slice(1)) {
+    await p.goto(path);
+    expect(await theme(p), path).toBe("contrast");
+    await expect(sw(), path).toBeVisible({ timeout: 60_000 });
+    await expect(sw(), path).toHaveAttribute("aria-checked", "true");
+  }
+  await p.reload({ waitUntil: "commit" });
+  await expect.poll(() => theme(p)).toBe("contrast");
+  await p.screenshot({ path: info.outputPath("footer-legal-contrast.png"), fullPage: true });
+
+  // By keyboard: focus it, Space turns it off, and that too is kept.
+  await sw().focus();
+  await p.keyboard.press("Space");
+  await expect(sw()).toHaveAttribute("aria-checked", "false");
+  expect(await theme(p)).toBeNull();
+  expect(await stored()).toBe("off");
+  await p.goto("/proof");
+  expect(await theme(p)).toBeNull();
+  await expect(sw()).toHaveAttribute("aria-checked", "false");
+  expect(errors).toEqual([]);
+  await ctx.close();
+
+  // A device that asks for more contrast starts with the switch on, and a visitor can turn it off.
+  const asked = await browser.newContext({ ...(info.project.use as object), contrast: "more" });
+  const q = await asked.newPage();
+  await q.goto("/legal/privacy");
+  const swq = q.getByRole("switch", { name: "High contrast" });
+  await expect(swq).toHaveAttribute("aria-checked", "true");
+  await swq.click();
+  await expect(swq).toHaveAttribute("aria-checked", "false");
+  expect(await theme(q)).toBeNull();
+  await asked.close();
+});
+
 test("high contrast in Settings: on, kept after a reload, off, and back to the device", async ({ browser }, info) => {
   test.setTimeout(240_000);
   const owner = await ensureOwner("e2e-editor", NAME);
