@@ -100,7 +100,9 @@ test("sign up: name, goal, look, blocks, profile, key, setup on chain, live page
   const account = deriveAccount(phrase);
   // Source of truth: the sponsor's transaction on QoreChain paid this account exactly 0.3 test QOR.
   const grantTx =
-    (await page.getByRole("link", { name: "See the transaction" }).getAttribute("href"))?.split("/tx/")[1] ?? "";
+    (await page.getByRole("link", { name: "See the transaction" }).getAttribute("href"))
+      ?.split("/tx/")[1]
+      ?.split("?")[0] ?? "";
   const gtx = await waitForTx(grantTx);
   expect(gtx.code).toBe(0);
   const send = (

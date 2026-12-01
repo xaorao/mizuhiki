@@ -48,8 +48,10 @@ export function denomByBase(base: string): Denom | undefined {
   return Object.values(DENOMS).find((d) => d.denom === base);
 }
 
-export const explorerTx = (hash: string): string => `${NETWORK.explorer}/tx/${hash}`;
-export const explorerAddress = (addr: string): string => `${NETWORK.explorer}/address/${addr}`;
+/** The explorer opens on mainnet unless asked, so every link names the testnet (a bare link reads "not found"). */
+const ON_TESTNET = "?network=testnet";
+export const explorerTx = (hash: string): string => `${NETWORK.explorer}/tx/${hash}${ON_TESTNET}`;
+export const explorerAddress = (addr: string): string => `${NETWORK.explorer}/address/${addr}${ON_TESTNET}`;
 
 /** "12.5" -> 12500000n for 6 decimals. Refuses more decimals than the token has. */
 export function toBaseUnits(amount: string, decimals: number): bigint {

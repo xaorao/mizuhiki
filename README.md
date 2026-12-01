@@ -64,7 +64,7 @@ publish), [CapsuleVault](contracts/src/CapsuleVault.sol#L159) (create, guardians
   </tr>
   <tr>
     <td>Invoices turn paid from the chain, not from anyone's say-so.</td>
-    <td>An attacker with a stolen classical key tried 72 attacks. All 72 were stopped.</td>
+    <td>An attacker with a stolen classical key tried 136 attacks. All 136 were stopped.</td>
   </tr>
 </table>
 
@@ -73,9 +73,9 @@ publish), [CapsuleVault](contracts/src/CapsuleVault.sol#L159) (create, guardians
 | What                     | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Q-Day Drill rehearsal    | 136 of 136 attempts with only the classical key stopped, 110 of them by the post-quantum rule itself and the rest by named parts of Mizuhiki or by chain rules that refuse the route for everyone, while the owner was idle and while it was using our contracts; the owner lost 0 QOR; 18 of 18 account checks afterwards and 5 of 5 controls ([record](apps/web/public/evidence/qday-drill.json), `pnpm --filter @mizuhiki/testnet drill`)                                  |
-| Checked from outside     | `pnpm verify`: 72 checks against both QoreChain nodes with no wallet (contracts, demo pages and keys, every cited transaction, a published stolen key), run in CI on every push                                                                                                                                                                                                                                                                                               |
+| Checked from outside     | `pnpm verify`: 76 checks against both QoreChain nodes with no wallet (contracts, demo pages and keys, every cited transaction, a published stolen key), run in CI on every push                                                                                                                                                                                                                                                                                               |
 | Contracts                | 3 on testnet, no funds, no admin key, code checked against this source on both nodes (`pnpm verify:contracts`); 166 Foundry tests and 10 invariants, all also run on real ML-DSA-87 signatures; fuzzing, shared vectors with the app, mutation testing; 43 live checks with real keys, 27 attacks refused, each on-chain refusal read back on `/onchain` (`pnpm --filter @mizuhiki/testnet contracts:live`); four rounds of independent review ([review](SECURITY_REVIEW.md)) |
-| Tests                    | 659 unit, 148 integration and 181 end-to-end tests (Chrome; phone, Firefox and Safari runs) against the live testnet                                                                                                                                                                                                                                                                                                                                                          |
+| Tests                    | 659 unit, 148 integration and 181 end-to-end tests (Chrome; phone, Firefox and Safari runs) against the live testnet; a fifth independent review covered every later addition ([review](SECURITY_REVIEW.md))                                                                                                                                                                                                                                                                  |
 | Real wallet              | Every QoreX payment path driven through the shipped QoreX extension, each payment read back from the chain                                                                                                                                                                                                                                                                                                                                                                    |
 | QoreChain kits, verified | QoreChain SDK, QoreSign, QoreSeal and QoreX integrations, marked verified on the [fest project page](https://build.qorechain.io/p/mizuhiki)                                                                                                                                                                                                                                                                                                                                   |
 
@@ -92,7 +92,7 @@ QoreChain faucet for the first test QOR unless you provision the starter sponsor
 1. **Open `/@aria`.** Before showing anything, your browser asks QoreChain who holds the name `aria` and which keys it
    has, and checks the page's signature: the footer says _"This page really is @aria's, checked on QoreChain just
    now"_.
-2. **Send Aria something sealed.** Press **Message**, write a line, attach a file, **Seal and send**. It is sealed in
+2. **Send Aria something sealed.** Press **Message**, then **Next**, write a line, attach a file, **Next**, and **Seal and send**. It is sealed in
    your browser with ML-KEM-1024 to Aria's key read from the chain; the receipt shows what was sealed, for whom, and
    that nothing readable went on chain.
 3. **Open `/onchain`.** Our contracts read from both QoreChain nodes and compared with this build; the live attack
@@ -202,7 +202,7 @@ Network `qorechain-diana`, EVM chain id 9800. Source in [`contracts/src`](contra
 | CapsuleVault     | `0x0f68158b5a1f2998c502e5aef3c9f8ea9fc89850` | `0x345eebacfb0047db2b04efb8a977bbce5709c565fdd6bc1ba220365ad0bc0f2c` |
 | AnchorBook       | `0x993cd2b615810bd3cd879d2f4b589114ebb06fd0` | `0x465a69be590b19cc8467d0bae0be277cdb18910f7c075fd3818eb6727910cb86` |
 
-Explorer: <https://explore.qore.network>. The `/onchain` page reads each one's code from both QoreChain nodes in your
+Explorer: <https://explore.qore.network/?network=testnet>. The `/onchain` page reads each one's code from both QoreChain nodes in your
 browser and compares it with this build; `pnpm verify:contracts` rebuilds the source and compares again. This is the
 second release, with a deadline in every signed action ([ARCHITECTURE 8l](ARCHITECTURE.md)). Proof anchors made in the
 first release's AnchorBook (`0x9d5379a7f28bae86e087abb8e7a72274335f316a`) and the first registry

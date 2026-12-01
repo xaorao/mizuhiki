@@ -106,7 +106,7 @@ test("landing: app tour by mouse and keyboard, proof read from QoreChain, FAQ", 
   await expect(cards).toHaveCount(4);
   for (const card of await cards.all()) {
     await expect(card).toContainText(/Confirmed in block [\d,]+/, { timeout: 30_000 });
-    const hash = (await card.getAttribute("href"))?.split("/tx/")[1] ?? "";
+    const hash = (await card.getAttribute("href"))?.split("/tx/")[1]?.split("?")[0] ?? "";
     const block = (await card.innerText()).match(/block ([\d,]+)/)?.[1]?.replace(/,/g, "");
     const tx = (await (await fetch(`${chainRest()}/cosmos/tx/v1beta1/txs/${hash}`)).json()) as {
       tx_response: { height: string; code: number };

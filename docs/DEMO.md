@@ -136,7 +136,7 @@ below is from QoreX's own documentation
    behind a biometric prompt. Approve.
 7. Expect: the sheet shows **Waiting for you in QoreX**, then **Submitted to QoreChain** and **Confirmed on QoreChain**
    (the page reads the transaction back from the chain before it says so); Aria's inbox lists the payment; the
-   transaction is on <https://explore.qore.network>, and the QoreChain MCP server's `get_pq_status` on its hash says
+   transaction is on <https://explore.qore.network/?network=testnet>, and the QoreChain MCP server's `get_pq_status` on its hash says
    whether it carries the ML-DSA-87 layer.
 8. Also try: Reject on the approval sheet (the page must say "You cancelled in the wallet. No money moved."); pay
    with QoreX left on mainnet (the page must name both ways to switch, the app's **Use testnet (developers)** among
