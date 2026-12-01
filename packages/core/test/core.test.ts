@@ -32,6 +32,7 @@ import {
   sealItem,
   signRecord,
   solvePow,
+  solvePowAsync,
   splitPhrase,
   unlockWithPassphrase,
   utf8,
@@ -291,6 +292,12 @@ describe("proof of work", () => {
     expect(checkPow(st, "qor1abd", "ab".repeat(32), 12, now)).toBe(false);
     expect(checkPow(st, "qor1abc", "cd".repeat(32), 12, now)).toBe(false);
     expect(checkPow(st, "qor1abc", "ab".repeat(32), 12, now + 4 * 60_000)).toBe(false);
+  });
+
+  it("refuses at once a difficulty no honest server asks for, instead of spinning the sender's device", async () => {
+    for (const bits of [29, 60, -1, 1.5, Number.NaN])
+      expect(() => solvePow("qor1abc", "ab".repeat(32), bits)).toThrow(/which no honest server asks for/);
+    await expect(solvePowAsync("qor1abc", "ab".repeat(32), 60)).rejects.toThrow(/which no honest server asks for/);
   });
 });
 

@@ -240,6 +240,18 @@ describe("reading the pool", () => {
 });
 
 describe("planSwapPay", () => {
+  it("refuses a quote that does not match the pool's own curve, so a lying host cannot set the price", async () => {
+    const inflated = (out: bigint) => {
+      const r = honestQuote(out);
+      const b = r.body as { amount_in: string };
+      return { ...r, body: { ...b, amount_in: ((BigInt(b.amount_in) * 102n) / 100n).toString() } };
+    };
+    const { fetch } = world({ fusd: 0n, quote: inflated });
+    await expect(planSwapPay({ payer: PAYER, to: PAYEE, due: 1_000_000n }, { fetch })).rejects.toMatchObject({
+      code: "REFUSED",
+      detail: "AMM_QUOTE_MISMATCH",
+    });
+  });
   it("a payer with no fUSD buys all of it: the swap first, then the payment, atomic in one transaction", async () => {
     const { fetch } = world({ fusd: 0n });
     const plan = await planSwapPay({ payer: PAYER, to: PAYEE, due: 1_000_000n }, { fetch });

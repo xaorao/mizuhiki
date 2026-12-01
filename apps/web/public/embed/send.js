@@ -62,7 +62,7 @@
     }
   }
   if (!here || !here.src) {
-    var all = document.querySelectorAll('script[src*="/embed/send.js"]');
+    var all = document.querySelectorAll('script[src*="/embed/send.js"], script[src*="/embed/send.v1.js"]');
     here = all.length ? all[all.length - 1] : null;
   }
   var SITE = here ? siteOf(here) : null;
@@ -397,8 +397,8 @@
     var scripts = document.querySelectorAll("script[data-name]:not([data-mizuhiki-done])");
     for (i = 0; i < scripts.length; i++) {
       var s = scripts[i];
-      // Only this script's own tags: one whose src ends in /embed/send.js.
-      if (s.src && /\/embed\/send\.js(\?|$)/.test(s.src)) launcher(s);
+      // Only this script's own tags: one whose src ends in /embed/send.js or the fixed /embed/send.v1.js.
+      if (s.src && /\/embed\/send(\.v1)?\.js(\?|$)/.test(s.src)) launcher(s);
     }
     var trig = document.querySelectorAll("[data-mizuhiki-send]:not([data-mizuhiki-bound])");
     for (i = 0; i < trig.length; i++) {

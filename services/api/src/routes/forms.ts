@@ -307,9 +307,13 @@ export const formRoutes =
             .where(
               and(
                 eq(replyStatus.owner, owner),
+                // A subquery, not a list of every hash: a form with tens of thousands of answers stays one query.
                 inArray(
                   replyStatus.envelope,
-                  responses.map((r) => r.hash),
+                  db
+                    .select({ hash: envelopes.hash })
+                    .from(envelopes)
+                    .where(and(eq(envelopes.owner, owner), eq(envelopes.ref, `form:${id}`))),
                 ),
               ),
             )

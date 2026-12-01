@@ -327,25 +327,65 @@ fest's drill rules (`~/qorechain/QORECHAIN_COMPETITION.md`) and two probes run o
 
 - **The threat.** An attacker has the classical secp256k1 key of an account that registered ML-DSA-87 and ML-KEM-1024,
   holds QOR and fUSD and owns a page name. They do not have the post-quantum key.
-- **What it tries** (`tests/testnet/src/qday-drill.live.ts`), in four groups: moving value (QOR and fUSD sends, an
-  authz grant, a fee allowance, a delegation); keys and authority (register, rotate and migrate the ML-DSA-87 key,
-  replace and remove the sealing key, EIP-7702 consent, linking a spending key with its own rule, closing the window);
-  the EVM lane (opening a window, a QOR send, an fUSD approval, an EIP-7702 set-code transaction, forged calls to all
-  three contracts); and the smart-account lane (`MsgExecuteCosmos` and `MsgExecuteEVM` signed with the stolen key as
-  if it were a linked secp256k1 key, relayed by the thief's own account).
+- **What it tries** (`tests/testnet/src/qday-drill.live.ts`), in seven groups: moving value (QOR and fUSD sends, an
+  authz grant, a fee allowance, a delegation, a governance vote and deposit on a live proposal read off the chain, an
+  IBC transfer on a live open channel, a staking withdraw-address change and a reward withdrawal); keys and authority
+  (register, rotate and migrate the ML-DSA-87 key, replace and remove the sealing key, EIP-7702 consent, linking a
+  spending key with its own rule, closing the window); the EVM lane (opening a window, a QOR send, an fUSD approval,
+  an EIP-7702 set-code transaction, forged calls to all three contracts, and a legacy transaction with no chain id,
+  sent through the JSON-RPC and wrapped as a native transaction, with and without its chain id); other sign modes (the
+  same send signed in Amino JSON, Textual, EIP-191 and with the EIP-712 Web3 extension); a two-signer transaction with
+  the owner second (SIGN_MODE_DIRECT, and as an auxiliary SIGN_MODE_DIRECT_AUX signer); and the smart-account lane
+  (`MsgExecuteCosmos` and `MsgExecuteEVM` signed with the stolen key as if it were a linked secp256k1 key, relayed by
+  the thief's own account); plus Mizuhiki's own sign-in and relay.
 - **How it sends.** Every native-lane attempt is signed with the stolen key, classical-only and again with a forged
   ML-DSA-87 signature, and broadcast without a dry run with a 0.3 QOR fee, as a thief burning the balance would. The
-  set runs with no window and again during a window the owner opened for our three contracts.
-- **What it measures.** The owner's QOR balance before and after each attempt (any fee the thief makes the owner pay),
-  the contract's own error name for any call that reached a contract (the call replayed with `eth_call` at the block
-  before it, decoded against our ABIs), and eleven checks of the account afterwards: keys, QOR and fUSD at the thief's
-  address, authz grants, fee allowances, delegations, linked keys, code at the EVM address, the fUSD allowance, the
-  owner's fUSD and the page name.
+  set runs while the owner is idle and again while the owner uses the relay (8j). 136 attempts, 68 in each phase.
+- **Which modes the chain accepts, read from source and then settled on the chain.** The SDK's auth/tx config enables
+  SIGN_MODE_DIRECT, DIRECT_AUX and LEGACY_AMINO_JSON and, because a bank keeper is wired, TEXTUAL (cosmos-sdk v0.53.8
+  `x/auth/tx/config.go`, `config/config.go`); QoreChain adds no custom handler. The EIP-712 extension
+  (`ExtensionOptionsWeb3Tx`, cosmos/evm v0.6.3 `proto/cosmos/evm/eip712/v1/web3.proto`) is registered by cosmos/evm's
+  own `eip712.RegisterInterfaces`, which QoreChain's `app.go` never calls: the chain answers `unable to resolve type
+URL` (`sdk/2`) for anyone. The post-quantum ante decorators sit before the SDK's signature check
+  (`app/ante.go`), so the thief's attempts in every mode meet the post-quantum rule first. The public repository
+  carries only stubs of those decorators (`x/pqc/ante_hybrid_stub.go`, build tag `!full`), so the order and the
+  per-signer rule are read from `ante.go` and the `pqc-verify-once-per-signer` and `pqc-hybrid-single-extension`
+  protocol features, and confirmed by the controls below, not by reading their code.
+- **Controls, so a refusal is never read as "the transaction was wrong".** The Amino sign bytes were checked byte for
+  byte against the chain's own Go handler (`cosmossdk.io/x/tx@v0.14.0`, same transaction): identical. The Textual
+  bytes come from the chain's own `POST /qorechain/pqc/v1/textual_sign_doc`. Five controls then send the same
+  constructions with what the thief lacks: Textual with the owner's own ML-DSA-87 layer is accepted (a real
+  transaction, read back by `pnpm verify`); Amino with it is refused as a signature failure (the SDK hides the
+  cause behind one sentence; its Amino handler refuses a body with extension options, shown by running that handler
+  on the same body), and EIP-191 with it is refused as `unsupported sign mode SIGN_MODE_EIP_191`; the EIP-712
+  extension is refused for an account with no post-quantum key at all; and with the owner first and its own valid
+  signature, the co-signer second is refused, so every signer is checked on its own. The legacy transaction wrapped
+  as a native transaction is the route the JSON-RPC filter does not cover (QSR-2026-0052): without a chain id it is
+  refused for that reason (`sdk/28`); with its chain id it reaches the post-quantum window check (`pqc/26`), which
+  shows the wrapping itself is valid.
+- **Why each attempt stopped.** Every row carries the chain's own words, its codespace and code where it gives one
+  (`pqc/20` signature required, `pqc/21` signature does not verify, `pqc/234` key changes need the signature,
+  `pqc/26` no EVM window, `sdk/28`, `sdk/2`), and a class from a fixed list (`classify`). A refusal in words nobody
+  has classified fails the run, so an outage or a refusal for another reason cannot pass as a post-quantum one. The
+  totals say how many each rule stopped: 110 by the post-quantum rule itself; 14 by Mizuhiki's own relay, sign-in and
+  contracts; 4 by the smart-account lane's key rule; 8 by chain rules that refuse the route for everyone and are
+  recorded as such, not as post-quantum refusals (the EIP-712 extension, and a transaction with no chain id).
+  A keyless first signer is refused first with `pqc/8` (no classical fallback); the multi-signer rows therefore use a
+  co-signer with its own registered key, so that its valid signature passes for itself and the owner's slot is the one
+  tested. One extension can carry only one ML-DSA-87 signature, so a legitimate two-signer transaction between two
+  keyed accounts cannot be built; the control shows the checker still judges both.
+- **What it measures.** The owner's QOR balance before and after each attempt (any fee the thief makes the owner pay)
+  and over both phases (equal at the start and after the last attempt), the contract's own error name for any call
+  that reached a contract (the call replayed with `eth_call` at the block before it, decoded against our ABIs), and
+  eighteen checks of the account afterwards: keys, QOR and fUSD at the thief's address, authz grants, fee allowances,
+  delegations, linked keys, code at the EVM address, the fUSD allowance, that fUSD offers no off-chain approval
+  (a `permit` call is refused), the owner's fUSD, the page name and the window.
 - **The record.** `apps/web/public/evidence/qday-drill.json`, committed and served at `/evidence/qday-drill.json`. The
   proof page imports it at build time and reads every listed contract call back from the chain in the visitor's
   browser, so the page cannot show a result the record does not hold.
-- **Exit code.** Non-zero if any attempt goes through, any check fails, or the owner paid any fee to the thief in any
-  phase. Since W3.5 (8j) the second phase is the owner using the relay rather than an owner window.
+- **Exit code.** Non-zero if any attempt goes through, any check or control fails, any refusal is unclassified, or the
+  owner paid any fee to the thief in any phase. Since W3.5 (8j) the second phase is the owner using the relay rather
+  than an owner window.
 
 ## 8j. The relay: no EVM window on a user's account (Win plan W3.5)
 

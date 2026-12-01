@@ -376,6 +376,9 @@ importers:
 
   tests/testnet:
     dependencies:
+      '@cosmjs/amino':
+        specifier: 0.39.0
+        version: 0.39.0
       '@mizuhiki/chain':
         specifier: workspace:*
         version: link:../../packages/chain
@@ -385,6 +388,9 @@ importers:
       '@mizuhiki/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@mizuhiki/send':
+        specifier: workspace:*
+        version: link:../../packages/send
       '@noble/curves':
         specifier: 2.4.0
         version: 2.4.0

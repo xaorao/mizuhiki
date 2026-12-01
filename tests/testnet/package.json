@@ -16,12 +16,16 @@
     "verify:contracts": "tsx src/verify-contracts.ts",
     "cutover:v2": "tsx src/cutover-v2.ts",
     "pay-swap:live": "tsx src/pay-swap.live.ts",
-    "pay-ext:live": "tsx src/pay-ext.live.ts"
+    "pay-ext:live": "tsx src/pay-ext.live.ts",
+    "watch": "tsx src/watch.ts",
+    "watch:setup": "tsx src/watch-setup.ts"
   },
   "dependencies": {
+    "@cosmjs/amino": "0.39.0",
     "@mizuhiki/chain": "workspace:*",
     "@mizuhiki/core": "workspace:*",
     "@mizuhiki/db": "workspace:*",
+    "@mizuhiki/send": "workspace:*",
     "@noble/curves": "2.4.0",
     "@qorechain/qoreseal": "0.1.0",
     "@qorechain/qoresign": "0.2.0",

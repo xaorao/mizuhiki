@@ -228,6 +228,13 @@ export function PayPanel({
     let placed: OrderView;
     try {
       placed = await obtain();
+      // The order comes from our server: before anything is signed, it must name this seller as the payee, in the token
+      // and for the amount this page showed. A server that changed any of them is refused here.
+      const owed = BigInt(part === "now" ? placed.dueNow : placed.dueLater);
+      if (placed.seller !== seller || placed.payTo !== seller)
+        throw new Error("Our server named someone other than this seller to be paid. Nothing was charged.");
+      if (placed.token !== token || owed !== units)
+        throw new Error("Our server asked for a different amount than this page showed. Nothing was charged.");
       rememberOrder(placed.ref, sellerName);
     } catch (e) {
       setFailure({

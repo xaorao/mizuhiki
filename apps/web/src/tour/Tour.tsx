@@ -381,7 +381,7 @@ const CHAPTERS: Chapter[] = [
       {
         img: chain6,
         title: "A stolen classical key cannot act",
-        text: "The Q-Day Drill rehearsal, read back from the chain: 86 of 86 attacks with only the classical key were stopped, while the owner was idle and while the owner kept using the app. The owner lost 0 QOR, and 16 of 16 checks of the account afterwards passed.",
+        text: "The Q-Day Drill rehearsal, read back from the chain: 136 of 136 attempts with only the classical key were stopped, 110 of them by the post-quantum rule itself, while the owner was idle and while the owner kept using the app. The owner lost 0 QOR, and 18 of 18 checks of the account afterwards passed.",
       },
     ],
   },

@@ -16,7 +16,8 @@ export type MizuhikiErrorCode =
   | "FILE_TOO_LARGE"
   | "SHARES_INSUFFICIENT"
   | "NETWORK"
-  | "INVALID_INPUT";
+  | "INVALID_INPUT"
+  | "SIGN_IN_REFUSED";
 
 /** What happened to the person's data, stated before anything else. */
 export type DataState = "nothing-left-device" | "nothing-changed" | "unreadable-here" | "sent" | "unknown";

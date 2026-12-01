@@ -81,4 +81,6 @@ jobs:
         with:
           solidity: contracts/src
           out: qorescan-contracts.cbom.json
-      - run: node tools/cbom/cli.mjs compare-scan "${{ steps.qorescan.outputs.cbom }}"
+      - run: node tools/cbom/cli.mjs compare-scan "$QORESCAN_CBOM"
+        env:
+          QORESCAN_CBOM: ${{ steps.qorescan.outputs.cbom }}

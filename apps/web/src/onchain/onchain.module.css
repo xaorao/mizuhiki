@@ -271,6 +271,25 @@
   flex: none;
   margin-top: 3px;
 }
+.reasons {
+  margin: 4px 0 0;
+  padding: 0 0 0 20px;
+  display: grid;
+  gap: 4px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  font-size: 14px;
+}
+.reasons b {
+  color: var(--ink);
+}
+.controlSays {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
 @media (max-width: 900px) {
   .cards {
     grid-template-columns: minmax(0, 1fr);

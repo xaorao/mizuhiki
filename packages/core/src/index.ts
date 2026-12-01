@@ -9,6 +9,7 @@ export * from "./vault";
 export * from "./shares";
 export * from "./pow";
 export * from "./signed";
+export * from "./signin";
 export type { RecipientCard, SealKeyPair, SealRecipient } from "@qorechain/qoreseal";
 export type { MessageSignature, ClassicalKey, PqKeyPair, AccountAddress } from "@qorechain/qoresign";
 export * from "./names";

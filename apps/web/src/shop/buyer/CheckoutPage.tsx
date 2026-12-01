@@ -105,7 +105,14 @@ export function CheckoutPage({ name, seller }: { name: string; seller: { display
       discountCode: discount?.code ?? null,
       reviewKeys: seal.reviewKeys,
     });
+    if (cart.seller !== seller.owner) throw new Error("This basket is from another shop. Nothing was charged.");
     const order = await placeOrder(request);
+    if (order.seller !== seller.owner || order.payTo !== seller.owner || order.token !== token)
+      throw new Error("Our server named someone other than this shop to be paid. Nothing was charged.");
+    if (order.dueNow !== t.dueNow.toString() || order.dueLater !== t.dueLater.toString())
+      throw new Error(
+        "The shop asked for a different amount now than this page showed. Reload to see why. Nothing was charged.",
+      );
     if (order.total !== t.total.toString())
       throw new Error(
         `The shop priced this at ${formatAmount(order.total, token)}, not ${formatAmount(t.total, token)}. Reload to see why. Nothing was charged.`,

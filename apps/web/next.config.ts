@@ -25,6 +25,15 @@ const config: NextConfig = {
       { source: "/p/:name/f/:slug", headers: embeddable },
       // The sealed-send frame other websites open with embed/send.js (ARCHITECTURE 8p).
       { source: "/embed/send/:name", headers: embeddable },
+      // The fixed version of the button script: it never changes, so a site can pin it with a Subresource Integrity hash
+      // (which a browser checks only on a CORS response).
+      {
+        source: "/embed/send.v1.js",
+        headers: [
+          { key: "Access-Control-Allow-Origin", value: "*" },
+          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+        ],
+      },
     ];
   },
   async rewrites() {

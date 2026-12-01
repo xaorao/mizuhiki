@@ -14,13 +14,13 @@ Runs on the **QoreChain test network** (`qorechain-diana`, EVM chain id 9800). C
 
 ## For judges: each criterion, checked in about a minute
 
-| Criterion                                  | Check it here, in about a minute                                                                                                                                                                                                                                                                                                                                                                                             | Honest limit                                                                                                    |
-| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Works as described (25)                    | Open [`/@aria`](https://mizuhiki-app.vercel.app/@aria), press **Message**, seal and send: the receipt says what was sealed and for whom. The whole [two-minute guide](#try-it-in-two-minutes) is an end-to-end test ([`judge.spec.ts`](tests/e2e/specs/judge.spec.ts)).                                                                                                                                                      | The API runs on our own machine behind a tunnel, not on managed hosting.                                        |
-| QoreChain tech, in repo and on chain (25)  | [`/onchain`](https://mizuhiki-app.vercel.app/onchain) reads our three contracts from both QoreChain nodes and compares their code with this build; `pnpm verify` re-checks it all from a terminal with no wallet. Kits: QoreSeal, QoreSign, QoreChain SDK, QoreX ([where each is used](#encrypted-apps-requirements-and-where-each-is-met)).                                                                                 | Testnet only.                                                                                                   |
-| Post-quantum correctness and security (20) | Every contract write goes through [`_authorise`](contracts/src/PqAuth.sol#L68): the key from [`pqcKeyStatus`](contracts/src/PqAuth.sol#L57), the signature through [`pqcVerify`](contracts/src/PqAuth.sol#L75), a deadline and a nonce. The [Q-Day Drill record](apps/web/public/evidence/qday-drill.json): 86 of 86 attacks refused, 0 lost. [A stolen key we published](apps/web/public/evidence/stolen-key.json): try it. | QoreSeal 0.1.0 awaits external review; web delivery means a server that is taken over could serve changed code. |
-| Originality (15)                           | A link-in-bio page where everything sent is sealed to the owner's post-quantum key; capsules that open for chosen people if the owner goes quiet; recovery pieces sealed to trusted contacts. [Product tour](https://mizuhiki-app.vercel.app/tour).                                                                                                                                                                          | We found no other link-in-bio product that does this; we cannot prove none exists.                              |
-| Clarity, UX and documentation (15)         | The [tour](https://mizuhiki-app.vercel.app/tour), this README, [ARCHITECTURE](ARCHITECTURE.md), [THREAT_MODEL](THREAT_MODEL.md), [SECURITY_REVIEW](SECURITY_REVIEW.md). Every screen is tested on a phone and on desktop, with zero console errors.                                                                                                                                                                          | English only.                                                                                                   |
+| Criterion                                  | Check it here, in about a minute                                                                                                                                                                                                                                                                                                                                                                                                                                      | Honest limit                                                                                                    |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Works as described (25)                    | Open [`/@aria`](https://mizuhiki-app.vercel.app/@aria), press **Message**, seal and send: the receipt says what was sealed and for whom. The whole [two-minute guide](#try-it-in-two-minutes) is an end-to-end test ([`judge.spec.ts`](tests/e2e/specs/judge.spec.ts)).                                                                                                                                                                                               | The API runs on our own machine behind a tunnel, not on managed hosting.                                        |
+| QoreChain tech, in repo and on chain (25)  | [`/onchain`](https://mizuhiki-app.vercel.app/onchain) reads our three contracts from both QoreChain nodes and compares their code with this build; `pnpm verify` re-checks it all from a terminal with no wallet. Kits: QoreSeal, QoreSign, QoreChain SDK, QoreX ([where each is used](#encrypted-apps-requirements-and-where-each-is-met)).                                                                                                                          | Testnet only.                                                                                                   |
+| Post-quantum correctness and security (20) | Every contract write goes through [`_authorise`](contracts/src/PqAuth.sol#L68): the key from [`pqcKeyStatus`](contracts/src/PqAuth.sol#L57), the signature through [`pqcVerify`](contracts/src/PqAuth.sol#L75), a deadline and a nonce. The [Q-Day Drill record](apps/web/public/evidence/qday-drill.json): 136 of 136 attempts refused (110 by the post-quantum rule itself), 0 lost. [A stolen key we published](apps/web/public/evidence/stolen-key.json): try it. | QoreSeal 0.1.0 awaits external review; web delivery means a server that is taken over could serve changed code. |
+| Originality (15)                           | A link-in-bio page where everything sent is sealed to the owner's post-quantum key; capsules that open for chosen people if the owner goes quiet; recovery pieces sealed to trusted contacts. [Product tour](https://mizuhiki-app.vercel.app/tour).                                                                                                                                                                                                                   | We found no other link-in-bio product that does this; we cannot prove none exists.                              |
+| Clarity, UX and documentation (15)         | The [tour](https://mizuhiki-app.vercel.app/tour), this README, [ARCHITECTURE](ARCHITECTURE.md), [THREAT_MODEL](THREAT_MODEL.md), [SECURITY_REVIEW](SECURITY_REVIEW.md). Every screen is tested on a phone and on desktop, with zero console errors.                                                                                                                                                                                                                   | English only.                                                                                                   |
 
 The post-quantum design, call by call, with what each call protects and the tests that cover it: [docs/AUDIT.md](docs/AUDIT.md). Every algorithm we use and where, as a QoreScan CBOM kept true by `pnpm cbom:check`, and how each could be replaced: [docs/cbom](docs/cbom/README.md). Every post-quantum check in the contracts, by line: the key read with `pqcKeyStatus` ([PqAuth.sol:57](contracts/src/PqAuth.sol#L57)), the
 signature checked with `pqcVerify` ([PqAuth.sol:75](contracts/src/PqAuth.sol#L75)), and the outage probe that keeps capsules closed
@@ -72,7 +72,7 @@ publish), [CapsuleVault](contracts/src/CapsuleVault.sol#L159) (create, guardians
 
 | What                     | Result                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q-Day Drill rehearsal    | 86 of 86 attacks with only the classical key stopped, while the owner was idle and while it was using our contracts; the owner lost 0 QOR; 16 of 16 account checks afterwards ([record](apps/web/public/evidence/qday-drill.json), `pnpm --filter @mizuhiki/testnet drill`)                                                                                                                                                                                                   |
+| Q-Day Drill rehearsal    | 136 of 136 attempts with only the classical key stopped, 110 of them by the post-quantum rule itself and the rest by named parts of Mizuhiki or by chain rules that refuse the route for everyone, while the owner was idle and while it was using our contracts; the owner lost 0 QOR; 18 of 18 account checks afterwards and 5 of 5 controls ([record](apps/web/public/evidence/qday-drill.json), `pnpm --filter @mizuhiki/testnet drill`)                                  |
 | Checked from outside     | `pnpm verify`: 72 checks against both QoreChain nodes with no wallet (contracts, demo pages and keys, every cited transaction, a published stolen key), run in CI on every push                                                                                                                                                                                                                                                                                               |
 | Contracts                | 3 on testnet, no funds, no admin key, code checked against this source on both nodes (`pnpm verify:contracts`); 166 Foundry tests and 10 invariants, all also run on real ML-DSA-87 signatures; fuzzing, shared vectors with the app, mutation testing; 43 live checks with real keys, 27 attacks refused, each on-chain refusal read back on `/onchain` (`pnpm --filter @mizuhiki/testnet contracts:live`); four rounds of independent review ([review](SECURITY_REVIEW.md)) |
 | Tests                    | 269 unit; 114 integration and 115 end-to-end runs (Chrome, Firefox, Safari, a phone) against the live testnet                                                                                                                                                                                                                                                                                                                                                                 |
@@ -113,8 +113,9 @@ QoreChain faucet for the first test QOR unless you provision the starter sponsor
    test QOR and fUSD, whose classical key is in the repository and whose ML-DSA-87 key is not. With that key alone the
    chain refuses to move anything, and our contracts refuse to act in its name. CI runs the same command on every push.
 
-Paying with the QoreX extension: QoreX starts on mainnet. To use it here, tap the version number at the bottom of QoreX
-seven times, then choose **Switch to testnet (diana)**. If you forget, the payment screen says so and nothing is sent.
+Paying with QoreX: QoreX starts on mainnet. To use it here, in the app open **Settings** and turn on **Use testnet
+(developers)**; in the extension, tap the version number at the bottom seven times, then choose **Switch to testnet
+(diana)**. If you forget, the payment screen says so and nothing is sent.
 
 ## Encrypted Apps requirements, and where each is met
 
@@ -125,7 +126,7 @@ seven times, then choose **Switch to testnet (diana)**. If you forget, the payme
 | ML-DSA key binding                    | The ML-DSA-87 key is registered with a proof of possession; the page, the recipient card and every contract action are signed with it, and the contracts verify it through QoreChain's precompile | [`contracts/src`](contracts/src), Foundry tests in [`contracts/test`](contracts/test), signatures verified live on `/onchain`                                             |
 | Client-side encryption and decryption | Sealing and opening run only in the browser; keys exist only on the owner's devices                                                                                                               | [`apps/web`](apps/web), [THREAT_MODEL.md](THREAT_MODEL.md)                                                                                                                |
 
-**Beyond the brief: a stolen classical key cannot act as you, or cost you anything.** Every change on our contracts needs the account's ML-DSA-87 signature, and an account's EVM transactions need a window opened with the post-quantum key. Mizuhiki never opens one on your account: your device signs each action and Mizuhiki's relay sends it and pays the fee, and since the contracts check the signature rather than the sender, the relay cannot change or invent an action. In a rehearsal of the fest's Q-Day Drill on testnet, an attacker holding an account's secp256k1 key tried 86 attacks: moving QOR and fUSD, authz and fee grants, staking, replacing, rotating or removing the account's keys, linking a spending key, EIP-7702 delegation, EVM transfers and approvals, forged calls to all three contracts, the smart-account lane, and Mizuhiki's own sign-in and relay; every native-lane one classical-only and with a forged ML-DSA-87 signature, sent without a dry run; the whole set while the owner was idle and again while the owner was using our contracts through the relay. All 86 were stopped, the owner lost 0 QOR in both phases, the owner's own three actions during the attack went through, and 16 checks of the account afterwards found nothing changed and no window open. Every attempt with the chain's answer is in [the record](apps/web/public/evidence/qday-drill.json); run it yourself: `pnpm --filter @mizuhiki/testnet drill`.
+**Beyond the brief: a stolen classical key cannot act as you, or cost you anything.** Every change on our contracts needs the account's ML-DSA-87 signature, and an account's EVM transactions need a window opened with the post-quantum key. Mizuhiki never opens one on your account: your device signs each action and Mizuhiki's relay sends it and pays the fee, and since the contracts check the signature rather than the sender, the relay cannot change or invent an action. In a rehearsal of the fest's Q-Day Drill on testnet, an attacker holding an account's secp256k1 key made 136 attempts: moving QOR and fUSD, authz and fee grants, staking, governance votes and deposits, IBC transfers, redirecting staking rewards, replacing, rotating or removing the account's keys, linking a spending key, EIP-7702 delegation, EVM transfers and approvals, legacy Ethereum transactions with and without a chain id, forged calls to all three contracts, the smart-account lane, native transactions signed in other modes (Amino JSON, Textual, EIP-191, the EIP-712 extension), a two-signer transaction with the owner second, and Mizuhiki's own sign-in and relay; every native-lane one classical-only and with a forged ML-DSA-87 signature, sent without a dry run; the whole set while the owner was idle and again while the owner was using our contracts through the relay. All 136 were stopped, the owner lost 0 QOR in both phases (its balance before and after is identical), the owner's own three actions during the attack went through, and 18 checks of the account afterwards found nothing changed and no window open. 110 of the 136 were stopped by the post-quantum rule itself. The other 26 are named in the record: Mizuhiki's own relay, sign-in and contracts (14), the smart-account lane's rule that the stolen key is not a linked key (4), and chain rules that refuse the route for everyone (8: the EIP-712 extension is not accepted at all, and a transaction without a chain id is refused). Five controls build the same constructions correctly with the missing piece present: the owner's own signature in Textual mode is accepted, while Amino JSON and EIP-191 are refused even with it and the EIP-712 extension is refused for an account with no post-quantum key at all, so those three routes are closed for the owner too. Every attempt with the chain's answer is in [the record](apps/web/public/evidence/qday-drill.json); run it yourself: `pnpm --filter @mizuhiki/testnet drill`.
 
 **See it checked live:** the `/onchain` page reads our contracts, the demo account's keys, post-quantum signatures and the latest contract activity straight from QoreChain in your browser.
 
@@ -171,6 +172,17 @@ await sendTo(api, "@aria", { text: "Signed copy attached", files: [{ name: "cont
 <script src="https://mizuhiki-app.vercel.app/embed/send.js" data-name="aria"></script>
 ```
 
+To pin the exact script, use the fixed version with its hash; it never changes, and the browser refuses it if a byte differs:
+
+```html
+<script
+  src="https://mizuhiki-app.vercel.app/embed/send.v1.js"
+  integrity="sha384-SY2p+sJLQLKGNBaNalXDohmbly0kglLI8cvpWQ6pvlA29cMjGFkqey6PX2HVH56S"
+  crossorigin="anonymous"
+  data-name="aria"
+></script>
+```
+
 The button opens a frame from our site, so the keys and the sealing never run in your page, and it works under a strict Content-Security-Policy that allows only our script and our frame. Exit codes, options and limits: [packages/send/README.md](packages/send/README.md); design and tests: [ARCHITECTURE 8q](ARCHITECTURE.md).
 
 ## How it works
@@ -206,6 +218,24 @@ product moved.
 | [SECURITY_REVIEW.md](SECURITY_REVIEW.md) | The contract review: Slither, a manual review, the auditor's findings and the attacker tests        |
 | [docs/cbom](docs/cbom/README.md)         | Cryptography bill of materials (CycloneDX 1.6, made with QoreScan) and the crypto-agility statement |
 | [AI_USAGE.md](AI_USAGE.md)               | How the product was built with an AI agent: who decided what, how the work was checked              |
+| [docs/DEMO.md](docs/DEMO.md)             | The three-minute live demo, beat by beat with a fallback for each, rehearsed as an end-to-end test  |
+| [docs/WATCH.md](docs/WATCH.md)           | The watcher that checks the live site, the API and the chain on a schedule, and how it alerts       |
+
+## Reports to QoreChain
+
+Problems met in QoreChain's kits and documentation while building this, each written up with a minimal reproduction and,
+where one could be made and its tests pass, a patch, after checking it against the kit's latest release. They are
+drafted and not yet posted; each will be linked here once it is.
+
+- QoreScan: low-level `pqcVerify` and `pqcKeyStatus` calls are reported at the address declaration, not where they are made
+- Documentation: the AMM pages say the testnet has no pool (or one), and it has seven
+- Documentation: the precompile guard example drops `possessionProven`
+- Wallet adapter: unused CosmJS 0.32 peers clash with the SDK's CosmJS 0.39
+- Wallet adapter: the lockfile links `@qorechain/pqc` to a folder on the maintainer's disk
+- SDK: README versions are out of date, and the 0.15.0 JavaScript packages are not on npm
+- SDK: one import pulls 2.7 MB of CosmJS into a browser bundle
+
+One further report concerns a security property and goes to its maintainers privately; it is not listed here.
 
 ## Repository
 
@@ -285,9 +315,36 @@ pnpm test:e2e           # Playwright against the dev server
 pnpm test:e2e:prod      # the whole suite against a production build (stop the dev web server first)
 ```
 
+The three-minute live demo is an end-to-end test too (`pnpm --filter @mizuhiki/e2e exec playwright test specs/demo-script.spec.ts`, against the live site): it reads [docs/DEMO.md](docs/DEMO.md) and checks every beat, its cutoff and its fallback. `pnpm watch:live` runs the [live watcher](docs/WATCH.md) once.
+
 The product tour's screens are made by a script too: `pnpm --filter @mizuhiki/e2e demo:tour` drives every feature on the demo accounts against testnet, then `node tools/tour-images.mjs` turns the screenshots into the `/tour` page's images.
 
 The integration and end-to-end suites make real testnet transactions. They fund disposable accounts from a testnet-only wallet read from `~/.secrets/qorechain/testnet-wallet.env` (one `QORE_MNEMONIC` line holding a testnet phrase); persona phrases are kept in `var/personas.json`, both outside version control. The end-to-end suites run on desktop and phone viewports, with Firefox, WebKit and an iPhone profile for the core journey, and fail on any console error, page error or failed request.
+
+## Roadmap: after the test network
+
+What is not done, in the order it would be done. None of it is built yet.
+
+- **Mainnet, when QoreChain's post-quantum precompiles are live there.** Our contracts check every signature with
+  `pqcVerify` and `pqcKeyStatus` (addresses `0x0A01` and `0x0A02`, [`PqAuth.sol`](contracts/src/PqAuth.sol)). On QoreChain mainnet
+  (`qorechain-vladi`) no EVM precompile is active today (QoreChain's `get_chain_info` reports an empty list and
+  `pqc_precompiles_active: false`), so there is nothing to deploy against yet. When they are, we redeploy, run `pnpm verify`
+  and the Q-Day Drill against mainnet, and publish the records as we have for testnet.
+- **An external review of QoreSeal and of how we use it.** Every message, file piece and room key is sealed with QoreSeal
+  0.1.0. We test our use of it (changed bytes, wrong readers, replays) and the contracts have been reviewed
+  ([SECURITY_REVIEW.md](SECURITY_REVIEW.md)), but we know of no outside review of the library itself, and we would want one
+  before it protects anything of real value.
+- **Managed hosting instead of a tunnel.** The web app is on Vercel; the API, the database and the store of sealed bytes
+  run on one machine behind a Cloudflare tunnel whose address changes when it restarts. Next: a managed host with a stable
+  address, backed-up storage and the [watcher](docs/WATCH.md) as its monitor, so a page does not depend on one machine.
+- **Mobile.** The product is tested in Chromium on a phone viewport, in Firefox and in WebKit. Not yet verified: Safari
+  itself, a real iPhone, an Android browser, and paying from the QoreX app's own browser (what to test is written in
+  [docs/DEMO.md](docs/DEMO.md#paying-from-qorex-on-a-phone-not-tested)). After that, an installable app with notifications.
+- **Server keys under limits the chain enforces.** The starter sponsor and the delivery helper still hold keys on our server.
+  QoreChain's smart accounts can cap what such a key may spend per payment and per day; moving them there makes the worst case
+  of a breach a number the chain enforces ([THREAT_MODEL.md](THREAT_MODEL.md)).
+- **A trust centre on `/onchain`.** When a page's keys were registered and whether they ever changed, and, for a signed-in
+  owner, exactly what the server holds for them (counts, sizes, hashes).
 
 ## Built with
 

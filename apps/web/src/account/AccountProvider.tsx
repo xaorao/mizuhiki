@@ -5,9 +5,10 @@
  * memory in this tab and dropped on Lock, on idle, and when the tab closes.
  * One tab at a time holds the account (Web Locks); others show "Open elsewhere".
  */
+import { framed } from "@/lib/framed";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Address } from "viem";
-import { parseVault, fromBase64Url, type AccountKeys, type Vault } from "@mizuhiki/core";
+import { checkSignInMessage, parseVault, fromBase64Url, type AccountKeys, type Vault } from "@mizuhiki/core";
 import { setRelayToken } from "@mizuhiki/chain/hooks";
 import type { Owner } from "@mizuhiki/chain";
 import { idb } from "@/lib/idb";
@@ -139,6 +140,11 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    // Inside another site's frame there is no account here: no lock to take or hold, and the vault is not read.
+    if (framed()) {
+      setStatus("none");
+      return;
+    }
     const life = { alive: true };
     const hold = holdTabLock(false);
     void (async () => {
@@ -286,6 +292,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     if (pending?.address === a.owner.address) return pending.promise;
     const promise = (async () => {
       const ch = await api.post<{ message: string; nonce: string }>("/auth/challenge", { address: a.owner.address });
+      checkSignInMessage(ch.message, { host: location.host, address: a.owner.address, nonce: ch.nonce });
       const signature = (await ops()).signSiwq({
         message: ch.message,
         classicalKey: a.keys.classical,
