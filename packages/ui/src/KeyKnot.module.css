@@ -1,0 +1,51 @@
+.knot {
+  flex: none;
+  overflow: visible;
+}
+/* Tying: the cords draw in one after another, the crossings settle over them, the ornament pops. */
+.tie .cord path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: draw 0.8s var(--ease-out) forwards;
+  animation-delay: calc(var(--i) * 0.12s);
+}
+.tie .over {
+  opacity: 0;
+  animation: settle 0.2s 0.75s ease-out forwards;
+}
+.tie .top {
+  transform-box: fill-box;
+  transform-origin: center;
+  opacity: 0;
+  animation: pop 0.35s 0.95s var(--ease-pop) forwards;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes settle {
+  to {
+    opacity: 1;
+  }
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tie .cord path,
+  .tie .over,
+  .tie .top {
+    animation: none;
+    stroke-dashoffset: 0;
+    opacity: 1;
+    transform: none;
+  }
+}

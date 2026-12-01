@@ -15,6 +15,7 @@ import {
   CopyValue,
   Icon,
   IconButton,
+  KeyKnot,
   Knot,
   LockLine,
   Musubi,
@@ -24,7 +25,14 @@ import {
   useToast,
   Kicker,
 } from "@mizuhiki/ui";
-import { verifyRecord, type Block, type Manifest, type RecipientCard, type Signed } from "@mizuhiki/core";
+import {
+  keyFingerprint,
+  verifyRecord,
+  type Block,
+  type Manifest,
+  type RecipientCard,
+  type Signed,
+} from "@mizuhiki/core";
 import { assertOwnsName, isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
 import { ChainUnreachable } from "./ChainUnreachable";
 import { PageView } from "@/page/PageView";
@@ -71,6 +79,8 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
   const router = useRouter();
   const m = record.body;
   const [verify, setVerify] = useState<Verify>({ state: "checking" });
+  // The owner's ML-DSA-87 key as read from QoreChain by this browser: its fingerprint, which the knot is drawn from.
+  const [ownerKey, setOwnerKey] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const firstName = (m.displayName || m.name).split(" ")[0] ?? m.name;
   const blocks = m.blocks;
@@ -93,7 +103,10 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
         if (!pq.registered || !pq.publicKey || !pq.possessionProven)
           throw new Error("The owner's signing key is not registered on QoreChain.");
         verifyRecord(record, { kind: "manifest", signer: registry.owner, pqPublicKey: pq.publicKey });
-        if (life.alive) setVerify({ state: "ok" });
+        if (life.alive) {
+          setOwnerKey(keyFingerprint(pq.publicKey));
+          setVerify({ state: "ok" });
+        }
       } catch (e) {
         // QoreChain not answering is not a mismatch: say so and offer a retry, never "does not match".
         if (life.alive)
@@ -352,6 +365,16 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
             </>
           )}
         </p>
+        {ready && ownerKey ? (
+          <div className={s.keyline}>
+            <KeyKnot fingerprint={ownerKey} size={48} label={`Knot of @${name}'s signing key`} />
+            <div>
+              <b>@{name}&apos;s signing key</b>
+              <span>ML-DSA-87, read from QoreChain by this browser</span>
+              <code>{ownerKey.replace(/(.{4})/g, "$1 ").trim()}</code>
+            </div>
+          </div>
+        ) : null}
         <footer className={s.foot}>
           <button type="button" onClick={() => setOpen({ kind: "report" })}>
             Report this page

@@ -183,6 +183,20 @@
   --focus-ring: #cfe6f7;
   --cord-ring: rgba(226, 72, 61, 0.18);
   --cord-ring-soft: rgba(226, 72, 61, 0.15);
+  /* knot cords: the twelve colours a key's knot is drawn in (KNOT_COLOURS in @mizuhiki/core), all from the brand
+     palette above; --knot-edge is the outline round every cord */
+  --knot-edge: var(--ink);
+  --knot-cord: var(--cord);
+  --knot-pink: var(--blush);
+  --knot-apricot: var(--tile-apricot);
+  --knot-matcha: var(--tile-matcha);
+  --knot-green: var(--live);
+  --knot-sky: var(--tile-sora);
+  --knot-navy: var(--info);
+  --knot-fuji: var(--rule-fuji);
+  --knot-purple: var(--fuji-ink);
+  --knot-mochi: var(--mochi);
+  --knot-ink: var(--ink-muted);
 }
 [data-theme="contrast"] {
   --cream: #ffffff;
@@ -307,6 +321,19 @@
   --focus-ring: #000000;
   --cord-ring: #000000;
   --cord-ring-soft: #000000;
+  /* knot cords: twelve colours that stay apart on white, every one under a black outline */
+  --knot-edge: #000000;
+  --knot-cord: #b3160c;
+  --knot-pink: #ff8fb1;
+  --knot-apricot: #e07a2f;
+  --knot-matcha: #8cc063;
+  --knot-green: #1f6b2a;
+  --knot-sky: #6bb6ee;
+  --knot-navy: #1f2d6b;
+  --knot-fuji: #b79cf0;
+  --knot-purple: #4b2a8a;
+  --knot-mochi: #ffffff;
+  --knot-ink: #262626;
 }
 /* type scale */
 .h-hero {

@@ -3,6 +3,7 @@
  * transactions, a transaction's ML-DSA-87 layer checked against the signer's registered key, and the most
  * recent activity on our contracts. Nothing here comes from our own database.
  */
+import { keyFingerprint as fingerprint } from "@mizuhiki/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
 import { decodeEventLog, keccak256, type Address, type Hex, type Log } from "viem";
@@ -247,8 +248,6 @@ export interface AccountKeysOnChain {
     height: bigint | null;
   };
 }
-
-const fingerprint = (key: Uint8Array): string => bytesToHex(sha256(key)).slice(0, 16).toUpperCase();
 
 /**
  * Who holds `name`, and that account's ML-DSA-87 signing key (from QoreChain's key-status precompile, with its

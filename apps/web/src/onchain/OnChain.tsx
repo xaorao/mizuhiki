@@ -23,7 +23,7 @@ import {
   type ContractFacts,
   type TxCheck,
 } from "@mizuhiki/chain";
-import { Button, Icon, Kicker, LockLine, Musubi, Skeleton, StatusChip, Wordmark } from "@mizuhiki/ui";
+import { Button, Icon, KeyKnot, Kicker, LockLine, Musubi, Skeleton, StatusChip, Wordmark } from "@mizuhiki/ui";
 import { SiteFooter } from "@/site/SiteFooter";
 import { PROOFS } from "@/landing/ProofCards";
 import s from "./onchain.module.css";
@@ -184,6 +184,16 @@ function Keys({ attempt, retry }: { attempt: number; retry: () => void }) {
         <small>Signing key</small>
         <b>ML-DSA-87</b>
         <p>Signs every page, name and contract action of @{DEMO}. Registered with a proof that the owner holds it.</p>
+        {k.signing.fingerprint ? (
+          <div className={s.keyKnot}>
+            <KeyKnot fingerprint={k.signing.fingerprint} size={88} label={`Knot of @${DEMO}'s signing key`} />
+            <p>
+              Its knot, drawn in your browser from the fingerprint below. The foot of{" "}
+              <Link href={`/@${DEMO}`}>@{DEMO}&apos;s page</Link> shows the same knot for the key it read from
+              QoreChain.
+            </p>
+          </div>
+        ) : null}
         <dl className={s.facts}>
           <div>
             <dt>Size</dt>
@@ -208,6 +218,12 @@ function Keys({ attempt, retry }: { attempt: number; retry: () => void }) {
         <p>
           The key visitors seal to in their own browser. Only the owner&apos;s devices can open what is sealed to it.
         </p>
+        {k.sealing.fingerprint ? (
+          <div className={s.keyKnot}>
+            <KeyKnot fingerprint={k.sealing.fingerprint} size={88} label={`Knot of @${DEMO}'s sealing key`} />
+            <p>Its knot, drawn in your browser from the fingerprint below.</p>
+          </div>
+        ) : null}
         <dl className={s.facts}>
           <div>
             <dt>Size</dt>

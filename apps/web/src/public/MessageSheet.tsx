@@ -525,6 +525,7 @@ export function MessageSheet({
                 },
               ]}
               hash={result.hash}
+              knotNote={`The same knot shows on ${first}'s copy when they open it. Compare the digits too.`}
             />
           }
           extra={

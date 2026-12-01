@@ -1,8 +1,10 @@
 /**
  * The five-loop mizuhiki knot: cord-red loops around an ink hub (brand mark).
  * `tie` draws the petals one after another and pops the hub: the seal moment.
+ * With a `fingerprint` it is instead the knot of that key or sealed item, drawn from its bytes (see KeyKnot).
  */
 import type { CSSProperties } from "react";
+import { KeyKnot } from "./KeyKnot";
 import s from "./Knot.module.css";
 
 const PETAL = "M6 0 C18.6 -44.8 85.8 -36.4 90 0 C85.8 36.4 18.6 44.8 6 0Z";
@@ -17,7 +19,10 @@ export function Knot({
   className,
   style,
   title,
+  fingerprint,
 }: {
+  /** Hex text or bytes: draws the knot of this fingerprint instead of the brand mark. `title` names what it is. */
+  fingerprint?: string | Uint8Array | undefined;
   size?: number | undefined;
   /** Animate tying (draw petals, pop hub). */
   tie?: boolean | undefined;
@@ -29,6 +34,17 @@ export function Knot({
   style?: CSSProperties | undefined;
   title?: string | undefined;
 }) {
+  if (fingerprint !== undefined)
+    return (
+      <KeyKnot
+        fingerprint={fingerprint}
+        size={size}
+        animate={tie && tied}
+        label={title}
+        className={className}
+        style={style}
+      />
+    );
   const cls = [s.knot, tie ? s.tie : "", tie && tied ? s.go : "", className ?? ""].filter(Boolean).join(" ");
   return (
     <svg
