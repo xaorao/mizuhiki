@@ -40,6 +40,7 @@ import { SITE_URL, pageUrl } from "@/lib/site";
 import { downloadBytes } from "@/lib/download";
 import { buildSpareKeySheet } from "@/lib/pdfs";
 import { cardOf } from "@/lib/send";
+import { getShowOpened, setShowOpened } from "@/replies/model";
 import { lookupPerson, nameOf } from "@/rooms/engine";
 import { createPass, ownedPasses, type PassView } from "@/passes/engine";
 import { chipOf, personProblem, scopeLine } from "@/passes/model";
@@ -79,6 +80,7 @@ const SECTIONS = [
   { id: "names", label: "Names" },
   { id: "security", label: "Security" },
   { id: "notifications", label: "Notifications" },
+  { id: "replies", label: "Replies" },
   { id: "readers", label: "Readers" },
   { id: "display", label: "Display" },
   { id: "data", label: "Data" },
@@ -113,6 +115,7 @@ export function Settings() {
           <NamesSection tokened={tokened} />
           <SecuritySection />
           <NotificationsSection tokened={tokened} />
+          <RepliesSection tokened={tokened} />
           <ReadersSection tokened={tokened} />
           <DisplaySection />
           <DataSection tokened={tokened} />
@@ -753,6 +756,56 @@ function NotificationsSection({ tokened }: { tokened: () => Promise<Tokened> }) 
             Email notifications are not offered.
           </p>
         </>
+      )}
+    </Section>
+  );
+}
+
+// ---- replies to anonymous senders -------------------------------------------------------------------
+
+function RepliesSection({ tokened }: { tokened: () => Promise<Tokened> }) {
+  const toast = useToast();
+  const [on, setOn] = useState<boolean | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    void tokened()
+      .then((t) => getShowOpened(t.token))
+      .then(
+        (r) => setOn(r.showOpened),
+        () => setFailed(true),
+      );
+  }, [tokened]);
+  const change = (next: boolean) => {
+    const before = on;
+    setOn(next);
+    void tokened()
+      .then((t) => setShowOpened(t.token, next))
+      .then(
+        () =>
+          toast.show(next ? "Senders will see when you open their message." : "Senders will not see when you open."),
+        () => {
+          setOn(before);
+          toast.show("Not saved. Check your connection.", { tone: "error" });
+        },
+      );
+  };
+  return (
+    <Section id="replies" title="Replies">
+      <p>
+        Someone with no account can leave a private link with their message, so you can answer them and they can read it
+        there. They always see that their message arrived.
+      </p>
+      {failed ? (
+        <Oops title="Not loaded">The setting could not be read just now. Reload to try again.</Oops>
+      ) : on === null ? (
+        <Skeleton lines={2} />
+      ) : (
+        <ToggleRow
+          title="Show when I open their message"
+          detail="Off by default. When on, an anonymous sender sees “Opened” on their private link. A reply always appears there."
+          checked={on}
+          onChange={change}
+        />
       )}
     </Section>
   );

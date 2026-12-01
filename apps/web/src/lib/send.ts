@@ -22,6 +22,7 @@ import {
   utf8,
   type FileFacts,
   type RecipientCard,
+  type ReplyAddress,
 } from "@mizuhiki/core";
 import { resolveOwnerChecked, type NodeCheck } from "@mizuhiki/chain";
 import type { Account } from "@/account/AccountProvider";
@@ -51,6 +52,11 @@ export interface MessagePayload {
   link?: string;
   /** An upload to a file request (spec 5.7): which request, and its title as the uploader saw it. */
   request?: { id: string; title: string };
+  /**
+   * An anonymous sender's way to be answered (ARCHITECTURE 8n): their status id and the public half of a reply key made
+   * in their browser. Sealed with the message, so only the recipient reads it.
+   */
+  replyTo?: ReplyAddress;
 }
 
 export type SendStep = "keys" | "files" | "seal" | "sign" | "stamp" | "send";
@@ -74,6 +80,8 @@ export interface SendResult {
   late?: boolean;
   /** How the recipient's keys were checked on QoreChain (ARCHITECTURE 8k). */
   keyCheck?: NodeCheck;
+  /** For a message sent with a status link: whether the server set the status up. */
+  status?: boolean;
 }
 
 /** The receipt's line for how the keys were checked. */
@@ -119,7 +127,10 @@ export async function sendSealed(args: {
   /** Files already sealed elsewhere (a forward): their keys are re-sealed, their pieces reused. */
   sealedFiles?: FileFacts[] | undefined;
   extra?:
-    | Pick<MessagePayload, "inReplyTo" | "quote" | "forwardedBy" | "originalFrom" | "forwardNote" | "link" | "request">
+    | Pick<
+        MessagePayload,
+        "inReplyTo" | "quote" | "forwardedBy" | "originalFrom" | "forwardNote" | "link" | "request" | "replyTo"
+      >
     | undefined;
   maxFileBytes: number;
   signer?: Account | undefined;
@@ -223,7 +234,7 @@ export async function sendSealed(args: {
     args.onStep("stamp", 0.84);
     const pow = await solvePowAsync(to.address, sealed.hash, cfg.powBits, signal);
     args.onStep("send", 0.92);
-    const r = await api.post<{ hash: string; expiresAt: string; readers: number; late?: boolean }>(
+    const r = await api.post<{ hash: string; expiresAt: string; readers: number; late?: boolean; status?: boolean }>(
       `/drop/${to.address}`,
       {
         envelope: toBase64Url(sealed.envelope),
@@ -232,6 +243,9 @@ export async function sendSealed(args: {
         chunks,
         pow,
         ...(sender ? { sender } : {}),
+        // The status id (never the key) tells the server where to keep the status; the reply key's public half is
+        // already inside the sealed payload.
+        ...(args.extra?.replyTo ? { status: { id: args.extra.replyTo.id } } : {}),
       },
       { signal },
     );
@@ -248,6 +262,7 @@ export async function sendSealed(args: {
       files: facts.length,
       ...(sender ? { signedBy: sender.signer } : {}),
       ...(r.late ? { late: true } : {}),
+      ...(args.extra?.replyTo ? { status: r.status === true } : {}),
       keyCheck,
     };
   } catch (e) {

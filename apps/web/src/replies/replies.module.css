@@ -1,0 +1,223 @@
+/* The visitor's private status link (receipt) and status page, and the owner's thread under an anonymous message. */
+.linkCard {
+  display: grid;
+  gap: 12px;
+  background: var(--wash-sky);
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  padding: 14px 16px;
+  text-align: left;
+}
+.linkHead {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-family: var(--font-round);
+  font-weight: 900;
+  font-size: 17px;
+}
+.linkCard p {
+  font-size: 14px;
+  color: var(--ink-muted);
+}
+.linkUrl {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.45;
+  word-break: break-all;
+  background: var(--white);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  padding: 8px 10px;
+  user-select: all;
+}
+.linkActions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.linkActions > * {
+  flex: 1 1 120px;
+}
+/* Copy is the main action and gets its own row, so its label never truncates beside the other two. */
+.linkActions > :first-child {
+  flex-basis: 100%;
+}
+.linkNote {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.linkNote svg {
+  flex: none;
+  margin-top: 2px;
+}
+.linkWarn {
+  background: var(--wash-amber);
+  border-color: var(--rule-amber);
+}
+
+/* status page */
+.stage {
+  min-height: 100dvh;
+  background: radial-gradient(900px 420px at 50% -8%, var(--sakura), transparent 70%), var(--cream);
+  padding-bottom: 56px;
+}
+.bar {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 18px 20px;
+}
+.main {
+  max-width: 680px;
+  margin: 0 auto;
+  padding: 0 16px;
+  display: grid;
+  gap: 14px;
+}
+.paper {
+  background: var(--white);
+  border: var(--line-strong) solid var(--ink);
+  border-radius: var(--r-xl);
+  box-shadow: 0 8px 0 var(--ink);
+  padding: 26px 26px 24px;
+  display: grid;
+  gap: 16px;
+  animation: mz-pop-in 0.3s var(--ease-pop);
+}
+.paper h1 {
+  font-size: 28px;
+  line-height: 1.15;
+}
+.kicker {
+  font-family: var(--font-round);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  font-size: 12.5px;
+  color: var(--cord-text);
+}
+.muted {
+  color: var(--ink-muted);
+}
+.center {
+  justify-items: center;
+  text-align: center;
+}
+.steps {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.step {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 12px;
+  align-items: center;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  padding: 10px 12px;
+  background: var(--white);
+}
+.step b {
+  display: block;
+  font-family: var(--font-round);
+  font-weight: 900;
+}
+.step small {
+  color: var(--ink-muted);
+  font-size: 13.5px;
+}
+.dot {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--ink);
+  background: var(--cream);
+}
+.on .dot {
+  background: var(--matcha);
+}
+.off {
+  border-style: dashed;
+}
+.off .dot {
+  background: var(--white);
+  border-style: dashed;
+}
+.thread {
+  display: grid;
+  gap: 12px;
+}
+.reply {
+  display: grid;
+  gap: 8px;
+  background: var(--wash-rose);
+  border: 2px solid var(--ink);
+  border-radius: 18px 18px 18px 6px;
+  padding: 12px 14px;
+}
+.reply p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
+.replyHead {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.replyHead b {
+  color: var(--ink);
+  font-family: var(--font-round);
+}
+.quote {
+  border-left: 4px solid var(--ink);
+  padding: 2px 10px;
+  color: var(--ink-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.warnLine {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  background: var(--wash-amber);
+  border: 2px solid var(--rule-amber);
+  border-radius: 14px;
+  padding: 10px 12px;
+  font-size: 14px;
+}
+.warnLine svg {
+  flex: none;
+  margin-top: 2px;
+}
+.live {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+@media (max-width: 520px) {
+  .paper {
+    padding: 20px 16px 18px;
+    box-shadow: 0 6px 0 var(--ink);
+  }
+  .paper h1 {
+    font-size: 24px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .paper {
+    animation: none;
+  }
+}

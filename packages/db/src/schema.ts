@@ -22,6 +22,8 @@ export const accounts = pgTable("accounts", {
   address: text("address").primaryKey(),
   createdAt: ts("created_at").notNull().defaultNow(),
   lastSeen: ts("last_seen").notNull().defaultNow(),
+  /** The owner lets anonymous senders see when their message was opened (ARCHITECTURE 8n). Off until chosen. */
+  showOpened: boolean("show_opened").notNull().default(false),
 });
 
 export const authNonces = pgTable("auth_nonces", {
@@ -834,4 +836,39 @@ export const relayLog = pgTable(
     index("relay_log_ip_idx").on(t.ipHash, t.createdAt),
     index("relay_log_at_idx").on(t.createdAt),
   ],
+);
+
+/**
+ * Status of a message from a visitor with no account (ARCHITECTURE 8n). Keyed by the hash of an unguessable id the
+ * visitor's browser made; the id itself and the key that opens replies exist only in the visitor's private link.
+ */
+export const replyStatus = pgTable(
+  "reply_status",
+  {
+    idHash: text("id_hash").primaryKey(),
+    /** The drop this is the status of: one status per envelope. */
+    envelope: text("envelope").notNull().unique(),
+    owner: text("owner").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+    /** When the status link stops answering: the sealed copy's end, moved on by each reply. */
+    expiresAt: ts("expires_at").notNull(),
+    /** First time the owner opened the message. Shown to the visitor only while the owner allows it. */
+    openedAt: ts("opened_at"),
+  },
+  (t) => [index("reply_status_owner").on(t.owner), index("reply_status_expires").on(t.expiresAt)],
+);
+
+/** The owner's sealed replies to a status: bytes in the blob store, sealed to the visitor's reply key and to the owner. */
+export const replyMessages = pgTable(
+  "reply_messages",
+  {
+    hash: text("hash").primaryKey(),
+    idHash: text("id_hash")
+      .notNull()
+      .references(() => replyStatus.idHash, { onDelete: "cascade" }),
+    /** The owner's hybrid signature over this reply, checked by the visitor's browser. */
+    sig: jsonb("sig").notNull(),
+    createdAt: ts("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("reply_messages_status").on(t.idHash, t.createdAt)],
 );
