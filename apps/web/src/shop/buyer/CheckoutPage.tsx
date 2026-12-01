@@ -129,7 +129,7 @@ export function CheckoutPage({ name, seller }: { name: string; seller: { display
   return (
     <div className={s.stage}>
       <Sakura count={3} />
-      <div className={s.wrap}>
+      <main className={s.wrap}>
         <ShopBar name={name} />
         <header className={s.checkoutHead}>
           <div>
@@ -398,7 +398,7 @@ export function CheckoutPage({ name, seller }: { name: string; seller: { display
             </section>
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 }

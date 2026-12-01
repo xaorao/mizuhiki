@@ -6,7 +6,7 @@
  * the one thing a stolen classical key could use, so it opens only on a clear yes here, with the cost and the risk.
  */
 import { useEffect, useRef, useState } from "react";
-import { setOwnSendConsent, type OwnSendQuestion } from "@mizuhiki/chain";
+import { setOwnSendConsent, type OwnSendQuestion } from "@mizuhiki/chain/hooks";
 import { Button, LockLine, Sheet, ToggleRow } from "@mizuhiki/ui";
 import p from "@/passes/passes.module.css";
 

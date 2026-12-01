@@ -11,6 +11,7 @@ import { NETWORK } from "./config";
 import { Action, publicClient, type CapsulePlan as ChainPlan } from "./evm";
 import { sendSigned, submitCall, type Owner } from "./submit";
 import { ChainError } from "./errors";
+import { finishedCapsuleStore } from "./hooks";
 import { addressOf, bitsOf, mapSlot, plusSlot, snapshot, writeSerial, type ReadOpts, type Snapshot } from "./nodes";
 
 const vault = { address: CONTRACTS.vault, abi: capsuleVaultAbi } as const;
@@ -68,18 +69,7 @@ const MAX_GUARDIANS = 16n;
 const finished = new Map<string, CapsuleOnChain>();
 const MAX_FINISHED = 5000;
 
-/**
- * Where finished capsules are also kept between page loads (a browser's own storage; the web app sets it). Only
- * two-node reads of a released or cancelled capsule are kept, and a kept entry that does not parse as one is ignored.
- */
-export interface FinishedStore {
-  get(key: string): string | null;
-  set(key: string, value: string): void;
-}
-let store: FinishedStore | null = null;
-export function configureFinishedCapsules(s: FinishedStore | null): void {
-  store = s;
-}
+export { configureFinishedCapsules, type FinishedStore } from "./hooks";
 /** Forget what this program remembers about capsules (tests: a new page load). */
 export function resetCapsuleMemory(): void {
   finished.clear();
@@ -112,7 +102,7 @@ function fromStore(key: string): CapsuleOnChain | undefined {
   const hit = stored.get(key);
   if (hit) return hit;
   try {
-    const raw = store?.get(storeKey(key));
+    const raw = finishedCapsuleStore()?.get(storeKey(key));
     if (!raw) return undefined;
     const c = JSON.parse(raw, (_, v: unknown) =>
       typeof v === "string" && /^\d+n$/.test(v) ? BigInt(v.slice(0, -1)) : v,
@@ -141,7 +131,7 @@ function keepFinished(key: string, c: CapsuleOnChain): void {
   if (finished.size >= MAX_FINISHED) finished.clear();
   finished.set(key, c);
   try {
-    store?.set(
+    finishedCapsuleStore()?.set(
       storeKey(key),
       JSON.stringify(c, (_, v: unknown) => (typeof v === "bigint" ? `${v.toString()}n` : v)),
     );

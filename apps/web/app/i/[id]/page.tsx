@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { InvoicePublic } from "@/invoices/InvoicePublic";
+import { preconnectNodes } from "@/lib/preconnectNodes";
 
 export const metadata: Metadata = {
   title: "Invoice · Mizuhiki",
@@ -9,6 +10,7 @@ export const metadata: Metadata = {
 };
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
+  preconnectNodes();
   const { id } = await params;
   return <InvoicePublic id={id} />;
 }

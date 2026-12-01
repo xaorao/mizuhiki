@@ -9,6 +9,7 @@ import { OwnSendConsent } from "@/account/OwnSendConsent";
 import { OldWindowCloser } from "@/account/OldWindowCloser";
 import { OneNodeConsent } from "@/account/OneNodeConsent";
 import { CONTRAST_SCRIPT, ContrastSync } from "@/lib/contrast";
+import { LateFonts } from "@/lib/LateFonts";
 import { sans, mono } from "./fonts";
 import latinSlices from "./fonts-jp-latin.json";
 import "./fonts-jp.css";
@@ -46,6 +47,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
       </head>
       <body>
         <ContrastSync />
+        <LateFonts />
         <ToastProvider>
           <AppLinks>
             <AccountProvider>

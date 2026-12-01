@@ -733,7 +733,7 @@ export const algorithms = [
     },
     [
       use(
-        "packages/core/src/account.ts",
+        "packages/core/src/phrase.ts",
         /\b(generateMnemonic|validateMnemonic)\(/,
         "24-word (256-bit) recovery phrases and 12-word buyer keys",
       ),
@@ -785,7 +785,7 @@ export const algorithms = [
         "randomBytes: every key, nonce, salt and secret made in the app comes from here",
       ),
       use(
-        "packages/core/src/account.ts",
+        "packages/core/src/phrase.ts",
         /getRandomValues\(/,
         "unbiased choice of the words to retype when saving a recovery phrase (rejection sampling)",
       ),
@@ -1091,8 +1091,10 @@ export const nonCryptoPackages = {
   next: "web framework",
   "pdf-lib": "PDF files (no PDF encryption is used)",
   postgres: "database client (loopback connection)",
+  prettier: "formats the generated font stylesheets (a build tool, not shipped)",
   qrcode: "QR codes",
   react: "UI",
+  "react-dom": "UI (resource hints)",
   "server-only": "build guard",
   zod: "input validation",
   "node:child_process": "scripts",

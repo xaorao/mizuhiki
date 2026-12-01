@@ -112,6 +112,54 @@ describe("resolveRecipient", () => {
     expect(e.message).toContain("older copy of this page");
   });
 
+  it("asks QoreChain for the page, the floor and the keys together, and still refuses in the order it always did", async () => {
+    const { owner, api, chain } = setup(3);
+    const started: string[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const waiting: typeof chain = {
+      ...chain,
+      assertOwnsName: async (n, a) => {
+        started.push("owner");
+        await gate;
+        return chain.assertOwnsName(n, a);
+      },
+      pqKey: async (a) => {
+        started.push("key");
+        await gate;
+        return chain.pqKey(a);
+      },
+      pageFloor: async (a) => {
+        started.push("floor");
+        await gate;
+        return chain.pageFloor(a);
+      },
+      resolveOwner: async (a, c) => {
+        started.push("card");
+        await gate;
+        return chain.resolveOwner(a, c);
+      },
+    };
+    const done = resolveRecipient(api, "@aria", { chain: waiting });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(started.sort()).toEqual(["card", "floor", "key", "owner"]);
+    release();
+    expect((await done).address).toBe(owner.address);
+
+    // With everything wrong at once, the page's own check is what is reported, then the floor, then the keys.
+    const broken = setup(3);
+    broken.chain.names.set("aria", makeOwner().address);
+    broken.chain.floor = { version: 9 };
+    broken.chain.resolveOwner = () => Promise.reject(new TypeError("fetch failed"));
+    const first = await rejection(resolveRecipient(broken.api, "@aria", { chain: broken.chain }));
+    expect(first.message).toContain("someone else's");
+    broken.chain.names.set("aria", broken.owner.address);
+    const second = await rejection(resolveRecipient(broken.api, "@aria", { chain: broken.chain }));
+    expect(second.kind).toBe("retry");
+  });
+
   it("accepts a page exactly at the floor", async () => {
     const { api, chain } = setup(4);
     chain.floor = { version: 4 };

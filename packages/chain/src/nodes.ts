@@ -18,6 +18,7 @@ import {
   type Hex,
 } from "viem";
 import { ChainError } from "./errors";
+import { oneNodeConsent } from "./hooks";
 
 export interface ChainNode {
   /** How messages and the receipt name it. */
@@ -339,11 +340,7 @@ async function blockAt(node: ChainNode, height: bigint): Promise<{ hash: string;
   return { hash: meta.block_id.hash, time: meta.header.time };
 }
 
-/** Asks the person whether to go on with one node; resolves true only on a clear yes. Unset: refuse. */
-let askOneNode: ((q: { missing: string }) => Promise<boolean>) | undefined;
-export function setOneNodeConsent(ask: ((q: { missing: string }) => Promise<boolean>) | undefined): void {
-  askOneNode = ask;
-}
+export { setOneNodeConsent } from "./hooks";
 
 /**
  * The block of the last transaction this program sent and saw mined: reads wait for both nodes to reach it, so a
@@ -501,6 +498,7 @@ export async function takeSnapshot(nodes: readonly ChainNode[], mode: "ask" | "n
       const only = live[0];
       if (!only) throw unreachable();
       const missing = nodes.find((n) => n !== only.node)?.name ?? "the other node";
+      const askOneNode = oneNodeConsent();
       if (mode === "never" || !askOneNode || !(await askOneNode({ missing }))) throw oneNodeOnly(missing);
       if (Math.abs(Date.now() - only.head.time) > ONE_NODE_MAX_AGE_MS)
         throw new ChainError(

@@ -6,7 +6,7 @@
  * ten minutes in this tab; work nobody is watching (a guardian's hand-over pass) never uses one node.
  */
 import { useEffect, useRef, useState } from "react";
-import { setOneNodeConsent } from "@mizuhiki/chain";
+import { setOneNodeConsent } from "@mizuhiki/chain/hooks";
 import { Button, LockLine, Sheet } from "@mizuhiki/ui";
 import p from "@/passes/passes.module.css";
 import { framed } from "@/lib/framed";

@@ -121,54 +121,57 @@ export function RequestsHome() {
           )}
         </div>
       ) : (
-        <div className={s.table} role="table" aria-label="File requests">
-          <div className={s.thead} role="row">
-            <span role="columnheader">Name</span>
-            <span role="columnheader">Created</span>
-            <span role="columnheader">Deadline</span>
-            <span role="columnheader">Uploads</span>
-            <span role="columnheader">Size</span>
-            <span aria-hidden="true" />
+        <div className={s.table} role="list" aria-label="File requests">
+          {/* The column titles are for the eye; each row names its own values (the hidden labels in its cells). */}
+          <div className={s.thead} aria-hidden="true">
+            <span>Name</span>
+            <span>Created</span>
+            <span>Deadline</span>
+            <span>Uploads</span>
+            <span>Size</span>
+            <span />
           </div>
           {shown.map((r) => {
             const b = r.record.body;
             const st = requestState(b);
             return (
-              <Link key={b.id} href={`/app/requests/${b.id}`} className={s.trow} role="row">
-                <span className={s.name} role="cell">
-                  <b>{b.title}</b>
-                  <small>
-                    <StatusChip status={st === "open" ? "ok" : st === "late" ? "wait" : "neutral"}>
-                      {STATE_LABEL[st]}
-                    </StatusChip>
-                  </small>
-                </span>
-                <span className={s.cell} role="cell">
-                  <span className={s.cellLabel}>Created</span>
-                  {day(r.createdAt)}
-                </span>
-                <span className={s.cell} role="cell">
-                  <span className={s.cellLabel}>Deadline</span>
-                  {deadlineDay(b) ?? "None"}
-                </span>
-                <span className={s.cell} role="cell">
-                  <span className={s.cellLabel}>Uploads</span>
-                  <span className={s.uploads}>
-                    {r.unread ? <span className={s.dot} aria-label={`${r.unread} new`} /> : null}
-                    {r.uploads}
-                    {r.late ? (
-                      <Chip tone="butter" icon="clock">
-                        {r.late} late
-                      </Chip>
-                    ) : null}
+              <div key={b.id} role="listitem" className={s.item}>
+                <Link href={`/app/requests/${b.id}`} className={s.trow}>
+                  <span className={s.name}>
+                    <b>{b.title}</b>
+                    <small>
+                      <StatusChip status={st === "open" ? "ok" : st === "late" ? "wait" : "neutral"}>
+                        {STATE_LABEL[st]}
+                      </StatusChip>
+                    </small>
                   </span>
-                </span>
-                <span className={s.cell} role="cell">
-                  <span className={s.cellLabel}>Size</span>
-                  {r.uploads ? fmtBytes(r.bytes) : "–"}
-                </span>
-                <Icon name="chev" size={18} />
-              </Link>
+                  <span className={s.cell}>
+                    <span className={s.cellLabel}>Created</span>
+                    {day(r.createdAt)}
+                  </span>
+                  <span className={s.cell}>
+                    <span className={s.cellLabel}>Deadline</span>
+                    {deadlineDay(b) ?? "None"}
+                  </span>
+                  <span className={s.cell}>
+                    <span className={s.cellLabel}>Uploads</span>
+                    <span className={s.uploads}>
+                      {r.unread ? <span className={s.dot} aria-label={`${r.unread} new`} /> : null}
+                      {r.uploads}
+                      {r.late ? (
+                        <Chip tone="butter" icon="clock">
+                          {r.late} late
+                        </Chip>
+                      ) : null}
+                    </span>
+                  </span>
+                  <span className={s.cell}>
+                    <span className={s.cellLabel}>Size</span>
+                    {r.uploads ? fmtBytes(r.bytes) : "–"}
+                  </span>
+                  <Icon name="chev" size={18} />
+                </Link>
+              </div>
             );
           })}
         </div>

@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:a020b41b-52c6-5d92-b3c0-ade111331d8a",
+  "serialNumber": "urn:uuid:dbc71ab4-ded2-540f-8c34-0f9d7b3be713",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-01T07:19:07Z",
@@ -650,14 +650,14 @@
       "evidence": {
         "occurrences": [
           {
-            "location": "packages/core/src/account.ts",
-            "line": 32,
+            "location": "packages/core/src/phrase.ts",
+            "line": 14,
             "symbol": "generateMnemonic(",
             "additionalContext": "24-word (256-bit) recovery phrases and 12-word buyer keys"
           },
           {
-            "location": "packages/core/src/account.ts",
-            "line": 43,
+            "location": "packages/core/src/phrase.ts",
+            "line": 25,
             "symbol": "validateMnemonic(",
             "additionalContext": "24-word (256-bit) recovery phrases and 12-word buyer keys"
           },
@@ -732,8 +732,8 @@
             "additionalContext": "randomBytes: every key, nonce, salt and secret made in the app comes from here"
           },
           {
-            "location": "packages/core/src/account.ts",
-            "line": 101,
+            "location": "packages/core/src/phrase.ts",
+            "line": 44,
             "symbol": "getRandomValues(",
             "additionalContext": "unbiased choice of the words to retype when saving a recovery phrase (rejection sampling)"
           },
@@ -751,7 +751,7 @@
           },
           {
             "location": "packages/chain/src/capsules.ts",
-            "line": 334,
+            "line": 324,
             "symbol": "getRandomValues(",
             "additionalContext": "a capsule's id"
           },
@@ -1152,13 +1152,13 @@
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 62,
+            "line": 43,
             "symbol": "deriveClassicalKey(",
             "additionalContext": "the account's eth_secp256k1 key and address, derived from the recovery phrase (QoreSign)"
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 63,
+            "line": 44,
             "symbol": "addressFromPublicKey(",
             "additionalContext": "the account's eth_secp256k1 key and address, derived from the recovery phrase (QoreSign)"
           },
@@ -1284,7 +1284,7 @@
           },
           {
             "location": "apps/web/src/account/AccountProvider.tsx",
-            "line": 295,
+            "line": 296,
             "symbol": "signSiwq(",
             "additionalContext": "the classical half of the Sign In With QoreChain signature"
           },
@@ -1664,13 +1664,13 @@
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 65,
+            "line": 46,
             "symbol": "deriveSealKeys(",
             "additionalContext": "inside QoreSeal: ML-KEM-1024 and X25519 keys from the seed, and the seed from the recovery phrase and key index"
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 77,
+            "line": 58,
             "symbol": "deriveSealKeys(",
             "additionalContext": "inside QoreSeal: ML-KEM-1024 and X25519 keys from the seed, and the seed from the recovery phrase and key index"
           },
@@ -1844,7 +1844,7 @@
         "occurrences": [
           {
             "location": "packages/core/src/account.ts",
-            "line": 62,
+            "line": 43,
             "symbol": "deriveClassicalKey(",
             "additionalContext": "inside QoreSign: BIP-32 child key derivation for the account's secp256k1 key, path m/44'/60'/0'/0/0"
           }
@@ -2182,13 +2182,13 @@
           },
           {
             "location": "packages/chain/src/capsules.ts",
-            "line": 286,
+            "line": 276,
             "symbol": "keccak256(",
             "additionalContext": "storage slots of mappings and arrays, for reads of contract state that two QoreChain nodes must agree on"
           },
           {
             "location": "packages/chain/src/nodes.ts",
-            "line": 670,
+            "line": 668,
             "symbol": "keccak256(",
             "additionalContext": "storage slots of mappings and arrays, for reads of contract state that two QoreChain nodes must agree on"
           },
@@ -2545,7 +2545,7 @@
           },
           {
             "location": "apps/web/src/account/AccountProvider.tsx",
-            "line": 295,
+            "line": 296,
             "symbol": "signSiwq(",
             "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
           },
@@ -2599,7 +2599,7 @@
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 64,
+            "line": 45,
             "symbol": "deriveCanonicalPqKey(",
             "additionalContext": "the account's canonical ML-DSA-87 key, derived from the recovery phrase and the address (QoreSign)"
           },
@@ -2635,13 +2635,13 @@
           },
           {
             "location": "packages/chain/src/capsules.ts",
-            "line": 418,
+            "line": 408,
             "symbol": "\"function pqcKeyStatus(",
             "additionalContext": "the app asks the same two precompiles whether QoreChain's post-quantum service is answering, before it relies on a capsule's timer"
           },
           {
             "location": "packages/chain/src/capsules.ts",
-            "line": 419,
+            "line": 409,
             "symbol": "\"function pqcVerify(",
             "additionalContext": "the app asks the same two precompiles whether QoreChain's post-quantum service is answering, before it relies on a capsule's timer"
           },
@@ -2839,13 +2839,13 @@
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 65,
+            "line": 46,
             "symbol": "deriveSealKeys(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 77,
+            "line": 58,
             "symbol": "deriveSealKeys(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
@@ -3040,19 +3040,19 @@
         "occurrences": [
           {
             "location": "packages/core/src/account.ts",
-            "line": 62,
+            "line": 43,
             "symbol": "deriveClassicalKey(",
             "additionalContext": "inside QoreSign and QoreSeal: the BIP-39 seed from the recovery phrase"
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 65,
+            "line": 46,
             "symbol": "deriveSealKeys(",
             "additionalContext": "inside QoreSign and QoreSeal: the BIP-39 seed from the recovery phrase"
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 77,
+            "line": 58,
             "symbol": "deriveSealKeys(",
             "additionalContext": "inside QoreSign and QoreSeal: the BIP-39 seed from the recovery phrase"
           }
@@ -3418,7 +3418,7 @@
           },
           {
             "location": "packages/chain/src/nodes.ts",
-            "line": 613,
+            "line": 611,
             "symbol": "sha256(",
             "additionalContext": "a transaction fetched from a QoreChain node is hashed and compared with the hash asked for, so a node cannot swap it"
           },
@@ -3653,7 +3653,7 @@
         "occurrences": [
           {
             "location": "packages/core/src/account.ts",
-            "line": 64,
+            "line": 45,
             "symbol": "deriveCanonicalPqKey(",
             "additionalContext": "inside QoreSign: the ML-DSA-87 seed is SHAKE256 of a domain string, the address and the recovery phrase"
           }
@@ -3777,13 +3777,13 @@
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 65,
+            "line": 46,
             "symbol": "deriveSealKeys(",
             "additionalContext": "a reader's X25519 key is derived from the same seed as its ML-KEM-1024 key"
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 77,
+            "line": 58,
             "symbol": "deriveSealKeys(",
             "additionalContext": "a reader's X25519 key is derived from the same seed as its ML-KEM-1024 key"
           }
@@ -6005,7 +6005,7 @@
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 11,
+            "line": 9,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           },
@@ -6244,7 +6244,7 @@
           },
           {
             "location": "packages/core/src/account.ts",
-            "line": 10,
+            "line": 8,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -6642,13 +6642,13 @@
       "evidence": {
         "occurrences": [
           {
-            "location": "packages/core/src/account.ts",
+            "location": "packages/core/src/phrase.ts",
             "line": 1,
             "symbol": "@scure/bip39",
             "additionalContext": "imported here"
           },
           {
-            "location": "packages/core/src/account.ts",
+            "location": "packages/core/src/phrase.ts",
             "line": 2,
             "symbol": "@scure/bip39/wordlists/english.js",
             "additionalContext": "imported here"

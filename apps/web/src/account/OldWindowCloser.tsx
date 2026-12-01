@@ -5,7 +5,6 @@
  * account unlocks on a copy that runs a relay, it is closed, once, with the owner's post-quantum key.
  */
 import { useEffect } from "react";
-import { closeWindow, readWindow } from "@mizuhiki/chain";
 import { useToast } from "@mizuhiki/ui";
 import { api } from "@/lib/api";
 import { useAccount } from "./AccountProvider";
@@ -21,6 +20,8 @@ export function OldWindowCloser() {
     void (async () => {
       const relay = await api.get<{ enabled: boolean }>("/relay");
       if (!relay.enabled || stopped()) return;
+      // Loaded here, only for an unlocked account that runs a relay: a visitor's page never needs QoreChain's code for it.
+      const { closeWindow, readWindow } = await import("@mizuhiki/chain");
       const w = await readWindow(owner.address);
       if (stopped() || !w.live || w.remainingTxs === 0n) return;
       await closeWindow(owner);

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { normalizeNameInput } from "@mizuhiki/core";
 import { lookupFileRequest, lookupForm, lookupPage, lookupProduct } from "@/lib/server-api";
+import { preconnectNodes } from "@/lib/preconnectNodes";
 import { verifiedFor } from "@/lib/server-verify";
 import { RequestPage } from "@/requests/RequestPage";
 import { FormPage } from "@/forms/FormPage";
@@ -107,6 +108,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function Page({ params, searchParams }: Props) {
+  preconnectNodes();
   const { name: raw, path } = await params;
   const sp = (await searchParams) ?? {};
   const name = normalizeNameInput(decodeURIComponent(raw));

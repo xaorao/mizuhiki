@@ -37,9 +37,16 @@ export async function verifyPage(
   if (m.name !== name) throw new Error("This page is for a different name.");
   if (record.signer !== registry.owner || m.address !== registry.owner)
     throw new Error("This page is not signed by the account that owns the name.");
-  // The name's owner comes from QoreChain, not from our server's word for it.
-  await reads.assertOwnsName(name, registry.owner);
-  const pq = await reads.pqKey(registry.owner);
+  // The name's owner comes from QoreChain, not from our server's word for it. The two reads do not depend on each
+  // other, so they go out together and share the nodes' answers about the head block; what is reported is the same as
+  // if they had run one after the other: a wrong owner first, then the key.
+  const [owns, key] = await Promise.allSettled([
+    reads.assertOwnsName(name, registry.owner),
+    reads.pqKey(registry.owner),
+  ]);
+  if (owns.status === "rejected") throw owns.reason;
+  if (key.status === "rejected") throw key.reason;
+  const pq = key.value;
   if (!pq.registered || !pq.publicKey || !pq.possessionProven)
     throw new Error("The owner's signing key is not registered on QoreChain.");
   return verifyRecord(record, { kind: "manifest", signer: registry.owner, pqPublicKey: pq.publicKey });

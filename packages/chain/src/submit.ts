@@ -9,6 +9,7 @@
 import { encodeFunctionData, type Abi, type Address, type Hex } from "viem";
 import { CONTRACTS } from "./deployment";
 import { ChainError } from "./errors";
+import { ownSendConsent } from "./hooks";
 import { explainEvmError, publicClient, signAction, writeContract, type SignedAction } from "./evm";
 import type { Signer } from "./native";
 import { isNameClaim, parseRelayCall, relayClassOf, relayEndpoint, relaySubmit } from "./relay";
@@ -106,22 +107,7 @@ async function checkInAnswerHolds(signer: Owner, detail: string): Promise<boolea
 /** Set once the API answered that it runs no relay at all: later actions skip asking it. */
 let relayOff = false;
 
-/** What the owner is told before sending an action from their own account. */
-export interface OwnSendQuestion {
-  /** The relay's reason, in a sentence. */
-  why: string;
-  /** "RELAY_OFF" when this copy runs no relay at all; otherwise the relay's code (busy, a limit, no answer...). */
-  code: string;
-  /** "no": the relay sent nothing. "unknown": it may still have sent it; a second copy cannot take effect twice. */
-  sent: "no" | "unknown";
-  contract: Address;
-  functionName: string;
-}
-/** Asks the owner; resolves true only on an explicit yes. Unset (scripts), the relay's refusal stands. */
-let askOwnSend: ((q: OwnSendQuestion) => Promise<boolean>) | undefined;
-export function setOwnSendConsent(ask: ((q: OwnSendQuestion) => Promise<boolean>) | undefined): void {
-  askOwnSend = ask;
-}
+export { setOwnSendConsent, type OwnSendQuestion } from "./hooks";
 
 /**
  * Send one action from the owner's own account through a window opened for exactly this action: one transaction,
@@ -238,6 +224,7 @@ export async function submitCall(
     }
   }
   // Sending it from the owner's own account opens a short window a classical key could use: only on a clear yes.
+  const askOwnSend = ownSendConsent();
   const yes = askOwnSend
     ? await askOwnSend({
         why: refusal.message,

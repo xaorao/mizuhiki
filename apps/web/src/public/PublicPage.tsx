@@ -7,7 +7,7 @@
  * A page that fails the check is replaced by a hard error, never a fallback.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import QRCode from "qrcode";
+import dynamic from "next/dynamic";
 import {
   Button,
   ButtonLink,
@@ -33,11 +33,13 @@ import { PageView } from "@/page/PageView";
 import { api } from "@/lib/api";
 import { pageUrl } from "@/lib/site";
 import { deepLinkPath, type DeepLink } from "./deeplink";
-import { MessageSheet } from "./MessageSheet";
-import { PaySheet } from "./PaySheet";
-import { RoomSheet } from "./RoomSheet";
+
+// The three sheets are the heaviest code on this page (sealing, the payment wallets, the room invite) and none is
+// needed to show or check the page, so each loads when the page has been checked, or when its sheet is asked for.
+const MessageSheet = dynamic(() => import("./MessageSheet").then((m) => m.MessageSheet), { ssr: false });
+const PaySheet = dynamic(() => import("./PaySheet").then((m) => m.PaySheet), { ssr: false });
+const RoomSheet = dynamic(() => import("./RoomSheet").then((m) => m.RoomSheet), { ssr: false });
 import { useRouter } from "next/navigation";
-import { pendingNotesFor, retryPending } from "@/lib/pay";
 import { ShopBlockView } from "@/shop/buyer/ShopBlocks";
 import { useShop } from "@/shop/buyer/parts";
 import s from "./public.module.css";
@@ -200,12 +202,16 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
     ) : undefined;
 
   // A sealed payment note that did not reach the owner earlier is kept on this device; offer it again.
-  const [pendingNotes, setPendingNotes] = useState<Awaited<ReturnType<typeof pendingNotesFor>>>([]);
+  // The payment code (wallets, swaps) loads once the page has been checked, not with it.
+  const [pendingNotes, setPendingNotes] = useState<
+    Awaited<ReturnType<(typeof import("@/lib/pay"))["pendingNotesFor"]>>
+  >([]);
   const [resending, setResending] = useState(false);
   const toastPending = useToast();
   useEffect(() => {
-    void pendingNotesFor(registry.owner).then(setPendingNotes, () => undefined);
-  }, [registry.owner, open.kind]);
+    if (verify.state !== "ok") return;
+    void import("@/lib/pay").then((m) => m.pendingNotesFor(registry.owner)).then(setPendingNotes, () => undefined);
+  }, [registry.owner, open.kind, verify.state]);
 
   if (verify.state === "unreachable")
     return (
@@ -268,7 +274,7 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
   return (
     <div className={s.stage}>
       <Sakura count={6} />
-      <div className={s.column}>
+      <main className={s.column}>
         <header className={s.top}>
           <a className={s.home} href="/" aria-label="Mizuhiki home">
             <Knot size={26} />
@@ -299,9 +305,10 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
                   busy={resending}
                   onClick={() => {
                     setResending(true);
-                    void Promise.allSettled(pendingNotes.map((p) => retryPending(p)))
-                      .then(async (r) => {
-                        const left = await pendingNotesFor(registry.owner);
+                    void import("@/lib/pay")
+                      .then(async (pay) => {
+                        const r = await Promise.allSettled(pendingNotes.map((p) => pay.retryPending(p)));
+                        const left = await pay.pendingNotesFor(registry.owner);
                         setPendingNotes(left);
                         toastPending.show(
                           r.every((x) => x.status === "fulfilled")
@@ -371,7 +378,7 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
             <Knot size={16} /> mizuhiki 水引
           </a>
         </footer>
-      </div>
+      </main>
 
       <Sheet open={open.kind === "info"} onClose={() => setOpen({ kind: "none" })} title="What sealed means here">
         <InfoBody firstName={firstName} />
@@ -385,7 +392,7 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
       <Sheet open={open.kind === "text"} onClose={close} title={open.kind === "text" ? open.block.title : ""}>
         {open.kind === "text" ? <p className={s.textBody}>{open.block.body}</p> : null}
       </Sheet>
-      {activePay ? (
+      {activePay && (ready || open.kind === "pay") ? (
         <PaySheet
           open={open.kind === "pay" && ready}
           onClose={close}
@@ -397,13 +404,15 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
           }
         />
       ) : null}
-      <RoomSheet
-        block={open.kind === "room" ? open.block : null}
-        ownerName={name}
-        open={open.kind === "room"}
-        onClose={close}
-      />
-      {messageBlock ? (
+      {ready || open.kind === "room" ? (
+        <RoomSheet
+          block={open.kind === "room" ? open.block : null}
+          ownerName={name}
+          open={open.kind === "room"}
+          onClose={close}
+        />
+      ) : null}
+      {messageBlock && (ready || open.kind === "message") ? (
         <MessageSheet
           open={open.kind === "message" && ready}
           onClose={close}
@@ -444,12 +453,15 @@ function ShareBody({ name }: { name: string }) {
   const toast = useToast();
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    if (canvas.current)
-      void QRCode.toCanvas(canvas.current, url, {
-        width: 220,
-        margin: 1,
-        color: { dark: "#2b2340", light: "#ffffff" },
-      });
+    // The QR library loads when the share sheet is opened, not with the page.
+    void import("qrcode").then((q) => {
+      if (canvas.current)
+        void q.default.toCanvas(canvas.current, url, {
+          width: 220,
+          margin: 1,
+          color: { dark: "#2b2340", light: "#ffffff" },
+        });
+    });
   }, [url]);
   const canShare = useCanShare();
   return (

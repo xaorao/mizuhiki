@@ -286,7 +286,7 @@ test("file requests on a phone: list, request page and sheet fit", async ({ page
   // Back to the list in the app (a full load would lock the account).
   await page.getByRole("link", { name: "All requests" }).click();
   await page.waitForURL("**/app/requests");
-  await expect(page.getByRole("table", { name: "File requests" })).toBeVisible();
+  await expect(page.getByRole("list", { name: "File requests" })).toBeVisible();
   await page.screenshot({ path: info.outputPath("phone-list.png"), fullPage: true });
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth),
