@@ -1,0 +1,52 @@
+/* The sealed-send frame for other websites (embed/send.js): fills the frame, one calm column. */
+.stage {
+  min-height: 100dvh;
+  background: radial-gradient(900px 420px at 50% -12%, var(--sakura), transparent 70%), var(--cream);
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+.main {
+  width: min(100%, 560px);
+  margin: 0 auto;
+  padding: 18px 20px 28px;
+  display: grid;
+  gap: 14px;
+}
+.head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.head h1 {
+  margin: 0;
+  font-family: var(--font-round);
+  font-weight: 800;
+  font-size: 20px;
+  line-height: 1.2;
+}
+.head p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  color: var(--ink-soft);
+}
+.checking {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 48px 8px;
+  text-align: center;
+}
+.checking p {
+  margin: 0;
+  font-size: 15px;
+}
+.actions {
+  display: grid;
+  gap: 10px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

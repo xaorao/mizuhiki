@@ -160,6 +160,7 @@ apps/web                Next.js app (landing, public pages, owner app, /design)
 packages/core           sealing, keys, files, manifests, canonical JSON
 packages/chain          native tx, windows, contracts, QoreX, indexer reads
 packages/ui             design system components and Musubi
+packages/send           seal to @name from anywhere: library, command line, embeddable button
 services/api            Fastify API, drop, blobs, relay
 services/indexer        chain follower
 services/delivery-agent opt-in instant delivery
@@ -978,6 +979,82 @@ from `qorechain-diana` with the REST routes the page lists, or measured by the l
 - QoreX does not offer the swap: its extension has no swap screen and how it shows an AMM message is not verified.
 - The price is the pool's: a shared test pool, with no value. The quote comes from the same public REST host as balances;
   `max_in` bounds what a wrong quote could cost, and the receipt is read back from the chain.
+
+## 8q. Seal to @name from anywhere (Win plan W2.4)
+
+Read from `apps/web/src/lib/send.ts`, `lib/passKeys.ts`, `public/verifyPage.ts`, `public/MessageSheet.tsx` and
+`PublicPage.tsx`; `packages/chain/src/recipients.ts`, `pagefloor.ts`, `nodes.ts`; `services/api/src/routes/drop.ts`
+and `pages.ts`; `apps/web/public/embed.js`, `proxy.ts` and `next.config.ts`. The new code is `packages/send`
+(`@mizuhiki/send`), `apps/web/public/embed/send.js` and the frame it opens, `apps/web/src/embed` and
+`apps/web/app/embed/send/[name]`.
+
+- **What it is.** Anyone can seal a message or files to a `@name` without the app: a library, a command line
+  (`mizuhiki send @name <file|-> [--message text]`) and a one-line button for another website. All three run one
+  code path, and it makes the checks the app makes before it seals, in this order, stopping at the first failure:
+  the page and card our server serves; the name's owner, the owner's ML-DSA-87 key and its proof of possession, read
+  from both QoreChain nodes at one block, and the page's signature against that key (`verifyPage`); the owner's page
+  floor, so a page older than the one the owner last recorded is refused; the card's signature and sealing key against
+  the ML-DSA-87 and ML-KEM-1024 keys on both nodes (`resolveOwnerChecked`); the extra readers (an accountant's pass) from
+  that same checked page. Then, as the app's `sendSealed` does for an anonymous sender: files in 4 MiB AES-256-GCM
+  pieces uploaded as ciphertext, one envelope sealed to the owner and those readers with no recipient hints, the
+  anti-spam stamp for that exact envelope, the drop, and a refusal of any answer that does not name the sealed hash.
+  A recipient checked more than 30 seconds ago is checked again before sealing, and the floor is read once more
+  right before.
+- **Copy, not a rewrite.** `verifyPage` moved into the package unchanged and `apps/web/src/public/verifyPage.ts` now
+  re-exports it, so the public page, `/judge`, the command and the button run one copy (`judge.test.ts`, which
+  exercises it through the app's path, still passes). `sendSealed` and the recipient steps are copies of the app's code
+  for the anonymous case; the app's own `sendSealed` is not replaced by them, because it also signs as the sender,
+  makes status links and re-seals forwards and replies. Both are covered by tests, but a change to one is a change to
+  make in the other.
+- **The page also decides.** The owner's message block is honoured as the Message sheet honours it: a page with
+  messages off is refused ("does not take private messages on their page"), files are refused where the block takes
+  none, and the block's size limit applies. The stamp, size and retention rules stay the server's.
+- **No API change.** Nothing in `services/api` changed. The command runs in Node, where CORS does not apply; the
+  frame runs on our own origin, which the API already allows. The command reads the API's address from the site's
+  `/deployment.json` (`--api` or `--site` override it) and refuses a non-https address unless it is on this machine.
+- **The command line.** `packages/send/src/run.ts` reads arguments and files and reports; the checks and the
+  sealing are the library's. Exit codes: 0 sent, 1 unexpected, 2 the input is wrong, 3 no such page or messages off,
+  4 a check failed, 5 could not check or send right now, 6 the server would not take it. Every refusal says what
+  happened to the data first ("Nothing was sent."). When only one of QoreChain's two nodes answers it refuses, as the
+  app does until the person says yes; `--allow-one-node` is that yes, and the receipt says it was one node. `pnpm
+--filter @mizuhiki/send build` bundles the command with its dependencies into `dist/mizuhiki.mjs`, the package's `bin`
+  (about 1.1 MB; the package is still `private`, so nothing is published).
+- **The button.** `apps/web/public/embed/send.js` follows `embed.js`: one `<script src=".../embed/send.js"
+data-name="aria">` (or `data-mizuhiki-send="aria"` on the owner's own link), no dependencies. It opens a dialog
+  holding a frame, `/embed/send/<name>`, so the checks, the keys and the sealing run on our origin and never in the
+  host page. The frame is sandboxed (`allow-scripts allow-same-origin allow-forms`), the page behind it is made
+  `inert` while it is open, and the only thing the frame may ask of the page is to close the dialog (a
+  `postMessage` checked for origin and for the frame's own window). The frame looks the page up on the server, as the
+  public page does, and the browser checks it against QoreChain before anything is sealed; it sends anonymously only
+  and never uses an account on the device. `proxy.ts` lets this one path be framed (`frame-ancestors *`, as forms are)
+  and leaves `embed/send.js` out of the nonce policy as it does `embed.js`; every other page keeps `frame-ancestors
+'none'`. `next.config.ts` clears `X-Frame-Options` for it alone.
+- **Under a strict policy.** The host page may allow only our script and our frame (`script-src` and `frame-src` on
+  our site, `default-src 'none'`). The script styles through the CSSOM (`element.style`), which `style-src` does not
+  block in any engine. A `<style>` element is blocked by that policy, and so is a constructable stylesheet in WebKit: the first
+  version used one and failed there, which is why none is used. Hover and press are
+  done in script; the browser's own focus ring is left. The button and the dialog sit in open shadow roots, so the
+  page's own CSS cannot restyle them, and Escape from inside the frame closes the dialog (the frame asks).
+- **What it does not do.** It cannot sign as the sender, give an anonymous sender a status link for replies, or take a
+  payment: those are the app's. It sends from a page the owner published, so a page without a message block cannot
+  be reached. Firefox and WebKit (Playwright's Safari engine) are covered by the end-to-end test; Safari itself, a real iPhone
+  and an Android browser are NOT VERIFIED. The frame's checks read QoreChain's two public nodes from the visitor's browser, the same budget the
+  public page uses.
+- **Tests.** Unit (`packages/send/test`, offline, with real signatures, card checks, sealing, file encryption and
+  the stamp, and an in-memory API that enforces the drop route's rules): `verifyPage` in every failing state; the
+  resolve steps (server names another owner, the chain says the name is someone else's, a changed page, a key the
+  chain does not hold, a forged card, no card, a page under the floor, messages off, extra readers, nodes disagreeing
+  or down); the seal (the stored envelope opens with the owner's key and the pass key and nobody else's, files
+  decrypt, the stamp is for that envelope, limits, a re-check when stale, a moved name, a raised floor, a server that
+  answers with another hash, cancel); the API client; the one-node consent; the command and every exit code.
+  Integration (`services/api/test/integration/send.test.ts`, the real API and testnet): a message and a file sent
+  through the front door and opened with the persona's key and a pass key; four ways a lying server is refused with
+  nothing stored; the command as a real process, with a file, with standard input, `check`, and its exit codes.
+  End to end (`tests/e2e/specs/send-embed.spec.ts`: Chromium on desktop and a phone, Firefox and WebKit): the button
+  on a plain page under `default-src 'none'; script-src SITE; frame-src SITE`, no policy violation, an axe scan of the
+  closed and the open dialog and the frame, the sealed send, the receipt's digits equal to the hash the database
+  holds, the envelope opened with the persona's key and the file decrypted, Done and Escape closing with focus
+  returned, the slider and the owner's own link, a name nobody holds, a name that cannot be one, the frame's headers.
 
 ## 9. Sources behind the facts used here
 

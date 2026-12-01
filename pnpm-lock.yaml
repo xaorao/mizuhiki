@@ -69,6 +69,9 @@ importers:
       '@mizuhiki/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@mizuhiki/send':
+        specifier: workspace:*
+        version: link:../../packages/send
       '@mizuhiki/ui':
         specifier: workspace:*
         version: link:../../packages/ui
@@ -189,6 +192,22 @@ importers:
         specifier: 0.31.11
         version: 0.31.11
 
+  packages/send:
+    dependencies:
+      '@mizuhiki/chain':
+        specifier: workspace:*
+        version: link:../chain
+      '@mizuhiki/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@qorechain/qoreseal':
+        specifier: 0.1.0
+        version: 0.1.0
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+
   packages/ui:
     dependencies:
       '@mizuhiki/core':
@@ -265,6 +284,9 @@ importers:
       '@mizuhiki/delivery-agent':
         specifier: workspace:*
         version: link:../delivery-agent
+      '@mizuhiki/send':
+        specifier: workspace:*
+        version: link:../../packages/send
       '@mizuhiki/testnet':
         specifier: workspace:*
         version: link:../../tests/testnet
