@@ -4,6 +4,8 @@
  * checkout must refuse each before anything is signed. Source of truth: the buyer's balance on QoreChain, unchanged.
  *
  * Uses the product the shop spec publishes on @mzk-shop-e2e (run specs/shop.spec.ts once on a fresh database).
+ * Its buyer is its own: each refused order stays unpaid for an hour, and a buyer with several unpaid orders is told to
+ * pay or wait, so sharing the shop spec's buyer would stop that spec.
  */
 import { test, expect } from "./fixtures";
 import type { Page, Route } from "@playwright/test";
@@ -54,8 +56,8 @@ for (const lie of LIES) {
       test.info().project.name !== "desktop",
       "one browser is enough for a refusal that never reaches the chain",
     );
-    const buyer = await ensurePersona("shop-e2e-buyer");
-    await restoreInBrowser(page, personaPhrase("shop-e2e-buyer"));
+    const buyer = await ensurePersona("shop-e2e-liar-buyer");
+    await restoreInBrowser(page, personaPhrase("shop-e2e-liar-buyer"));
     const qor = () => balanceOf(buyer.address, DENOMS.QOR.denom);
     const before = await qor();
 
