@@ -8,11 +8,11 @@
 
 Freelancers, lawyers, clinics and families give out one link. Through it people pay, send messages and files, fill in forms, buy from a shop and join a group room; the owner can also leave a time capsule that opens for chosen people on a date or if they stop checking in. Before anything leaves the sender's device it is sealed with ML-KEM-1024 to the owner's key, which the sender's browser reads from QoreChain. Our server stores sealed bytes it cannot open, so a breach of the server reveals nothing that was sent.
 
-**Demo video (1:42): <https://youtu.be/qeyVT2j-dvs>** · **Overview for judges: [Notion](https://congruous-neighbor-289.notion.site/Mizuhiki-One-link-for-everything-private-427dfbac05cc81d3961bc26a5dc2ebfc)** · **Live: <https://mizuhiki-app.vercel.app>** · Aria's page: <https://mizuhiki-app.vercel.app/@aria> · Product tour: <https://mizuhiki-app.vercel.app/tour> · Proof: <https://mizuhiki-app.vercel.app/onchain>
+**Demo video (1:42): <https://youtu.be/qeyVT2j-dvs>** · **Overview for judges: [Notion](https://congruous-neighbor-289.notion.site/Mizuhiki-One-link-for-everything-private-427dfbac05cc81d3961bc26a5dc2ebfc)** · **Live: <https://mizuhiki-app.vercel.app>** · Aria's page: <https://mizuhiki-app.vercel.app/@aria> · Product tour: <https://mizuhiki-app.vercel.app/tour> · Proof: <https://mizuhiki-app.vercel.app/onchain> · Check it yourself: <https://mizuhiki-app.vercel.app/judge>
 
 Runs on the **QoreChain test network** (`qorechain-diana`, EVM chain id 9800). Category: **Encrypted Apps**.
 
-**Product tour:** 46 screens of the product at work, captured from the running app on testnet, on [`/tour`](https://mizuhiki-app.vercel.app/tour) and in [`apps/web/src/tour/shots`](apps/web/src/tour/shots). **Proof page:** [`/onchain`](https://mizuhiki-app.vercel.app/onchain) reads our contracts, keys and signatures from the chain in your browser.
+**Product tour:** 46 screens of the product at work, captured from the running app on testnet, on [`/tour`](https://mizuhiki-app.vercel.app/tour) and in [`apps/web/src/tour/shots`](apps/web/src/tour/shots). **Proof page:** [`/onchain`](https://mizuhiki-app.vercel.app/onchain) reads our contracts, keys and signatures from the chain in your browser. **Check it yourself:** [`/judge`](https://mizuhiki-app.vercel.app/judge), with no wallet and no account, sends Aria a sealed message and shows the bytes our server stored for it, makes our server lie about her page and card so you can watch your browser refuse, and signs transactions with a published stolen key so you can read the chain's refusals.
 
 ## Why it exists
 

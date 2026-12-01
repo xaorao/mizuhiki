@@ -1132,6 +1132,7 @@ export function Landing() {
               <Link href="/recover">Recover an account</Link>
               <Link href="/proof">Check a proof</Link>
               <Link href="/onchain">Proof on QoreChain</Link>
+              <Link href="/judge">Check it yourself</Link>
             </nav>
             <nav aria-label="Legal links">
               <h3>Legal</h3>
