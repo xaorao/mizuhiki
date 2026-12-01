@@ -102,7 +102,8 @@ export function MessageSheet({
   const [contact, setContact] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [signed, setSigned] = useState(false);
-  // Anonymous senders can ask for a private status link, to see the message arrive and read a reply (ARCHITECTURE 8n).
+  // Anonymous senders can ask for a private status link, to see the message or files arrive and read a reply
+  // (ARCHITECTURE 8n).
   const [replyWanted, setReplyWanted] = useState(true);
   const [statusUrl, setStatusUrl] = useState<string | null>(null);
   const [statusMissed, setStatusMissed] = useState(false);
@@ -218,7 +219,7 @@ export function MessageSheet({
       ? files.map((f) => new File([f], namedFile(request.naming, f.name, { uploader: contact, at }), { type: f.type }))
       : files;
     // The seed exists only here and in the link shown on the receipt: the server is told the id, never the key.
-    const status = !signed && replyWanted && !request ? newStatusLink(owner.address) : null;
+    const status = !signed && replyWanted ? newStatusLink(owner.address) : null;
     try {
       const sent = await sendSealed({
         to: { address: owner.address, card: owner.card },
@@ -229,7 +230,10 @@ export function MessageSheet({
           ? {
               kind: "filedrop" as const,
               ref: fileRequestRef(request.id),
-              extra: { request: { id: request.id, title: request.title } },
+              extra: {
+                request: { id: request.id, title: request.title },
+                ...(status ? { replyTo: status.address } : {}),
+              },
             }
           : status
             ? { extra: { replyTo: status.address } }
@@ -447,10 +451,10 @@ export function MessageSheet({
               tone="sora"
             />
           </div>
-          {!signed && !request ? (
+          {!signed ? (
             <ToggleRow
               title={`Let ${first} reply to me`}
-              detail="You get a private link to see when it arrives and to read a reply. No email, no account. The key for the reply stays in that link, on your device; our server can tell when the link is checked, not who you are or what it says. Turn this off to leave no link at all."
+              detail={`You get a private link to see when ${request ? "your files arrive" : "it arrives"} and to read a reply. No email, no account. The key for the reply stays in that link, on your device; our server can tell when the link is checked, not who you are or what it says. Turn this off to leave no link at all.`}
               checked={replyWanted}
               onChange={setReplyWanted}
             />
@@ -543,14 +547,15 @@ export function MessageSheet({
                   url={statusUrl}
                   first={first}
                   handle={`@${owner.name}`}
+                  what={request ? "files" : "message"}
                   warn={linkWarn && !linkKept}
                   onKept={() => setLinkKept(true)}
                 />
               ) : null}
               {statusMissed ? (
                 <Oops title="No reply link this time">
-                  {first} got your message, but the private status link could not be set up, so there is nothing to open
-                  later. Send it again if you want to read a reply.
+                  {first} got your {request ? "files" : "message"}, but the private status link could not be set up, so
+                  there is nothing to open later. Send {request ? "them" : "it"} again if you want to read a reply.
                 </Oops>
               ) : null}
               <Receipt
@@ -585,7 +590,15 @@ export function MessageSheet({
             </>
           }
           extra={
-            <Button variant="ghost" full icon={request ? "upload" : "send"} onClick={reset}>
+            <Button
+              variant="ghost"
+              full
+              icon={request ? "upload" : "send"}
+              onClick={() => {
+                // Starting over drops the status link from this screen: say what that loses, once, as Done does.
+                if (leaveReceipt()) reset();
+              }}
+            >
               {request ? "Upload more files" : "Send another"}
             </Button>
           }

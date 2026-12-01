@@ -707,10 +707,12 @@ exits 1 on any failure. CI runs it on every push to main, daily and on demand (`
 
 ## 8n. Replies to anonymous senders (Win plan W2.1)
 
-A visitor with no account can send a sealed message to a page. Until now the owner could not answer ("Anonymous: there is
-no way to reply"). The visitor now keeps a private status link; through it they see that the message arrived and, if the
-owner allows, that it was opened, and they read the owner's sealed reply. Nothing identifies the visitor, and the server
-can read none of it.
+A visitor with no account can send a sealed message to a page, upload files to a file request, or answer a form. Until now
+the owner could not answer ("Anonymous: there is no way to reply"). The visitor now keeps a private status link; through
+it they see that what they sent arrived and, if the owner allows, that it was opened, and they read the owner's sealed
+reply. Nothing identifies the visitor, and the server can read none of it. The three doors share one mechanism (the seed,
+key, id, link, signature, expiry, limits and privacy rules below are the same for each); "What the three doors add" says
+where they differ.
 
 Read first: the drop service (`services/api/src/routes/drop.ts`), the inbox (`routes/inbox.ts`, `inbox/Detail.tsx`),
 the link-key pattern (invoice links, `packages/core/src/seal.ts` `linkKeys`; room invites, `rooms/invite`, and the
@@ -732,8 +734,10 @@ once if none of those was done. Mizuhiki has no copy of the seed and cannot reco
 **What the message carries.** The sealed payload gains `replyTo: { v: 1, id, mlkem, x25519 }`: the status id and the
 public half of the reply key. It is inside the envelope sealed to the owner, so only the owner reads it. The drop request
 carries `status: { id }` (the id only, never the key, never the public key). The drop service accepts it only for
-`kind: "message"`, and registers the status only when this request is the one that stored the envelope (or an exact
-replay of it), so nobody can attach a status of their own to someone else's envelope.
+`kind` in `STATUS_KINDS` (`message`, `filedrop`, `form`; `packages/core/src/replies.ts`), and registers the status only
+when this request is the one that stored the envelope (or an exact replay of it), so nobody can attach a status of their
+own to someone else's envelope. A drop that is refused (a closed request, a closed form, a missing request) stores
+nothing, so it keeps no status either.
 
 **What the server keeps** (migration `0023_anon_replies.sql`):
 
@@ -749,15 +753,16 @@ replay of it), so nobody can attach a status of their own to someone else's enve
 
 **Routes** (all content-blind):
 
-| Route                                   | Who                 | What                                                                                                                                                                                                            |
-| --------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `POST /drop/:address` + `status: {id}`  | anyone              | as before; also returns `status: true` when the status was set up                                                                                                                                               |
-| `GET /status/:id`                       | anyone with the id  | `deliveredAt`, `expiresAt`, `owner`, `openedShared`, `opened`/`openedAt` only while shared, `replies: [{hash, at, sig}]`; one 404 for unknown, malformed and expired ids; 60 a minute per address               |
-| `POST /owner/inbox/:hash/reply`         | the owner (session) | sealed reply bytes and the owner's `reply` signature; refused unless the status belongs to this owner's envelope, the signature names this reply, this status and that message, and fewer than 20 replies exist |
-| `GET /owner/inbox/:hash/replies`        | the owner           | the replies already sent to that message (hash, time), for the thread                                                                                                                                           |
-| `GET`/`PUT /owner/reply-settings`       | the owner           | `showOpened`                                                                                                                                                                                                    |
-| `GET /owner/inbox`                      | the owner           | each anonymous message with a status carries `reply: { count }`                                                                                                                                                 |
-| `PATCH /owner/inbox/:hash {read: true}` | the owner           | also records `opened_at` the first time (marking unread never takes it back)                                                                                                                                    |
+| Route                                   | Who                 | What                                                                                                                                                                                                                                        |
+| --------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `POST /drop/:address` + `status: {id}`  | anyone              | as before, for a message, a file request upload (`filedrop`) or a form answer (`form`); also returns `status: true` when the status was set up                                                                                              |
+| `GET /status/:id`                       | anyone with the id  | `kind` (`message`, `filedrop` or `form`), `deliveredAt`, `expiresAt`, `owner`, `openedShared`, `opened`/`openedAt` only while shared, `replies: [{hash, at, sig}]`; one 404 for unknown, malformed and expired ids; 60 a minute per address |
+| `POST /owner/inbox/:hash/reply`         | the owner (session) | sealed reply bytes and the owner's `reply` signature; refused unless the status belongs to this owner's envelope, the signature names this reply, this status and that message, and fewer than 20 replies exist                             |
+| `GET /owner/inbox/:hash/replies`        | the owner           | the replies already sent to that message (hash, time), for the thread                                                                                                                                                                       |
+| `GET`/`PUT /owner/reply-settings`       | the owner           | `showOpened`                                                                                                                                                                                                                                |
+| `GET /owner/inbox`                      | the owner           | each anonymous item with a status (message, upload, form answer) carries `reply: { count }`                                                                                                                                                 |
+| `GET /owner/forms/:id/stats`            | the owner           | each response whose respondent kept a status carries `reply: { count }` too, so the results panel offers a reply only where one can be sent                                                                                                 |
+| `PATCH /owner/inbox/:hash {read: true}` | the owner           | also records `opened_at` the first time, only while the owner allows it (marking unread never takes it back); the inbox and a form's results panel both send it when the owner opens an item                                                |
 
 **The owner's reply.** The owner's device opens the message, reads `replyTo`, checks it (lengths, and the FIPS 203
 encapsulation-key check on the ML-KEM key), and seals the reply under purpose `mzk:reply:<id>` to the visitor's reply key
@@ -777,15 +782,41 @@ on Settings, Replies, "Show when I open their message" (off by default). The cho
 the owner can withdraw it; while it is off the fields are absent from the answer, not sent as false, and the page says
 "Opened: not shown". "Opened" is the first time the owner opens the item in the inbox, or answers it.
 
+**What the three doors add.** Nothing is new on the server except the list of kinds, the `kind` in the status answer (read
+from the envelope the status belongs to; it says "message", "files" or "answers" on the page and is something the visitor
+chose and the server already holds) and `reply` on the form results list. There is no migration: `reply_status` is keyed by
+the envelope's hash, whatever the envelope is.
+
+- File request uploads (`MessageSheet`, the same sheet an upload to a request uses): the "Let <name> reply to me" switch,
+  on by default for anonymous senders, is now offered for uploads too; the reply address goes inside the sealed upload next
+  to `request`, the status id goes beside the `filedrop`. A signed sender is not offered it, as for messages. The receipt
+  says "files"; "Upload more files" asks once, as Done does, while the link has not been kept.
+- Form answers (`FormRunner`, `forms/submit.ts`): the same switch on the last screen only (and not in the owner's preview,
+  which sends nothing). `FormAnswerPayload.replyTo` carries the address inside the sealed answers, and the owner's results
+  parser accepts it (a malformed one is ignored, never a reason an answer fails to open). The ending shows the link card;
+  an ending that sends people on by itself (`redirect`) does not while the respondent holds a link they have not kept: it
+  shows "Continue to <host>" instead, which asks once before leaving, as does an ending's own button. With the switch off
+  nothing changes: the redirect happens as before. A form's extra readers and pass holders can read the address, and can no
+  more reply than for a message (the route needs the owner's session and signature).
+- Where the owner answers: the inbox detail for an upload or a form answer (the same reply sheet, now `inbox/AnonReply.tsx`,
+  shared with the results panel, with the same words and the same signed `reply`), and the response panel of the form's
+  results, which shows the thread and a "Reply sealed" button when the answers carry a valid address and the server holds
+  the status (otherwise it says there is no way to reply). A file request's page links an upload to the inbox ("Open in the
+  inbox to reply").
+- "Opened": opening a response in the results panel is opening it: it is marked read and the server is told, exactly as when
+  an inbox item is opened, so it is recorded only while the owner allows it. The inbox now also tells the server when an item
+  that came with a status is opened though it was already read, which is how an answer to a form with notifications off
+  (it arrives read) can ever show "Opened". The server's rule is unchanged: first time only, and only while allowed.
+
 **Beating the nearest alternatives.** Email-style "reply to" addresses identify the sender; a hosted chat would hold the
 messages in the clear. Here the visitor is identified by nothing, the reply key never leaves their browser (it is derived
 from a seed that exists only in a URL fragment), and a reply is both confidential (sealed to a key only they hold) and
 authenticated (signed by the owner's post-quantum key, checked against QoreChain, not against us). Weaknesses that remain
 are in THREAT_MODEL A10.
 
-**Not built here.** The visitor cannot answer the owner's reply through the link (they send a new message). File request
-uploads and form answers get no status link (messages only). A lost link cannot be recovered. A visitor's second device
-needs the link copied over.
+**Not built here.** The visitor cannot answer the owner's reply through the link (they send a new message). A lost link
+cannot be recovered. A visitor's second device needs the link copied over. Items an account sends (replies, invoices,
+orders, payment notes) take no status: they are answered through the sender's account.
 
 ### Tests
 
@@ -802,6 +833,17 @@ needs the link copied over.
 - End to end (`tests/e2e/specs/replies.spec.ts`, desktop and phone, two separate browser contexts): the whole flow with
   the key never in any request the visitor's browser made, the database checked directly; every bad link state; a message
   sent without a link; a link naming another page.
+- File request uploads and form answers: unit (`apps/web/test/unit/replies.uploads.test.ts`: what a form respondent's browser
+  seals and sends, with and without the link; how the owner's device reads the address from an upload, an answer and the
+  results; `packages/core/test/replies.test.ts`: the kinds and the address inside sealed answers). Integration
+  (`services/api/test/integration/replies.uploads.test.ts`, a real Postgres and testnet keys, once for an upload and once
+  for a form answer): status set up only by the request that stored the item and says what it is; one answer for every bad
+  id; the database holds only the hash; another account cannot attach, open, reply to or list it; every wrong signature
+  field is refused; "opened" only while allowed, including an answer that arrived read; a closed or missing request, a
+  closed form and every other kind of drop keep no status and store nothing; the form results list and the inbox carry
+  `reply`. End to end (`tests/e2e/specs/replies.uploads.spec.ts`, desktop and phone, a visitor with no account and the
+  owner in separate contexts): a file request upload and a form answer, read and answered in the inbox and in the results
+  panel, read on the link, the key in no request the visitor made; with the link switched off; a redirecting ending.
 
 ## 8o. The knot is the key (Win plan W2.3)
 

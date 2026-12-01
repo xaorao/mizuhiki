@@ -32,8 +32,9 @@ import { nameOf, readSummaries } from "@/rooms/engine";
 import type { Box, OpenState, SenderCheck } from "./useInbox";
 import { TYPE_TONE, amountLabel, shortAddr, when, whoLabel } from "./Inbox";
 import { ComposeSheet, type ComposeMode } from "./ComposeSheet";
+import { AnonReplySheet, AnonThread } from "./AnonReply";
 import { fmtBytes } from "@/public/MessageSheet";
-import { ownReplies, replyAddressOf } from "@/replies/model";
+import { replyAddressOf } from "@/replies/model";
 import { ProveSheet } from "@/proof/ProveSheet";
 import type { Hashed } from "@/proof/HashDrop";
 import s from "./inbox.module.css";
@@ -106,7 +107,7 @@ function SenderPanel({
           <span>
             Nothing about the sender was attached, so nobody, including Mizuhiki, can tell you who sent it.
             {claims ? " The note names an account, but it is not signed, so treat that as a claim." : ""}
-            {opened?.kind === "message" && opened.replyTo !== undefined
+            {(opened?.kind === "message" || opened?.kind === "form") && opened.replyTo !== undefined
               ? " They left a private link, so you can still answer, and they see it arrived."
               : ""}
           </span>
@@ -327,47 +328,6 @@ export function FormAnswer({
   );
 }
 
-/** Replies already sent to an anonymous sender's private link, opened with the owner's own key (sealed to it too). */
-function AnonThread({
-  account,
-  token,
-  envelope,
-  replyTo,
-  version,
-}: {
-  account: Account;
-  token: () => Promise<string>;
-  envelope: string;
-  replyTo: unknown;
-  version: number;
-}) {
-  const [items, setItems] = useState<{ hash: string; at: string; text: string }[] | "failed">([]);
-  useEffect(() => {
-    let live = true;
-    void token()
-      .then((t) => ownReplies(account, t, { envelope, replyTo }))
-      .then(
-        (r) => live && setItems(r),
-        () => live && setItems("failed"),
-      );
-    return () => {
-      live = false;
-    };
-  }, [account, token, envelope, replyTo, version]);
-  if (items === "failed") return <p className={s.noReply}>Your earlier replies could not be opened here just now.</p>;
-  if (!items.length) return null;
-  return (
-    <div className={s.thread}>
-      {items.map((r) => (
-        <div key={r.hash} className={s.mine}>
-          <small>You replied · {when(r.at)}</small>
-          <p>{r.text}</p>
-        </div>
-      ))}
-    </div>
-  );
-}
-
 function SentReply({ row, account }: { row: InboxRow; account: Account }) {
   const [item, setItem] = useState<Opened | null | "failed">(null);
   useEffect(() => {
@@ -503,11 +463,14 @@ function ItemDetail({
   const [compose, setCompose] = useState<ComposeMode | null>(null);
   const [proving, setProving] = useState<Hashed | null>(null);
   const [addingReader, setAddingReader] = useState(false);
+  const [anonReplying, setAnonReplying] = useState(false);
   const [anonReplies, setAnonReplies] = useState(0);
   const opened = state.state === "open" ? state.item : undefined;
   const msg = opened?.kind === "message" ? opened : undefined;
-  // An anonymous message can be answered when its sender left a reply address and the server holds their status.
-  const canAnonReply = box !== "sent" && !!row.envelope && !!row.reply && replyAddressOf(msg) !== null;
+  // A message, an upload to a file request or a form answer can carry its sender's reply address.
+  const replyable = opened?.kind === "message" || opened?.kind === "form" ? opened : undefined;
+  // It can be answered when the sender left a reply address and the server holds their status.
+  const canAnonReply = box !== "sent" && !!row.envelope && !!row.reply && replyAddressOf(replyable) !== null;
   const replyTo =
     box === "sent" ? null : row.sender && (row.sender.how === "payment" || check === "verified") ? row.sender : null;
 
@@ -665,12 +628,12 @@ function ItemDetail({
           ))}
         </div>
       ) : null}
-      {canAnonReply && row.envelope && msg ? (
+      {canAnonReply && row.envelope && replyable ? (
         <AnonThread
           account={account}
           token={token}
           envelope={row.envelope}
-          replyTo={msg.replyTo}
+          replyTo={replyable.replyTo}
           version={anonReplies}
         />
       ) : null}
@@ -691,13 +654,13 @@ function ItemDetail({
             Reply sealed
           </Button>
         ) : canAnonReply ? (
-          <Button variant="cord" icon="reply" onClick={() => setCompose({ kind: "anon-reply" })}>
+          <Button variant="cord" icon="reply" onClick={() => setAnonReplying(true)}>
             Reply sealed
           </Button>
         ) : box !== "sent" && !row.payment ? (
           <span className={s.noReply}>
             <Icon name="info" size={14} />{" "}
-            {msg?.replyTo !== undefined && !row.reply
+            {replyable?.replyTo !== undefined && !row.reply
               ? "Anonymous: they asked for a reply link, but it could not be set up, so there is no way to reply."
               : msg?.contact
                 ? "Anonymous: reply using what they left above."
@@ -768,9 +731,19 @@ function ItemDetail({
         <ComposeSheet
           mode={compose}
           account={account}
-          token={token}
           original={{ row, opened: msg, check }}
           onClose={() => setCompose(null)}
+          onSent={onSent}
+        />
+      ) : null}
+      {anonReplying && canAnonReply ? (
+        <AnonReplySheet
+          account={account}
+          token={token}
+          envelope={row.envelope}
+          replyTo={replyable?.replyTo}
+          quote={msg?.text ?? ""}
+          onClose={() => setAnonReplying(false)}
           onSent={() => {
             setAnonReplies((n) => n + 1);
             onSent();

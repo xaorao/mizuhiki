@@ -6,6 +6,7 @@
  * `mzk:form:<id>` to the owner and any readers named below.
  */
 import { z } from "zod";
+import type { ReplyAddress } from "./replies";
 
 const id = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/);
 const text = (max: number) => z.string().max(max);
@@ -247,6 +248,11 @@ export interface FormAnswerPayload {
   ending: string;
   startedAt: string;
   submittedAt: string;
+  /**
+   * Present when the respondent kept a private status link (ARCHITECTURE 8n): the status id and the public half of a
+   * reply key made in their browser. Sealed with the answers, so only the form's readers see it.
+   */
+  replyTo?: ReplyAddress;
 }
 
 // ---- the respondent's path through a form (pure; shared by runner, preview and flow map) ----

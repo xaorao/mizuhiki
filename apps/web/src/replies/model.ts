@@ -11,6 +11,7 @@ import {
   newReplySeed,
   openItem,
   parseStatusFragment,
+  isStatusKind,
   publicRecipient,
   recipientOfAddress,
   replyAddress,
@@ -27,13 +28,24 @@ import {
   type ReplyAddress,
   type ReplySignature,
   type Signed,
+  type StatusKind,
 } from "@mizuhiki/core";
 import { isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
 import type { Account } from "@/account/AccountProvider";
 import { api } from "@/lib/api";
 import { SITE_URL } from "@/lib/site";
 
-/** A status link for a message to `owner`: the seed (kept only in the link), the address to seal in, the link itself. */
+/** What a status link is for, in the words the visitor reads on their receipt and on the status page. */
+export type StatusWhat = "message" | "files" | "answers";
+
+const WHAT_OF_KIND: Record<StatusKind, StatusWhat> = { message: "message", filedrop: "files", form: "answers" };
+
+/** What the visitor sent, from the kind the server reports (anything it does not know is a message). */
+export function statusWhat(kind: string | undefined): StatusWhat {
+  return kind !== undefined && isStatusKind(kind) ? WHAT_OF_KIND[kind] : "message";
+}
+
+/** A status link for something sent to `owner` (a message, uploaded files, form answers): the seed (kept only in the link), the address to seal in, the link itself. */
 export function newStatusLink(owner: string): { seed: Uint8Array; address: ReplyAddress; url: string } {
   const seed = newReplySeed();
   return { seed, address: replyAddress(seed), url: statusLink(SITE_URL, seed, owner) };
@@ -51,6 +63,8 @@ export function readLink(
 }
 
 export interface ServedStatus {
+  /** What was sent: "message", "filedrop" (files for a file request) or "form" (answers). Older servers omit it. */
+  kind?: string;
   deliveredAt: string;
   expiresAt: string;
   owner: string;

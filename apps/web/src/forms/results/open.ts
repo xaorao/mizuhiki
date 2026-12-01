@@ -15,6 +15,7 @@ import {
   utf8,
   type FileFacts,
   type FormAnswerPayload,
+  type ReplyAddress,
 } from "@mizuhiki/core";
 import type { Account } from "@/account/AccountProvider";
 import { api, ApiFailure } from "@/lib/api";
@@ -41,6 +42,10 @@ const PayloadSchema = z.object({
   ending: z.string().default(""),
   startedAt: z.string().default(""),
   submittedAt: z.string().default(""),
+  // A respondent's reply address (ARCHITECTURE 8n). Only checked for its shape here (a malformed one is ignored, so it
+  // can never stop the answers themselves from opening); `replyAddressOf` validates the keys before anything is
+  // sealed to them.
+  replyTo: z.record(z.string(), z.unknown()).optional().catch(undefined),
 });
 
 /** Check and normalise what a respondent's browser sealed. Throws on anything malformed. */
@@ -50,7 +55,8 @@ export function parsePayload(formId: string, json: unknown): FormAnswerPayload {
   const files: Record<string, FileFacts[]> = {};
   for (const [qid, list] of Object.entries(p.files))
     files[qid] = list.map((f) => parseFileFacts(utf8(JSON.stringify(f))));
-  return { ...p, files };
+  const { replyTo, ...rest } = p;
+  return { ...rest, files, ...(replyTo ? { replyTo: replyTo as unknown as ReplyAddress } : {}) };
 }
 
 function reason(e: unknown): string {
@@ -92,6 +98,7 @@ export async function openResponses(args: {
           hash: item.hash,
           at: item.at,
           readers: item.readers,
+          reply: item.reply,
           payload: parsePayload(formId, JSON.parse(fromUtf8(plain))),
         });
       } catch (e) {

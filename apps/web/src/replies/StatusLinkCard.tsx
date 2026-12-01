@@ -7,12 +7,14 @@
 import { useEffect, useRef } from "react";
 import { Button, Icon, ButtonLink, useToast } from "@mizuhiki/ui";
 import { downloadBytes } from "@/lib/download";
+import type { StatusWhat } from "./model";
 import s from "./replies.module.css";
 
 export function StatusLinkCard({
   url,
   first,
   handle,
+  what = "message",
   warn,
   onKept,
 }: {
@@ -21,6 +23,8 @@ export function StatusLinkCard({
   first: string;
   /** "@name" of the page it was sent to. */
   handle: string;
+  /** What was sent: a message, files for a request, or answers to a form. */
+  what?: StatusWhat;
   /** Closing was tried before the link was kept: say what would be lost. */
   warn: boolean;
   /** The link was copied, saved or opened. */
@@ -46,7 +50,7 @@ export function StatusLinkCard({
       `To: ${handle}`,
       `Made: ${new Date().toISOString()}`,
       "",
-      `Open this link to see that ${first} received your message and to read a reply.`,
+      `Open this link to see that ${first} received your ${what} and to read a reply.`,
       "Anyone who has it can read the reply, so keep it private. Mizuhiki cannot recover it if it is lost:",
       "the key that opens replies is inside the link, and it never reaches our server.",
       "",
@@ -62,7 +66,7 @@ export function StatusLinkCard({
         <Icon name="link" size={20} /> Your private status link
       </div>
       <p>
-        Open it later to see that {first} received your message, and to read {first}&apos;s reply if there is one. Only
+        Open it later to see that {first} received your {what}, and to read {first}&apos;s reply if there is one. Only
         you have the key to the reply.
       </p>
       <div className={s.linkUrl} data-testid="status-link">

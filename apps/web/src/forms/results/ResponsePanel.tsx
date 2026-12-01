@@ -8,7 +8,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Button, Chip, Icon, IconButton } from "@mizuhiki/ui";
 import { decryptFile, isAnswered, type FileFacts, type FormDef, type Question } from "@mizuhiki/core";
+import type { Account } from "@/account/AccountProvider";
 import { api } from "@/lib/api";
+import { AnonReplySheet, AnonThread } from "@/inbox/AnonReply";
+import { replyAddressOf } from "@/replies/model";
 import { fmtBytes } from "@/public/MessageSheet";
 import {
   NONE,
@@ -310,12 +313,59 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
   );
 }
 
+/**
+ * Answering a respondent who kept a private status link (ARCHITECTURE 8n): the replies already sent, and the sheet that
+ * seals a new one to the key inside their answers. Offered only when the answers carry a valid reply address and the
+ * server still holds their status.
+ */
+function ReplyBox({ r, account, token }: { r: OpenedResponse; account: Account; token: () => Promise<string> }) {
+  const [replying, setReplying] = useState(false);
+  const [version, setVersion] = useState(0);
+  const address = r.payload.replyTo;
+  if (address === undefined) return null;
+  if (!r.reply || replyAddressOf({ replyTo: address }) === null)
+    return (
+      <p className={s.quiet}>
+        <Icon name="info" size={14} />
+        They asked for a reply link, but it could not be set up or has expired, so there is no way to reply.
+      </p>
+    );
+  return (
+    <section className={s.replyBox} aria-label="Reply to this respondent">
+      <div className={s.replyHead}>
+        <b>Reply</b>
+        <small>
+          They left a private link instead of an account. Your reply is sealed to a key only they hold, and they read it
+          on that link.
+        </small>
+      </div>
+      <AnonThread account={account} token={token} envelope={r.hash} replyTo={address} version={version} />
+      <Button variant="cord" size="sm" icon="reply" onClick={() => setReplying(true)}>
+        Reply sealed
+      </Button>
+      {replying ? (
+        <AnonReplySheet
+          account={account}
+          token={token}
+          envelope={r.hash}
+          replyTo={address}
+          quote=""
+          onClose={() => setReplying(false)}
+          onSent={() => setVersion((n) => n + 1)}
+        />
+      ) : null}
+    </section>
+  );
+}
+
 export function ResponseDetail({
   r,
   index,
   questions,
   earlier,
   def,
+  account,
+  token,
   tags,
   onTags,
   tagsDisabled,
@@ -328,6 +378,8 @@ export function ResponseDetail({
   questions: Question[];
   earlier: string[];
   def: FormDef;
+  account: Account;
+  token: () => Promise<string>;
   tags: string[];
   onTags: (t: string[]) => void;
   saving: string;
@@ -392,6 +444,7 @@ export function ResponseDetail({
           </dl>
         </section>
       ) : null}
+      <ReplyBox r={r} account={account} token={token} />
       <p className={s.lockNote}>
         <Icon name="lock" size={13} /> Opened on this device with your key. It stays in this tab only.
       </p>

@@ -67,6 +67,8 @@ export interface OpenedForm {
   files: Record<string, FileFacts[]>;
   ending: string;
   submittedAt: string;
+  /** A respondent's reply address, when they kept a private status link (validated before any reply is sealed). */
+  replyTo?: unknown;
 }
 
 export type Opened = OpenedMessage | OpenedNote | OpenedForm;
@@ -125,6 +127,7 @@ export function parseOpened(row: Pick<InboxRow, "kind" | "ref" | "at">, purpose:
       files: (json.files ?? {}) as Record<string, FileFacts[]>,
       ending: str(json.ending),
       submittedAt: str(json.submittedAt) || row.at,
+      ...(typeof json.replyTo === "object" && json.replyTo !== null ? { replyTo: json.replyTo } : {}),
     };
   }
   if (purpose === Purpose.payNote)

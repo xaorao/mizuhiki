@@ -170,7 +170,9 @@ export function useInbox(account: Account, token: () => Promise<string>, onChang
           return;
         }
       }
-      if (!row.read && box !== "sent") {
+      // An item that came with a private status link is told to the server on every open, read already or not: a form
+      // answer with notifications off arrives read, and its sender's "opened" is still the first time the owner looks.
+      if ((!row.read || row.reply) && box !== "sent") {
         setRows((rs) => rs?.map((r) => (r.id === row.id ? { ...r, read: true } : r)) ?? rs);
         // Best effort: if Mizuhiki cannot be reached, the item stays unread on the server and is marked next time.
         const t = await token().catch(() => null);

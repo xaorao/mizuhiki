@@ -225,7 +225,11 @@ export function RequestDetail({ id }: { id: string }) {
                       </>
                     )}
                     <Link href={`/app/inbox?item=${u.hash}`} className={s.back}>
-                      {signed ? "Check the signature and more in the inbox" : "Open in the inbox"}{" "}
+                      {signed
+                        ? "Check the signature and more in the inbox"
+                        : o?.s === "ok" && o.m.replyTo !== undefined
+                          ? "Open in the inbox to reply"
+                          : "Open in the inbox"}{" "}
                       <Icon name="chev" size={14} />
                     </Link>
                   </li>

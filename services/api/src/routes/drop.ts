@@ -13,6 +13,7 @@ import {
   checkPow,
   envelopeFacts,
   fromBase64Url,
+  isStatusKind,
   statusIdHash,
   verifyRecord,
   type Signed,
@@ -76,7 +77,10 @@ const Body = z.object({
     .default([]),
   pow: z.object({ minute: z.number().int(), nonce: z.number().int(), bits: z.number().int() }),
   sender: SenderSig.optional(),
-  /** A visitor's status link (ARCHITECTURE 8n): the unguessable id their browser made. Messages only. */
+  /**
+   * A visitor's status link (ARCHITECTURE 8n): the unguessable id their browser made. Messages, file request uploads
+   * and form answers only.
+   */
   status: z.object({ id: z.string().regex(STATUS_ID_RE) }).optional(),
 });
 
@@ -123,12 +127,12 @@ export const dropRoutes =
             "The sealed item was incomplete. Nothing was stored.",
             "nothing-stored",
           );
-        if (b.data.status && b.data.kind !== "message")
+        if (b.data.status && !isStatusKind(b.data.kind))
           return fail(
             reply,
             400,
             "BAD_REQUEST",
-            "A status link can only go with a message. Nothing was stored.",
+            "A status link can only go with a message, uploaded files or a form answer. Nothing was stored.",
             "nothing-stored",
           );
         // A recipient needs a Mizuhiki account: a published page, or at least a signed

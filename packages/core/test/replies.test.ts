@@ -14,6 +14,8 @@ import {
   sealItem,
   statusIdHash,
   statusLink,
+  STATUS_KINDS,
+  isStatusKind,
   toBase64Url,
   utf8,
 } from "../src";
@@ -138,5 +140,47 @@ describe("a reply sealed to the status link's key", () => {
     const bad = Uint8Array.from(sealed.envelope);
     bad[bad.length - 5] = (bad[bad.length - 5] ?? 0) ^ 1;
     expect(() => openItem({ purpose: Purpose.reply(id), envelope: bad, keys: replyKeys(seed) })).toThrow();
+  });
+});
+
+describe("what a status link may be kept for", () => {
+  it("is a message, uploaded files or a form answer, and nothing else", () => {
+    expect([...STATUS_KINDS]).toEqual(["message", "filedrop", "form"]);
+    for (const k of STATUS_KINDS) expect(isStatusKind(k)).toBe(true);
+    // Everything an account sends, and everything the owner files for themselves, takes none.
+    for (const k of [
+      "paynote",
+      "invoice",
+      "order",
+      "reply",
+      "request",
+      "proof",
+      "formtags",
+      "formsnaps",
+      "",
+      "Form",
+      "form ",
+      "messages",
+    ])
+      expect(isStatusKind(k)).toBe(false);
+  });
+
+  it("travels inside sealed form answers: the owner reads the address, and it names the visitor's key", () => {
+    const owner = generateSealKeys();
+    const sealed = sealItem({
+      purpose: Purpose.form("frmcore01"),
+      readers: [recipientOf(owner)],
+      plaintext: utf8(JSON.stringify({ v: 1, formId: "frmcore01", answers: { q: "a" }, replyTo: replyAddress(seed) })),
+      anonymous: true,
+    });
+    const opened = JSON.parse(
+      fromUtf8(openItem({ purpose: Purpose.form("frmcore01"), envelope: sealed.envelope, keys: owner })),
+    ) as { replyTo: unknown };
+    const { recipient, id } = recipientOfAddress(opened.replyTo);
+    expect(id).toBe(replyStatusId(seed));
+    expect([...recipient.mlkemPublicKey]).toEqual([...replyRecipient(seed).mlkemPublicKey]);
+    // The envelope carries no trace of the id or the seed to anyone without the owner's key.
+    expect(Buffer.from(sealed.envelope).includes(Buffer.from(replyStatusId(seed)))).toBe(false);
+    expect(Buffer.from(sealed.envelope).includes(Buffer.from(toBase64Url(seed)))).toBe(false);
   });
 });

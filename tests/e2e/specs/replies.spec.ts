@@ -197,12 +197,12 @@ test.describe("replies to an anonymous sender", () => {
     expect(JSON.parse(fromUtf8(openItem({ purpose: Purpose.reply(id), envelope: bytes, keys: owner.seal }))).text).toBe(
       replyText,
     );
-    // Marked opened on the server, but not shown while the owner keeps it private.
+    // While the owner keeps "opened" private nothing is recorded, so turning it on later reveals nothing from before.
     expect(
       sql(
         `select (opened_at is not null) from reply_status where id_hash = '${createHash("sha256").update(id).digest("hex")}'`,
       ),
-    ).toBe("t");
+    ).toBe("f");
     expect((await statusOf(id)).openedShared).toBe(false);
     expect("opened" in (await statusOf(id))).toBe(false);
 
@@ -224,6 +224,20 @@ test.describe("replies to an anonymous sender", () => {
     await expect(o.getByText("Senders will see when you open their message.")).toBeVisible();
     await o.screenshot({ path: info.outputPath("owner-settings.png") });
     try {
+      // Turning it on reveals nothing from before: the message was opened while it was off.
+      expect(await statusOf(id)).toMatchObject({ openedShared: true, opened: false });
+      // Opening the message again, now that it is allowed, is recorded (even though it was read already). It is opened
+      // by its link, which works the same on a phone, where the list is hidden while an item is open.
+      const itemHash = sql(
+        `select envelope from reply_status where id_hash = '${createHash("sha256").update(id).digest("hex")}'`,
+      );
+      await o.goto(`/app/inbox?item=${itemHash}`);
+      await expect(o.getByRole("heading", { name: "Welcome back" })).toBeVisible();
+      await o.getByLabel("Device passphrase").fill("lantern river maple tea");
+      await o.getByRole("button", { name: "Unlock" }).click();
+      await expect(detail.getByText(text)).toBeVisible({ timeout: 60_000 });
+      await expect.poll(async () => (await statusOf(id)).opened).toBe(true);
+      await gotoUnlocked(o, "/app/settings");
       expect(await statusOf(id)).toMatchObject({ openedShared: true, opened: true });
       await st.reload();
       await expect(st.getByText("Opened", { exact: true })).toBeVisible({ timeout: 60_000 });

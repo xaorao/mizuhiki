@@ -20,6 +20,7 @@ import {
   Sheet,
   Skeleton,
 } from "@mizuhiki/ui";
+import { api } from "@/lib/api";
 import { pageUrl } from "@/lib/site";
 import type { TabProps } from "./tabTypes";
 import {
@@ -98,6 +99,8 @@ export function ResultsTab(props: TabProps) {
   useEffect(() => {
     tokenRef.current = props.token;
   }, [props.token]);
+  // A stable getter for children that fetch with it (a new function each render would make them fetch again).
+  const getToken = useCallback(() => tokenRef.current(), []);
 
   const [nonce, setNonce] = useState(0);
   const [phase, setPhase] = useState<Phase>({ s: "loading" });
@@ -293,6 +296,21 @@ export function ResultsTab(props: TabProps) {
   };
 
   // ---- selection ----
+  // Opening a response here is opening it, as in the inbox: it is marked read, and when its respondent kept a private
+  // status link the server records the open (only while the owner lets senders see opens, ARCHITECTURE 8n). Once per
+  // response per visit; if Mizuhiki cannot be reached it is simply tried again the next time it is opened.
+  const marked = useRef(new Set<string>());
+  useEffect(() => {
+    if (!sel || marked.current.has(sel)) return;
+    marked.current.add(sel);
+    void (async () => {
+      try {
+        await api.patch(`/owner/inbox/${sel}`, { read: true }, { token: await tokenRef.current() });
+      } catch {
+        marked.current.delete(sel);
+      }
+    })();
+  }, [sel]);
   const order = shownTable.rows.map((r) => r.hash);
   const selIndex = sel ? order.indexOf(sel) : -1;
   const selected = sel ? opened.find((r) => r.hash === sel) : undefined;
@@ -303,6 +321,8 @@ export function ResultsTab(props: TabProps) {
       questions={questions}
       earlier={earlier}
       def={source}
+      account={account}
+      token={getToken}
       tags={tags[selected.hash] ?? []}
       onTags={(t) => setResponseTags(selected.hash, t)}
       saving={TAG_LABEL[tagState]}
