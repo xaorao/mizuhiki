@@ -134,7 +134,17 @@ function StoredBytes({ bytes, sent, url, aria }: { bytes: Uint8Array; sent: Sent
   );
 }
 
-export function SendSection({ aria, attempt, retry }: { aria: Served; attempt: number; retry: () => void }) {
+export function SendSection({
+  aria,
+  attempt,
+  retry,
+  onSent,
+}: {
+  aria: Served;
+  attempt: number;
+  retry: () => void;
+  onSent?: (text: string) => void;
+}) {
   const check = useCallback(() => verifyPage(NAME, aria).then(() => true as const), [aria]);
   const page = useRead(check, attempt);
   const [text, setText] = useState(DEFAULT_TEXT);
@@ -161,6 +171,7 @@ export function SendSection({ aria, attempt, retry }: { aria: Served; attempt: n
       });
       setSent({ result, text: text.trim(), at: new Date() });
       setPhase("done");
+      onSent?.(text.trim());
     } catch (e) {
       setFailure(
         e instanceof SendFailure

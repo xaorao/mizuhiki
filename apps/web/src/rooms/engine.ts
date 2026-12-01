@@ -12,7 +12,6 @@
  *   tells the relay. The chain refuses a stale epoch, so two admins cannot both win.
  */
 import {
-  CHAIN_ID,
   PERMISSIONS,
   Purpose,
   RoomBodySchema,
@@ -28,18 +27,15 @@ import {
   linkSigner,
   membershipHash,
   newLinkSeed,
-  nextBatchIndex,
   openItem,
   publicRecipient,
   randomBytes,
-  roomContext,
   newRoomId,
   roomIdBytes32,
   safetyPhrase,
   sealItem,
   sha256Hex,
   signRecord,
-  signRoomMessage,
   signWithLink,
   toBase64Url,
   toHex,
@@ -59,10 +55,11 @@ import {
   type RoomMessage,
   type RoomType,
 } from "@mizuhiki/core";
-import { EpochKeyManager, openBatch, openEpochKey, sealBatch, type EpochKey } from "@qorechain/qoreseal";
+import type { EpochKey } from "@qorechain/qoreseal";
 import { parseAddress } from "@qorechain/qoresign";
 import { hexToBigInt, hexToString, stringToHex, toHex as hexOfNumber, type Hex } from "viem";
 import { derive, type Derived } from "./derive";
+import { openEpochDistribution, openRoomBlob, rotateRoomKeys, sealRoomMessage, startRoomKeys } from "./crypto";
 import {
   cardHashOnChain,
   closeRoomOnChain,
@@ -318,12 +315,7 @@ export async function roomKeys(
     if (have.has(BigInt(e.epoch))) continue;
     try {
       const env = await blobBytes(e.hash);
-      const k = openEpochKey({
-        chainId: CHAIN_ID,
-        purpose: Purpose.room(roomId),
-        envelope: env,
-        keys: account.keys.seal,
-      });
+      const k = openEpochDistribution(roomId, env, account.keys.seal);
       if (k.epoch !== BigInt(e.epoch)) continue; // a distribution must carry the epoch it is filed under
       have.set(k.epoch, k.key);
     } catch {
@@ -461,10 +453,7 @@ async function openLine(roomId: string, keys: Map<bigint, Uint8Array>, row: Batc
   if (!key) return { ...base, problem: "no-key" };
   let msg: RoomMessage;
   try {
-    const blob = await blobBytes(row.hash);
-    const opened = openBatch({ blob, keys: (e) => keys.get(e) });
-    if (opened.context !== roomContext(roomId)) return { ...base, problem: "damaged" };
-    msg = JSON.parse(fromUtf8(opened.data)) as RoomMessage;
+    msg = openRoomBlob(roomId, await blobBytes(row.hash), (e) => keys.get(e));
   } catch {
     return { ...base, problem: "damaged" };
   }
@@ -588,22 +577,16 @@ export async function postMessage(
         const all = sortedKeys(keys);
         const current = all[all.length - 1];
         if (!current) throw new RoomError("This device has no key for this room yet.", "NO_KEY");
-        const signed = signRoomMessage({
+        const { blob } = sealRoomMessage({
           roomId,
-          epoch: current.epoch,
+          epochKey: current,
           msgId,
           body: parsed,
           author: account.owner.address,
           classical: account.keys.classical,
           pq: account.keys.pq,
         });
-        const sealed = sealBatch({
-          epochKey: current,
-          context: roomContext(roomId),
-          batchIndex: nextBatchIndex(),
-          data: utf8(JSON.stringify(signed)),
-        });
-        const up = await api.put<{ hash: string }>("/blobs", sealed.blob, T(account));
+        const up = await api.put<{ hash: string }>("/blobs", blob, T(account));
         const token = await deleteToken(account, roomId, msgId);
         try {
           const r = await api.post<{ seq: string; epoch: number }>(
@@ -694,8 +677,7 @@ export async function createRoom(
   // The id starts with the creator's address: MizuhikiRegistry refuses anyone else creating a room under it.
   const id = newRoomId(account.owner.evm);
   onStep("seal");
-  const manager = new EpochKeyManager({ chainId: CHAIN_ID, purpose: Purpose.room(id), members: recipients });
-  const envelope = manager.distribution();
+  const { manager, envelope } = startRoomKeys(id, recipients);
   const up = await api.put<{ hash: string }>("/blobs", envelope, T(account));
   onStep("chain");
   const txHash = await createRoomOnChain(
@@ -809,13 +791,7 @@ export async function changeMembers(
     change.reads,
   );
   onStep("seal");
-  const manager = new EpochKeyManager({
-    chainId: CHAIN_ID,
-    purpose: Purpose.room(roomId),
-    members: recipients,
-    history,
-  });
-  const rotation = manager.rotate();
+  const { manager, rotation } = rotateRoomKeys(roomId, recipients, history);
   if (!rotation.envelope) throw new RoomError("A room needs at least one member.");
   const up = await api.put<{ hash: string }>("/blobs", rotation.envelope, T(account));
   const admitted: { address: string; history: string | null }[] = [];

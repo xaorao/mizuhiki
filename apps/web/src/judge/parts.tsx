@@ -1,6 +1,6 @@
 "use client";
 import { useState, type ReactNode } from "react";
-import { Button, Icon, IconButton, Kicker } from "@mizuhiki/ui";
+import { Button, Icon, IconButton, Kicker, StatusChip } from "@mizuhiki/ui";
 import s from "./judge.module.css";
 
 /** Where each part of a row runs, so nobody has to guess what is a live call and what is local. */
@@ -12,6 +12,7 @@ const WHERE: Record<Where, { icon: "desktop" | "link" | "inbox"; text: string }>
 };
 
 export function Tags({ where }: { where: Where[] }) {
+  if (where.length === 0) return null;
   return (
     <ul className={s.tags} aria-label="Where this runs">
       {where.map((w) => (
@@ -88,5 +89,53 @@ export function CurlRow({ label, command }: { label: string; command: string }) 
         />
       </div>
     </>
+  );
+}
+
+/** What happened when something was opened: the text it gave up, or the refusal in the product's words and QoreSeal's. */
+export interface Outcome {
+  opened: boolean;
+  /** What it opened to, when it did. */
+  text?: string | undefined;
+  /** The product's own error: its code and what it tells a person. */
+  product?: { code: string; message: string } | undefined;
+  /** The error QoreSeal raised underneath: its stable code and its own message. */
+  qoreseal?: { code: string; message: string } | null | undefined;
+}
+
+/**
+ * One attempt to open and its verdict. `shouldOpen` says which result is the right one: a control must open, an
+ * attack must be refused. A result that is not the right one is shown as a failure, never softened.
+ */
+export function Verdict({ outcome, shouldOpen = false }: { outcome: Outcome; shouldOpen?: boolean }) {
+  const right = outcome.opened === shouldOpen;
+  return (
+    <div className={s.verdict}>
+      <StatusChip status={right ? "ok" : "danger"}>
+        {outcome.opened
+          ? shouldOpen
+            ? "Opens"
+            : "OPENED: this would be a bug"
+          : shouldOpen
+            ? "Refused: this should have opened"
+            : "Refused"}
+      </StatusChip>
+      {outcome.opened ? (
+        <span className={s.said2}>“{outcome.text}”</span>
+      ) : (
+        <>
+          {outcome.product ? (
+            <span>
+              The product says <code>{outcome.product.code}</code>: {outcome.product.message}
+            </span>
+          ) : null}
+          {outcome.qoreseal ? (
+            <span className={s.why}>
+              QoreSeal says <code>{outcome.qoreseal.code}</code>: {outcome.qoreseal.message}.
+            </span>
+          ) : null}
+        </>
+      )}
+    </div>
   );
 }

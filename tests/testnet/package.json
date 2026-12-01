@@ -8,6 +8,7 @@
     "test": "tsx src/contracts.live.ts",
     "contracts:live": "tsx src/contracts.live.ts",
     "stolen-key": "tsx src/stolen-key.ts",
+    "room-removal": "tsx src/room-removal.ts",
     "verify": "tsx src/verify.ts",
     "typecheck": "tsc -p tsconfig.json",
     "drill": "tsx src/qday-drill.live.ts",
