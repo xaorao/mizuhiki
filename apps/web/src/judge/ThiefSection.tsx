@@ -22,7 +22,7 @@ import {
 import { addressFromPublicKey } from "@qorechain/qoresign";
 import { sha256Hex } from "@mizuhiki/core";
 import { useRead } from "./hooks";
-import { CurlRow, Section, Unreachable } from "./parts";
+import { CurlRow, ResultFold, Section, Unreachable, useFold } from "./parts";
 import {
   PQC,
   STOLEN,
@@ -122,8 +122,11 @@ export function ThiefSection({ attempt, retry }: { attempt: number; retry: () =>
   const [runs, setRuns] = useState<Partial<Record<AttackId, Run>>>({});
   const [busy, setBusy] = useState(false);
   const [balances, setBalances] = useState<Balances | null>(null);
+  // The attempt just made is open; the answers to the others fold to a line.
+  const fold = useFold<AttackId>();
 
-  const run = async (id: AttackId) => {
+  const run = async (id: AttackId, card: Element | null) => {
+    fold.only(id, card);
     const stage = (t: string) => setRuns((x) => ({ ...x, [id]: { s: "busy", stage: t } }));
     setBusy(true);
     stage("Reading the account's balance from QoreChain");
@@ -263,7 +266,7 @@ export function ThiefSection({ attempt, retry }: { attempt: number; retry: () =>
                 icon="key"
                 busy={r?.s === "busy"}
                 disabled={facts.s !== "ok" || busy}
-                onClick={() => void run(a.id)}
+                onClick={(e) => void run(a.id, e.currentTarget.closest("li"))}
               >
                 {a.button}
               </Button>
@@ -277,7 +280,17 @@ export function ThiefSection({ attempt, retry }: { attempt: number; retry: () =>
                   {r.why}
                 </p>
               ) : null}
-              {r?.s === "done" ? <Answer a={a} o={r.o} /> : null}
+              {r?.s === "done" ? (
+                <ResultFold
+                  id={`attack-${a.id}-answer`}
+                  open={fold.isOpen(a.id)}
+                  onToggle={() => fold.toggle(a.id)}
+                  summary={refusalText(r.o.verdict)}
+                  tone={r.o.verdict.stopped && r.o.verdict.byThePqRule ? "ok" : "danger"}
+                >
+                  <Answer a={a} o={r.o} />
+                </ResultFold>
+              ) : null}
             </li>
           );
         })}
@@ -295,18 +308,21 @@ export function ThiefSection({ attempt, retry }: { attempt: number; retry: () =>
   );
 }
 
+/** What the chain did with the attempt, in a line. */
+function refusalText(v: Verdict): string {
+  return !v.stopped
+    ? "ACCEPTED: this would be a bug"
+    : v.byThePqRule
+      ? `Refused by QoreChain: ${v.code}`
+      : `Refused, but not by the post-quantum rule: ${v.code}`;
+}
+
 function Answer({ a, o }: { a: Attack; o: Outcome }) {
   const v = o.verdict;
   const unchanged = nothingLeft(o.before, o.after);
   return (
     <div className={s.result} aria-live="polite" data-testid={`answer-${a.id}`}>
-      <StatusChip status={v.stopped && v.byThePqRule ? "ok" : "danger"}>
-        {!v.stopped
-          ? "ACCEPTED: this would be a bug"
-          : v.byThePqRule
-            ? `Refused by QoreChain: ${v.code}`
-            : `Refused, but not by the post-quantum rule: ${v.code}`}
-      </StatusChip>
+      <StatusChip status={v.stopped && v.byThePqRule ? "ok" : "danger"}>{refusalText(v)}</StatusChip>
       <p className={s.chainWords}>
         <b>The chain says: </b>
         {v.reason}

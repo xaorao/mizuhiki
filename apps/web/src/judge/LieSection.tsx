@@ -8,7 +8,7 @@ import { Button, Icon, Skeleton, StatusChip } from "@mizuhiki/ui";
 import { explorerAddress, isNodesDisagree, isUnreachable } from "@mizuhiki/chain";
 import { API_URL } from "@/lib/api";
 import { useRead } from "./hooks";
-import { CurlRow, Section, Unreachable } from "./parts";
+import { CurlRow, ResultFold, Section, Unreachable, useFold } from "./parts";
 import {
   LIES,
   fingerprintOf,
@@ -77,8 +77,24 @@ function StepLine({ title, step, lie, lieRefused }: { title: string; step: Step;
   );
 }
 
-function Result({ info, r }: { info: LieInfo; r: LieResult }) {
+/** The verdict on one lie, in words, and whether it is the one a lie must get. */
+function verdictOf(info: LieInfo, r: LieResult): { ok: boolean; text: string } {
   const ok = asHoped(info.id, r);
+  const lie = info.id !== "honest";
+  return {
+    ok,
+    text: ok
+      ? lie
+        ? "Your browser refused the lie"
+        : "The real answer passes"
+      : lie
+        ? "NOT REFUSED: this would be a bug"
+        : "The real answer was refused",
+  };
+}
+
+function Result({ info, r }: { info: LieInfo; r: LieResult }) {
+  const { ok, text } = verdictOf(info, r);
   const lie = info.id !== "honest";
   return (
     <div className={s.result} aria-live="polite" data-testid={`result-${info.id}`}>
@@ -131,15 +147,7 @@ function Result({ info, r }: { info: LieInfo; r: LieResult }) {
             : `Requests to our server that would store anything during this check: ${r.uploads}.`}
         </span>
       </p>
-      <StatusChip status={ok ? "ok" : "danger"}>
-        {ok
-          ? lie
-            ? "Your browser refused the lie"
-            : "The real answer passes"
-          : lie
-            ? "NOT REFUSED: this would be a bug"
-            : "The real answer was refused"}
-      </StatusChip>
+      <StatusChip status={ok ? "ok" : "danger"}>{text}</StatusChip>
     </div>
   );
 }
@@ -201,10 +209,13 @@ export function LieSection({
   const chain = useRead(read, attempt);
   const [runs, setRuns] = useState<Partial<Record<LieId, Run>>>({});
   const [busy, setBusy] = useState(false);
+  // The lie just run is open; the results of the others fold to a line.
+  const fold = useFold<LieId>();
 
-  const run = async (id: LieId) => {
+  const run = async (id: LieId, card: Element | null) => {
     if (chain.s !== "ok") return;
     setBusy(true);
+    fold.only(id, card);
     setRuns((x) => ({ ...x, [id]: { s: "busy" } }));
     try {
       const tampered = tamper(id, aria, other ?? aria, OTHER);
@@ -264,7 +275,7 @@ export function LieSection({
                   icon={info.id === "honest" ? "check" : "alert"}
                   busy={run1?.s === "busy"}
                   disabled={chain.s !== "ok" || busy || missing}
-                  onClick={() => void run(info.id)}
+                  onClick={(e) => void run(info.id, e.currentTarget.closest("li"))}
                 >
                   {info.button}
                 </Button>
@@ -275,7 +286,17 @@ export function LieSection({
                   {run1.why}
                 </p>
               ) : null}
-              {run1?.s === "done" ? <Result info={info} r={run1.r} /> : null}
+              {run1?.s === "done" ? (
+                <ResultFold
+                  id={`lie-${info.id}-result`}
+                  open={fold.isOpen(info.id)}
+                  onToggle={() => fold.toggle(info.id)}
+                  summary={verdictOf(info, run1.r).text}
+                  tone={verdictOf(info, run1.r).ok ? "ok" : "danger"}
+                >
+                  <Result info={info} r={run1.r} />
+                </ResultFold>
+              ) : null}
             </li>
           );
         })}
