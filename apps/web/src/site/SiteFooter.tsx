@@ -9,6 +9,7 @@ export function SiteFooter() {
         <Link href="/">Home</Link>
         <Link href="/tour">Product tour</Link>
         <Link href="/onchain">Proof on QoreChain</Link>
+        <Link href="/judge">Check it yourself</Link>
         <Link href="/proof">Check a document</Link>
         <Link href="/legal/privacy">Privacy</Link>
         <Link href="/legal/terms">Terms</Link>

@@ -24,9 +24,10 @@ import {
   useToast,
   Kicker,
 } from "@mizuhiki/ui";
-import { verifyRecord, type Block, type Manifest, type RecipientCard, type Signed } from "@mizuhiki/core";
-import { assertOwnsName, isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
+import type { Block, Manifest, RecipientCard, Signed } from "@mizuhiki/core";
+import { isNodesDisagree, isUnreachable } from "@mizuhiki/chain";
 import { ChainUnreachable } from "./ChainUnreachable";
+import { verifyPage } from "./verifyPage";
 import { PageView } from "@/page/PageView";
 import { api } from "@/lib/api";
 import { pageUrl } from "@/lib/site";
@@ -84,15 +85,7 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
     const life = { alive: true };
     void (async () => {
       try {
-        if (m.name !== name) throw new Error("This page is for a different name.");
-        if (record.signer !== registry.owner || m.address !== registry.owner)
-          throw new Error("This page is not signed by the account that owns the name.");
-        // The name's owner comes from QoreChain, not from our server's word for it.
-        await assertOwnsName(name, registry.owner);
-        const pq = await pqKeyOnChain(registry.owner);
-        if (!pq.registered || !pq.publicKey || !pq.possessionProven)
-          throw new Error("The owner's signing key is not registered on QoreChain.");
-        verifyRecord(record, { kind: "manifest", signer: registry.owner, pqPublicKey: pq.publicKey });
+        await verifyPage(name, { record, registry: { owner: registry.owner, cardHash: registry.cardHash } });
         if (life.alive) setVerify({ state: "ok" });
       } catch (e) {
         // QoreChain not answering is not a mismatch: say so and offer a retry, never "does not match".
@@ -109,7 +102,7 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
     return () => {
       life.alive = false;
     };
-  }, [m, name, record, registry.owner, attempt]);
+  }, [name, record, registry.owner, registry.cardHash, attempt]);
 
   // One view per tab session; content-blind (no IP or cookie is stored).
   useEffect(() => {

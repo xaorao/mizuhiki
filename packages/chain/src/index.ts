@@ -19,3 +19,4 @@ export * from "./capsules";
 export * from "./onchain";
 export * from "./pagefloor";
 export * from "./notes";
+export * from "./attack";
