@@ -49,4 +49,8 @@ Its high, that `transferRoom` does not check the new owner has a post-quantum ke
 `Registry.t.sol` `test_a_room_is_only_handed_to_an_account_that_can_sign`, a fuzz test in `Fuzz.t.sol`, and the live
 suite's refused transfer to a key-less address. Its low (two
 callers racing for one commitment) is the intended behaviour: a commitment names its owner inside its hash, so only one
-claim can succeed and the other reverts without effect. CapsuleVault and AnchorBook have not been through the auditor.
+claim can succeed and the other reverts without effect. CapsuleVault was also run once (82 of 100). Its high, that anyone may call `finalize`, is by design: `finalize`
+releases only on time, after an outage rule, and pays no one, as this page says above; its unchecked-precompile medium
+is answered by `_pqcAnswers` and the length checks in [`_pqKey`](../contracts/src/PqAuth.sol#L57). The auditor is
+required only in the Post-Quantum dApp track; Mizuhiki is in Encrypted Apps, so these runs are extra checks.
+AnchorBook has not been through the auditor.
