@@ -12,3 +12,6 @@ playwright-report
 test-results
 next-env.d.ts
 packages/db/drizzle/meta
+
+docs/cbom/cbom.json
+docs/cbom/qorescan.snapshot.json

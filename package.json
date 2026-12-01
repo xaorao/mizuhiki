@@ -26,13 +26,19 @@
     "dev": "node tools/dev.mjs",
     "setup": "node tools/setup.mjs",
     "test:e2e:prod": "node tools/e2e-prod.mjs",
-    "contracts:layout": "node tools/storage-layout.mjs"
+    "contracts:layout": "node tools/storage-layout.mjs",
+    "cbom:check": "node tools/cbom/cli.mjs check",
+    "cbom:build": "node tools/cbom/cli.mjs build",
+    "cbom:scan": "node tools/cbom/cli.mjs scan"
   },
   "devDependencies": {
+    "@cyclonedx/cyclonedx-library": "10.5.1",
     "@eslint/js": "10.0.1",
     "@qorechain/mcp": "0.1.1",
     "@types/node": "26.6.6",
     "@vitest/coverage-v8": "5.1.1",
+    "ajv": "8.20.0",
+    "ajv-formats": "3.0.1",
     "eslint": "10.15.0",
     "eslint-plugin-react-hooks": "7.1.1",
     "globals": "17.14.0",

@@ -4,7 +4,9 @@ Mizuhiki's three contracts (`contracts/src`, deployed on `qorechain-diana`; addr
 take authority from an account's ML-DSA-87 signature, never from the EVM sender. This page maps every call to
 QoreChain's PQC precompiles to what it protects and the tests that cover it, as the fest FAQ asks. The full review,
 with every finding of four independent review rounds, Slither, mutation testing and the QoreChain Dashboard auditor,
-is in [SECURITY_REVIEW.md](../SECURITY_REVIEW.md).
+is in [SECURITY_REVIEW.md](../SECURITY_REVIEW.md). Every algorithm the code uses, with the file and line, is in the
+cryptography bill of materials ([docs/cbom](cbom/README.md): a CycloneDX 1.6 CBOM made with QoreScan, checked in CI by
+`pnpm cbom:check`), and how each could be replaced is in its [crypto-agility statement](cbom/crypto-agility.md).
 
 ## Where the precompiles are called
 
