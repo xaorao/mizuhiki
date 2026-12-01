@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:858d5d63-c858-5581-8d50-cabce891ba94",
+  "serialNumber": "urn:uuid:9ccf3221-0ee4-52ec-b25f-09214595974a",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-01T07:19:07Z",
@@ -552,19 +552,19 @@
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 161,
+            "line": 164,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "encrypts the inbox's local cache under a key derived from the owner's sealing seed"
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 174,
+            "line": 177,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "encrypts the inbox's local cache under a key derived from the owner's sealing seed"
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 185,
+            "line": 188,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "encrypts the inbox's local cache under a key derived from the owner's sealing seed"
           },
@@ -1628,7 +1628,7 @@
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 159,
+            "line": 162,
             "symbol": "name: \"HKDF\"",
             "additionalContext": "the inbox cache key from the owner's sealing seed"
           },
@@ -2743,7 +2743,7 @@
           },
           {
             "location": "packages/core/src/replies.ts",
-            "line": 45,
+            "line": 54,
             "symbol": "sealKeysFromSeed(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
@@ -3238,13 +3238,13 @@
           },
           {
             "location": "packages/core/src/replies.ts",
-            "line": 45,
+            "line": 54,
             "symbol": "sha256(",
             "additionalContext": "a reply address's key seed and id are derived from its link secret with SHA-256 under fixed domain strings"
           },
           {
             "location": "packages/core/src/replies.ts",
-            "line": 51,
+            "line": 60,
             "symbol": "sha256(",
             "additionalContext": "a reply address's key seed and id are derived from its link secret with SHA-256 under fixed domain strings"
           },
@@ -3358,7 +3358,7 @@
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 159,
+            "line": 162,
             "symbol": "hash: \"SHA-256\"",
             "additionalContext": "the hash parameter of HKDF, PBKDF2 and HMAC through Web Crypto"
           },
@@ -7137,25 +7137,25 @@
         "occurrences": [
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 157,
+            "line": 160,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 158,
+            "line": 161,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 174,
+            "line": 177,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 185,
+            "line": 188,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
