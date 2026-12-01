@@ -40,7 +40,11 @@ describe("checking a sign-in message before signing it", () => {
 
   it("refuses one that is expired, open-ended, long-lived or dated ahead", () => {
     expect(() => checkSignInMessage(msg(), { ...want, now: NOW + 6 * 60_000 })).toThrow(/not short-lived/);
-    expect(() => checkSignInMessage(msg({ expirationTime: undefined }), want)).toThrow(/not short-lived/);
+    const open = msg()
+      .split("\n")
+      .filter((l) => !l.startsWith("Expiration Time:"))
+      .join("\n");
+    expect(() => checkSignInMessage(open, want)).toThrow(/not short-lived/);
     expect(() =>
       checkSignInMessage(msg({ expirationTime: new Date(NOW + 24 * 3600_000).toISOString() }), want),
     ).toThrow(/not short-lived/);

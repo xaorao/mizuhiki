@@ -276,17 +276,20 @@ test("a name nobody holds shows the reason inside the dialog, and nothing is sen
 
 test("the fixed script pinned by its README hash makes the button; a wrong hash makes the browser refuse it", async ({
   page: p,
+  browser,
 }) => {
-  p.on("console", () => undefined);
   await p.goto(`${hostUrl}/pinned.html`);
   await expect(p.getByRole("button", { name: "Send a private message" })).toBeVisible({ timeout: 30_000 });
-  const wrong = await p.context().newPage();
-  const refused: string[] = [];
-  wrong.on("console", (m) => refused.push(m.text()));
+  // The refusal is the browser's own console error, so it runs in a context of its own, outside the error watch.
+  const ctx = await browser.newContext();
+  const wrong = await ctx.newPage();
+  const said: string[] = [];
+  wrong.on("console", (m) => said.push(m.text()));
   await wrong.goto(`${hostUrl}/pinned-wrong.html`);
   await expect(wrong.locator("#after")).toBeVisible();
   await expect(wrong.getByRole("button")).toHaveCount(0);
-  await wrong.close();
+  expect(said.some((t) => /integrity/i.test(t))).toBe(true);
+  await ctx.close();
 });
 
 test("a name that cannot be a name makes no button at all, and breaks nothing", async ({ page: p }) => {

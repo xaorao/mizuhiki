@@ -30,7 +30,7 @@ interface Upload {
 
 type Page = EditorProps["draft"]["content"]["pages"][number];
 
-export function ContentTab({ draft, update, tokened }: EditorProps) {
+export function ContentTab({ draft, update, tokened, trackUpload }: EditorProps) {
   const toast = useToast();
   const pages = draft.content.pages;
   const [at, setAt] = useState(0);
@@ -77,17 +77,19 @@ export function ContentTab({ draft, update, tokened }: EditorProps) {
       const patchU = (p: Partial<Upload>) => setUploads((x) => x.map((y) => (y.id === u.id ? { ...y, ...p } : y)));
       try {
         const a = await tokened();
-        const facts: FileFacts = await encryptFile({
-          source: f,
-          name: f.name,
-          type: f.type,
-          maxBytes: MAX_FILE,
-          signal: u.ctrl.signal,
-          onChunk: async (c) => {
-            await api.put("/blobs", c.bytes, { token: a.token, signal: u.ctrl.signal });
-          },
-          onProgress: (done, total) => patchU({ done, total }),
-        });
+        const facts: FileFacts = await trackUpload(
+          encryptFile({
+            source: f,
+            name: f.name,
+            type: f.type,
+            maxBytes: MAX_FILE,
+            signal: u.ctrl.signal,
+            onChunk: async (c) => {
+              await api.put("/blobs", c.bytes, { token: a.token, signal: u.ctrl.signal });
+            },
+            onProgress: (done, total) => patchU({ done, total }),
+          }),
+        );
         setUploads((x) => x.filter((y) => y.id !== u.id));
         setBlocks(u.pageId, (bs) => {
           const onlyEmpty = bs.length === 1 && bs[0]?.t === "text" && !bs[0].text.trim();

@@ -41,8 +41,9 @@ const TABS: { value: Tab; label: string }[] = [
 ];
 const isTab = (t: string | null): t is Tab => TABS.some((x) => x.value === t);
 type Save = "idle" | "pending" | "saving" | "saved" | "error";
-type Step = "content" | "sign" | "upload" | null;
+type Step = "files" | "content" | "sign" | "upload" | null;
 const STEP_LABEL: Record<Exclude<Step, null>, string> = {
+  files: "Waiting for your files to finish uploading…",
   content: "Sealing the content with the product key…",
   sign: "Signing with your post-quantum key…",
   upload: "Publishing…",
@@ -68,6 +69,14 @@ export function ProductEditor({ id }: { id: string }) {
   const [slugError, setSlugError] = useState<string | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
   const [step, setStep] = useState<Step>(null);
+  /** Files still uploading into the content. Publishing waits for them, so a product never goes live without one. */
+  const inflight = useRef(new Set<Promise<unknown>>());
+  const trackUpload = useCallback(<T,>(work: Promise<T>): Promise<T> => {
+    inflight.current.add(work);
+    const done = () => inflight.current.delete(work);
+    work.then(done, done);
+    return work;
+  }, []);
   const [statusBusy, setStatusBusy] = useState(false);
   const [preview, setPreview] = useState(false);
   const past = useRef<EditorDraft[]>([]);
@@ -252,6 +261,13 @@ export function ProductEditor({ id }: { id: string }) {
   }, [undo, redo]);
 
   const publish = useCallback(async (): Promise<boolean> => {
+    if (inflight.current.size) {
+      setStep("files");
+      while (inflight.current.size) await Promise.allSettled([...inflight.current]);
+      // Let the finished uploads' blocks land in the working copy before it is read.
+      await new Promise((r) => setTimeout(r, 0));
+      setStep(null);
+    }
     const d = latest.current;
     if (!d) return false;
     const p = allProblems(publishProblems(d), d);
@@ -359,7 +375,19 @@ export function ProductEditor({ id }: { id: string }) {
   const changed = published && fingerprint(draft) !== draft.publishedFp;
   const link = name ? `${SITE_URL}${productPath(name, row.record?.body.slug ?? def.slug)}` : null;
   const publishing = step !== null;
-  const props: EditorProps = { draft, update, patch, tokened, name, displayName, row, slugError, publish, publishing };
+  const props: EditorProps = {
+    draft,
+    update,
+    patch,
+    tokened,
+    name,
+    displayName,
+    row,
+    slugError,
+    publish,
+    publishing,
+    trackUpload,
+  };
   const pane =
     tab === "receipt" ? (
       <ReceiptPreview def={def} name={name} displayName={displayName} />
