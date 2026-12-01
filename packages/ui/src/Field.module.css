@@ -99,7 +99,8 @@
 }
 .hint,
 .error,
-.ok {
+.ok,
+.notice {
   display: flex;
   gap: 6px;
   align-items: center;
@@ -107,6 +108,17 @@
   line-height: 1.4;
 }
 .hint {
+  color: var(--ink-muted);
+}
+/* What the field did with the last key or paste: a plain sentence, not an error (the field itself is fine). */
+.notice {
+  color: var(--ink);
+  font-weight: 600;
+  align-items: flex-start;
+}
+.notice svg {
+  flex: none;
+  margin-top: 2px;
   color: var(--ink-muted);
 }
 .error {

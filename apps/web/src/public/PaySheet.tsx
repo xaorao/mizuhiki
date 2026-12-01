@@ -12,6 +12,7 @@ import {
   ButtonLink,
   ChoiceCard,
   CopyValue,
+  FieldNote,
   Icon,
   LockLine,
   Oops,
@@ -29,6 +30,7 @@ import {
 import { type Block, type RecipientCard } from "@mizuhiki/core";
 import { explorerTx, fromBaseUnits } from "@mizuhiki/chain";
 import { useAccount } from "@/account/AccountProvider";
+import { PAY_AMOUNT, useAmountGuard } from "@/lib/amountGuard";
 import { mediaUrl } from "@/lib/api";
 import {
   EXT_NAMES,
@@ -69,7 +71,6 @@ type Phase = "amount" | "method" | "review" | "sending" | "waiting" | "done" | "
 
 const TIPS = [0, 10, 15, 20] as const;
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"] as const;
-const AMOUNT_RE = /^\d{0,9}(\.\d{0,6})?$/;
 
 const PASS_FIELD = "pay-device-passphrase";
 
@@ -104,6 +105,8 @@ export function PaySheet({
   const first = (owner.displayName || owner.name).split(" ")[0] ?? owner.name;
   const [phase, setPhase] = useState<Phase>(invoice ? "method" : "amount");
   const [amount, setAmount] = useState(initialAmount ?? "");
+  // What the amount field did to the last key or paste, in words (it only ever takes an amount).
+  const guard = useAmountGuard(PAY_AMOUNT);
   const [token, setToken] = useState<PayToken>(block.tokens[0] ?? "fUSD");
   const [tip, setTip] = useState(0);
   const [note, setNote] = useState("");
@@ -168,17 +171,14 @@ export function PaySheet({
     setResult(null);
     setFailure(null);
     setError(null);
+    guard.clear();
     if (initialAmount === undefined) setAmount("");
   };
 
   const press = (k: (typeof KEYS)[number]) => {
     setError(null);
     if (k === "back") setAmount((a) => a.slice(0, -1));
-    else
-      setAmount((a) => {
-        const next = a === "0" && k !== "." ? k : `${a}${k}`;
-        return AMOUNT_RE.test(next) ? next : a;
-      });
+    else guard.change(amount === "0" && k !== "." ? k : `${amount}${k}`, amount, setAmount);
   };
 
   const toMethod = () => {
@@ -388,21 +388,27 @@ export function PaySheet({
               <small>@{owner.name}</small>
             </div>
           </div>
-          <label className={s.amountBox}>
-            <span className="sr-only">Amount in {token}</span>
-            <input
-              value={amount}
-              inputMode="decimal"
-              placeholder="0"
-              aria-label="Amount"
-              onChange={(e) => {
-                const v = e.target.value.replace(/,/g, ".");
-                if (AMOUNT_RE.test(v)) setAmount(v);
-                setError(null);
-              }}
-            />
-            <span className={s.tokenTag}>{token}</span>
-          </label>
+          <div>
+            <label className={s.amountBox}>
+              <span className="sr-only">Amount in {token}</span>
+              <input
+                value={amount}
+                inputMode="decimal"
+                placeholder="0"
+                aria-label="Amount"
+                aria-describedby="pay-amount-note"
+                onChange={(e) => {
+                  guard.change(e.target.value, amount, setAmount);
+                  setError(null);
+                }}
+                onBlur={guard.clear}
+              />
+              <span className={s.tokenTag}>{token}</span>
+            </label>
+            <FieldNote className={s.amountNote} id="pay-amount-note">
+              {guard.note}
+            </FieldNote>
+          </div>
           {block.presets.length ? (
             <div className={s.presets} role="group" aria-label="Preset amounts">
               {block.presets.map((p) => (

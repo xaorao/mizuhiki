@@ -10,6 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ButtonLink, EmptyState, Icon, Kicker, Oops, Sakura, Skeleton, TextField } from "@mizuhiki/ui";
 import { formatAmount, parseAmount, type Discount, type ProductDef } from "@mizuhiki/core";
+import { MONEY_AMOUNT, useAmountGuard } from "@/lib/amountGuard";
 import { ApiFailure } from "@/lib/api";
 import { buildRequest, checkDiscount, placeOrder, type OrderView } from "../engine";
 import { changedLines, liveTotal, orderLines, type Cart } from "./model";
@@ -41,6 +42,7 @@ export function CheckoutPage({ name, seller }: { name: string; seller: { display
   const [checking, setChecking] = useState(false);
   const [tipPct, setTipPct] = useState<number>(0);
   const [tipCustom, setTipCustom] = useState("");
+  const tipGuard = useAmountGuard(MONEY_AMOUNT);
   const [seal, setSeal] = useState<SealChoice | null>(null);
   const onSeal = useCallback((c: SealChoice | null) => setSeal(c), []);
   const placed = useRef<{ key: string; order: OrderView } | null>(null);
@@ -305,10 +307,9 @@ export function CheckoutPage({ name, seller }: { name: string; seller: { display
                       label={`Tip amount (${token})`}
                       inputMode="decimal"
                       value={tipCustom}
-                      onChange={(e) => {
-                        const v = e.target.value.replace(/,/g, ".");
-                        if (/^\d{0,12}(\.\d{0,6})?$/.test(v)) setTipCustom(v);
-                      }}
+                      onChange={(e) => tipGuard.change(e.target.value, tipCustom, setTipCustom)}
+                      onBlur={tipGuard.clear}
+                      notice={tipGuard.note}
                     />
                   ) : null}
                 </div>

@@ -32,6 +32,7 @@ import {
   type ProductDef,
   ctaLabel,
 } from "@mizuhiki/core";
+import { MONEY_AMOUNT, useAmountGuard } from "@/lib/amountGuard";
 import { mediaUrl } from "@/lib/api";
 import { pageUrl } from "@/lib/site";
 import { loadProduct, type PublicProduct } from "../engine";
@@ -200,6 +201,7 @@ function Product({
   const [versionId, setVersionId] = useState<string | null>(editingThis?.versionId ?? firstOpen?.id ?? null);
   const [quantity, setQuantity] = useState(editingThis?.quantity ?? 1);
   const open = !!def.price.pwyw || def.kind === "tip";
+  const amountGuard = useAmountGuard(MONEY_AMOUNT);
   const [amount, setAmount] = useState(() =>
     editingThis?.chosen
       ? amountOnly(editingThis.chosen, token)
@@ -385,10 +387,11 @@ function Product({
                   inputMode="decimal"
                   value={amount}
                   onChange={(e) => {
-                    const v = e.target.value.replace(/,/g, ".");
-                    if (/^\d{0,12}(\.\d{0,6})?$/.test(v)) setAmount(v);
+                    amountGuard.change(e.target.value, amount, setAmount);
                     setProblem(null);
                   }}
+                  onBlur={amountGuard.clear}
+                  notice={amountGuard.note}
                   error={
                     amount && chosen !== null && unit === null && min !== null
                       ? `At least ${formatAmount(min, token)}`
