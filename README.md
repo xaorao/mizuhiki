@@ -207,6 +207,22 @@ product moved.
 | [docs/cbom](docs/cbom/README.md)         | Cryptography bill of materials (CycloneDX 1.6, made with QoreScan) and the crypto-agility statement |
 | [AI_USAGE.md](AI_USAGE.md)               | How the product was built with an AI agent: who decided what, how the work was checked              |
 
+## Reports to QoreChain
+
+Problems met in QoreChain's kits and documentation while building this, each written up with a minimal reproduction and,
+where one could be made and its tests pass, a patch, after checking it against the kit's latest release. They are
+drafted and not yet posted; each will be linked here once it is.
+
+- QoreScan: low-level `pqcVerify` and `pqcKeyStatus` calls are reported at the address declaration, not where they are made
+- Documentation: the AMM pages say the testnet has no pool (or one), and it has seven
+- Documentation: the precompile guard example drops `possessionProven`
+- Wallet adapter: unused CosmJS 0.32 peers clash with the SDK's CosmJS 0.39
+- Wallet adapter: the lockfile links `@qorechain/pqc` to a folder on the maintainer's disk
+- SDK: README versions are out of date, and the 0.15.0 JavaScript packages are not on npm
+- SDK: one import pulls 2.7 MB of CosmJS into a browser bundle
+
+One further report concerns a security property and goes to its maintainers privately; it is not listed here.
+
 ## Repository
 
 ```
