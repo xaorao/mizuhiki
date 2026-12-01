@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:08775a69-355e-56e2-9497-f177108435c8",
+  "serialNumber": "urn:uuid:a2c5ee3e-23bc-5ebe-ae0d-029a9a346ce5",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-01T07:19:07Z",
@@ -787,7 +787,7 @@
           },
           {
             "location": "apps/web/proxy.ts",
-            "line": 20,
+            "line": 23,
             "symbol": "randomUUID(",
             "additionalContext": "the Content-Security-Policy nonce, fresh for every page request"
           },

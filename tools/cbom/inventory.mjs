@@ -1064,6 +1064,7 @@ export const libraries = {
  * or there fails the check, so each new dependency gets a decision: does it carry cryptography?
  */
 export const nonCryptoPackages = {
+  "node:util": "argument parsing for the mizuhiki command line (parseArgs)",
   "@anthropic-ai/sdk": "HTTPS client for the optional bio-writing route; sends only the owner's public profile text",
   "@fastify/cors": "HTTP headers",
   "@fastify/rate-limit": "request counting",
