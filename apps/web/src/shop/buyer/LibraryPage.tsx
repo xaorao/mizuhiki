@@ -151,9 +151,9 @@ export function LibraryPage() {
   return (
     <div className={s.stage}>
       <Sakura count={4} />
-      <div className={s.wrap}>
+      <main className={s.wrap}>
         <ShopBar inLibrary />
-        <header className={s.checkoutHead}>
+        <div className={s.checkoutHead}>
           <div>
             <Kicker>ライブラリ</Kicker>
             <h1 className={s.pageTitle}>Library</h1>
@@ -164,7 +164,7 @@ export function LibraryPage() {
           <Button variant="line" icon="key" onClick={() => setWords((w) => !w)} aria-expanded={words}>
             Open with my 12 words
           </Button>
-        </header>
+        </div>
         {words ? (
           <WordsBox
             onKey={(k) => {
@@ -314,7 +314,7 @@ export function LibraryPage() {
             )}
           </section>
         )}
-      </div>
+      </main>
     </div>
   );
 }

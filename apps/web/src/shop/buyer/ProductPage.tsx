@@ -149,14 +149,14 @@ export function ProductPage({
   return (
     <div className={s.stage}>
       <Sakura count={4} />
-      <div className={s.wrap}>
+      <main className={s.wrap}>
         <ShopBar name={name} />
         {load.state === "loading" ? (
           <ProductSkeleton />
         ) : (
           <Product p={load.p} name={name} seller={seller} line={line} />
         )}
-      </div>
+      </main>
     </div>
   );
 }

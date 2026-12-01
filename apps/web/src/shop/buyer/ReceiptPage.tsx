@@ -64,7 +64,7 @@ export function ReceiptPage({ orderRef }: { orderRef: string }) {
   return (
     <div className={s.stage}>
       <Sakura count={3} />
-      <div className={[s.wrap, s.narrow].join(" ")}>
+      <main className={[s.wrap, s.narrow].join(" ")}>
         <ShopBar {...(name ? { name } : {})} />
         {load.state === "loading" ? (
           <div className={s.card}>
@@ -91,7 +91,7 @@ export function ReceiptPage({ orderRef }: { orderRef: string }) {
         ) : (
           <ReceiptBody o={load.o} defs={load.defs} name={name} seller={seller} onRefund={() => setRefund(true)} />
         )}
-      </div>
+      </main>
       {load.state === "ok" ? (
         <RefundSheet open={refund} onClose={() => setRefund(false)} o={load.o} name={name} seller={seller} />
       ) : null}

@@ -180,6 +180,11 @@
   background: none;
   overflow: hidden;
 }
+/* The hex field draws no ring of its own, so the box around it shows where the keyboard is. */
+.colorBox:focus-within {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
 .colorBox input:not([type]) {
   border: 0;
   outline: none;

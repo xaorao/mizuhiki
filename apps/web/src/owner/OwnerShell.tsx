@@ -143,7 +143,7 @@ function Frame({ children }: { children: ReactNode }) {
           </Button>
         </div>
       </nav>
-      <div className={s.content}>
+      <main className={s.content}>
         <RecoveryAlarm />
         <CapsuleWatch />
         {!online ? (
@@ -152,7 +152,7 @@ function Frame({ children }: { children: ReactNode }) {
           </div>
         ) : null}
         {children}
-      </div>
+      </main>
       <nav className={s.tabbar} aria-label="Owner sections">
         {/* Phones: the four main places, then More (every section and Lock), so it never overflows. */}
         {groups

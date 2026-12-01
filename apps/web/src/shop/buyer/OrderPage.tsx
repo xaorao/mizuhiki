@@ -141,7 +141,7 @@ export function OrderPage({ orderRef, manual }: { orderRef: string; manual: bool
   return (
     <div className={s.stage}>
       <Sakura count={3} />
-      <div className={s.wrap}>
+      <main className={s.wrap}>
         <ShopBar {...(sellerName ? { name: sellerName } : {})} />
         {load.state === "loading" ? (
           <div className={s.card} aria-busy="true">
@@ -191,7 +191,7 @@ export function OrderPage({ orderRef, manual }: { orderRef: string; manual: bool
         ) : (
           <Track o={load.o} defs={load.defs} sent={sent} manual={manual} onChanged={() => void refresh()} />
         )}
-      </div>
+      </main>
     </div>
   );
 }

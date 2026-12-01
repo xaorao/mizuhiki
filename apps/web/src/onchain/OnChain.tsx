@@ -318,7 +318,8 @@ function ActivityList({ attempt, retry }: { attempt: number; retry: () => void }
             <span className={s.when}>
               block {n(a.block)} · {n(head - a.block)} blocks ago
             </span>
-            <a href={explorerTx(a.txHash)} target="_blank" rel="noreferrer" aria-label={`Transaction ${a.txHash}`}>
+            <a href={explorerTx(a.txHash)} target="_blank" rel="noreferrer">
+              <span className="sr-only">Transaction </span>
               <code>{short(a.txHash, 10, 0)}</code> <Icon name="share" size={12} />
             </a>
           </li>
@@ -382,7 +383,8 @@ function DrillCall({ c, attempt }: { c: (typeof DRILL_CALLS)[number]; attempt: n
           "could not read it now"
         )}
       </span>
-      <a href={explorerTx(c.txHash)} target="_blank" rel="noreferrer" aria-label={`Transaction ${c.txHash}`}>
+      <a href={explorerTx(c.txHash)} target="_blank" rel="noreferrer">
+        <span className="sr-only">Transaction </span>
         <code>{short(c.txHash, 10, 0)}</code> <Icon name="share" size={12} />
       </a>
     </li>
@@ -414,7 +416,8 @@ function OwnerAction({ a, attempt }: { a: (typeof drill.ownerActions)[number]; a
           "could not read it now"
         )}
       </span>
-      <a href={explorerTx(hash)} target="_blank" rel="noreferrer" aria-label={`Transaction ${hash}`}>
+      <a href={explorerTx(hash)} target="_blank" rel="noreferrer">
+        <span className="sr-only">Transaction </span>
         <code>{short(hash, 10, 0)}</code> <Icon name="share" size={12} />
       </a>
     </li>
@@ -526,7 +529,8 @@ function LiveTx({ r, attempt }: { r: (typeof LIVE_TXS)[number]; attempt: number 
           "could not read it now"
         )}
       </span>
-      <a href={explorerTx(r.txHash)} target="_blank" rel="noreferrer" aria-label={`Transaction ${r.txHash}`}>
+      <a href={explorerTx(r.txHash)} target="_blank" rel="noreferrer">
+        <span className="sr-only">Transaction </span>
         <code>{short(r.txHash, 10, 0)}</code> <Icon name="share" size={12} />
       </a>
     </li>
