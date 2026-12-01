@@ -341,18 +341,31 @@ function ActivityList({ attempt, retry }: { attempt: number; retry: () => void }
 type DrillRow = (typeof drill.attempts)[number] & { txHash?: string; block?: string };
 const DRILL_ROWS: DrillRow[] = drill.attempts;
 const DRILL_GROUPS: { group: DrillRow["group"]; what: string }[] = [
-  { group: "value", what: "Move QOR or fUSD, grant authz or a fee allowance, delegate stake" },
+  {
+    group: "value",
+    what: "Move QOR or fUSD, grant authz or a fee allowance, delegate stake, vote or deposit on governance, transfer over IBC, redirect staking rewards",
+  },
   { group: "keys", what: "Replace, rotate or remove the account's keys, link a spending key, consent to EIP-7702" },
   {
     group: "evm",
-    what: "Open an EVM window, send or approve tokens, set code, call our contracts in the owner's name",
+    what: "Open an EVM window, send or approve tokens, set code, call our contracts in the owner's name, or send a pre-EIP-155 legacy transaction",
   },
   { group: "agent", what: "Spend through the smart-account lane with the stolen key" },
   {
     group: "relay",
     what: "Sign in to Mizuhiki as the owner, or have its relay send a forged, copied or token-moving call",
   },
+  {
+    group: "signmode",
+    what: "Sign the same transaction in another mode: Amino JSON, Textual, EIP-191, or the EIP-712 Web3 extension",
+  },
+  {
+    group: "multisig",
+    what: "Hide the owner's message as the second signer of a multi-signer transaction",
+  },
 ];
+/** What stopped the attempts that the post-quantum rule did not: Mizuhiki's own parts, or a chain rule for everyone. */
+const OTHER_REASONS = Object.entries(drill.totals.stoppedFor).filter(([why]) => !why.startsWith("post-quantum rule"));
 const DRILL_CALLS = DRILL_ROWS.filter(
   (r): r is DrillRow & { txHash: `0x${string}` } => typeof r.txHash === "string" && r.txHash.startsWith("0x"),
 );
@@ -433,6 +446,21 @@ function Drill({ attempt }: { attempt: number }) {
         attempts stopped, {t.wentThrough === 0 ? "none" : t.wentThrough} got through · {t.checksPassed} of {t.checks}{" "}
         checks of the account afterwards passed
       </p>
+      <p className={s.note}>
+        <b>
+          {t.stoppedByPostQuantumRule} of {t.attempts}
+        </b>{" "}
+        were stopped by the post-quantum rule itself: the chain asked for the account&apos;s ML-DSA-87 signature and the
+        stolen key could not make one. The other {t.attempts - t.stoppedByPostQuantumRule} were stopped by something
+        else, and the record says what each time:
+      </p>
+      <ul className={s.reasons} aria-label="What stopped the other attempts">
+        {OTHER_REASONS.map(([why, count]) => (
+          <li key={why}>
+            <b>{count}</b> {why}
+          </li>
+        ))}
+      </ul>
       <ul className={s.never}>
         {DRILL_GROUPS.map((g) => {
           const all = drill.attempts.filter((r) => r.group === g.group);
@@ -448,6 +476,24 @@ function Drill({ attempt }: { attempt: number }) {
             </li>
           );
         })}
+      </ul>
+      <p className={s.note}>
+        <b>Controls.</b> A refusal proves little if the transaction was badly built, so each construction was also made
+        correctly and sent, to see what the chain does when the one missing thing is there:
+      </p>
+      <ul className={s.never} aria-label="Controls">
+        {drill.controls.map((c) => (
+          <li key={c.control}>
+            <Icon name={c.ok ? "check" : "info"} size={16} />
+            <span>
+              <b>{c.control}.</b> {c.why}.
+              <span className={s.controlSays}>
+                The chain said: {c.actual}
+                {c.chainCode ? ` (${c.chainCode})` : ""}
+              </span>
+            </span>
+          </li>
+        ))}
       </ul>
       <ol className={s.activity} aria-label="The owner's own actions during the attack">
         {drill.ownerActions.map((a) => (

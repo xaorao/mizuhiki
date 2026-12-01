@@ -19,6 +19,7 @@
     "pay-ext:live": "tsx src/pay-ext.live.ts"
   },
   "dependencies": {
+    "@cosmjs/amino": "0.39.0",
     "@mizuhiki/chain": "workspace:*",
     "@mizuhiki/core": "workspace:*",
     "@mizuhiki/db": "workspace:*",

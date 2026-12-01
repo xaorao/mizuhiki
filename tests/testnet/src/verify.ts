@@ -362,6 +362,7 @@ const drill = evidence("qday-drill.json") as {
   normalTransaction: string;
   ownerActions: { what: string; txHash: string }[];
   attempts: { attack: string; txHash?: string; outcome: string }[];
+  controls: { control: string; txHash?: string }[];
 };
 await hybrid(
   "the owner's normal transaction after the attacks",
@@ -369,6 +370,9 @@ await hybrid(
   drill.account.address,
   "/cosmos.bank.v1beta1.MsgSend",
 );
+// A control that the chain accepted is a real transaction of the owner's: read it back like any other.
+for (const c of drill.controls)
+  if (c.txHash) await hybrid(`control, ${c.control}:`, c.txHash, drill.account.address, "/cosmos.bank.v1beta1.MsgSend");
 for (const a of drill.ownerActions) await evmResult(`the owner, ${a.what}, sent by the relay:`, a.txHash, "success");
 const reached = drill.attempts.filter((x) => x.txHash?.startsWith("0x"));
 for (const a of reached) await evmResult(`attack: ${a.attack}:`, a.txHash ?? "", "reverted");
