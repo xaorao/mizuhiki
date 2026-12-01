@@ -30,3 +30,73 @@
   font-family: var(--font-round);
   font-weight: 800;
 }
+
+/* The high-contrast switch: a quiet label and a small track, 44px tall to tap. The track takes its colours from the
+   custom properties, so a dark footer can set its own (--switch-line, --switch-off). */
+.contrast {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--r-pill);
+  background: none;
+  color: var(--ink-muted);
+  font-family: var(--font-round);
+  font-weight: 700;
+  font-size: 13.5px;
+  line-height: 1;
+}
+.contrast:hover {
+  color: var(--ink);
+}
+.track {
+  position: relative;
+  flex: none;
+  width: 38px;
+  height: 22px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--switch-line, var(--ink));
+  background: var(--switch-off, var(--sakura-soft));
+  transition: background-color var(--t-toggle) var(--ease-out);
+}
+.knob {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--switch-knob, var(--white));
+  border: 2px solid var(--switch-line, var(--ink));
+  transition: transform var(--t-toggle) var(--ease-pop);
+}
+.contrast[aria-checked="true"] .track {
+  background: var(--cord-fill);
+}
+.contrast[aria-checked="true"] .knob {
+  background: var(--white);
+  transform: translateX(16px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .track,
+  .knob {
+    transition: none;
+  }
+}
+
+/* Touch: every footer link is at least 44px tall and wide to tap. */
+@media (pointer: coarse), (max-width: 640px) {
+  .foot nav {
+    gap: 0 6px;
+  }
+  .foot a {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: var(--tap);
+    min-width: var(--tap);
+    padding: 0 6px;
+  }
+}

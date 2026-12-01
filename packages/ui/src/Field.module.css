@@ -99,7 +99,8 @@
 }
 .hint,
 .error,
-.ok {
+.ok,
+.notice {
   display: flex;
   gap: 6px;
   align-items: center;
@@ -107,6 +108,17 @@
   line-height: 1.4;
 }
 .hint {
+  color: var(--ink-muted);
+}
+/* What the field did with the last key or paste: a plain sentence, not an error (the field itself is fine). */
+.notice {
+  color: var(--ink);
+  font-weight: 600;
+  align-items: flex-start;
+}
+.notice svg {
+  flex: none;
+  margin-top: 2px;
   color: var(--ink-muted);
 }
 .error {
@@ -230,6 +242,12 @@
   background: var(--white);
   color: var(--ink);
   box-shadow: 0 3px 0 var(--ink);
+}
+/* Touch: every option is 44px tall. */
+@media (pointer: coarse), (max-width: 640px) {
+  .seg button {
+    min-height: var(--tap);
+  }
 }
 /* High contrast: the track is white too, so the chosen option is an ink pill with white text. */
 :global([data-theme="contrast"]) .seg button[aria-pressed="true"] {

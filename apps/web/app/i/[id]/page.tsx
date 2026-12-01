@@ -3,7 +3,7 @@ import { InvoicePublic } from "@/invoices/InvoicePublic";
 import { preconnectNodes } from "@/lib/preconnectNodes";
 
 export const metadata: Metadata = {
-  title: "Invoice · Mizuhiki",
+  title: "Invoice",
   description: "A sealed invoice. It opens on your device with the key in your link.",
   robots: { index: false, follow: false },
   referrer: "no-referrer",

@@ -8,7 +8,7 @@ interface Props {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { hash } = await params;
   return {
-    title: "Proof of existence · Mizuhiki",
+    title: "Proof of existence",
     description: `Certificate for the document fingerprint ${hash.slice(0, 12)}…, read live from QoreChain.`,
     robots: { index: false },
   };

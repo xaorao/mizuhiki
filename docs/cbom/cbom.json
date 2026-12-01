@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:dbc71ab4-ded2-540f-8c34-0f9d7b3be713",
+  "serialNumber": "urn:uuid:43fb509a-3e84-55cb-9e4d-0b89a46e06c7",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-01T07:19:07Z",
@@ -793,7 +793,7 @@
           },
           {
             "location": "apps/web/src/invoices/InvoiceEditor.tsx",
-            "line": 337,
+            "line": 345,
             "symbol": "randomUUID(",
             "additionalContext": "identifiers of invoice line items (not a secret)"
           },

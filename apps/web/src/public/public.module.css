@@ -101,8 +101,10 @@
 .foot {
   width: 100%;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
+  gap: 0 12px;
   padding: 8px 20px;
   font-size: 13px;
 }
@@ -122,6 +124,10 @@
 .foot button:hover {
   color: var(--ink);
   text-decoration: underline;
+}
+/* When the footer wraps on a phone, the link home stays at the right edge of its own line. */
+.foot > a:last-child {
+  margin-left: auto;
 }
 .failed {
   position: relative;
@@ -381,6 +387,11 @@
   color: var(--ink-muted);
   font-family: var(--font-mono);
 }
+/* Under the amount box: the sentence about what the field did with the last key. No room is kept when there is none. */
+.amountNote > p {
+  margin-top: 10px;
+  text-align: left;
+}
 .amountBox {
   display: flex;
   align-items: baseline;
@@ -613,5 +624,27 @@
 @media (prefers-reduced-motion: reduce) {
   .roomCard {
     animation: none;
+  }
+}
+
+/* Touch: every choice, chip and link is at least 44px to tap. The small round button that removes an attached file
+   keeps its look and takes a 44px hit area around it. */
+@media (pointer: coarse), (max-width: 640px) {
+  .reasons button,
+  .presets button {
+    min-height: var(--tap);
+  }
+  .foot button,
+  .foot a {
+    min-height: var(--tap);
+    min-width: var(--tap);
+  }
+  .files button {
+    position: relative;
+  }
+  .files button::after {
+    content: "";
+    position: absolute;
+    inset: -9px;
   }
 }

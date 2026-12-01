@@ -88,10 +88,22 @@
 .jump a:hover {
   background: var(--sakura-soft);
 }
-.section {
+.section,
+.holding {
   display: grid;
   gap: 12px;
-  scroll-margin-top: 16px;
+  /* Below the sticky jump bar. */
+  scroll-margin-top: 76px;
+}
+.holding > span {
+  scroll-margin-top: 76px;
+}
+.section h2:focus {
+  outline: none;
+}
+.section h2:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 4px;
 }
 .section h2 {
   margin: 0;
@@ -1148,5 +1160,137 @@
   }
   .tiles li:nth-child(n + 3) {
     border-top: 1px solid var(--hair-20);
+  }
+}
+
+/* Touch: every link, button and summary is at least 44px tall to tap (a link inside a sentence keeps its place in the
+   line). The copy button beside a command never shrinks below its size. */
+@media (pointer: coarse), (max-width: 640px) {
+  .bar nav {
+    gap: 0 14px;
+  }
+  .bar nav a,
+  .steps2 a,
+  .link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    min-width: var(--tap);
+  }
+  .steps2 li {
+    padding-block: 0;
+    align-items: center;
+  }
+  .bytes summary {
+    display: flex;
+    align-items: center;
+    min-height: var(--tap);
+  }
+}
+
+/* A result that folds to one line (parts.tsx, ResultFold): the verdict and a button to open the rest. */
+.fold {
+  width: 100%;
+  display: grid;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 2px dashed var(--hair-20);
+}
+.foldHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+}
+/* An open result sits inside the fold, which already draws the dashed line above it. */
+.fold .result {
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* The jump bar: one numbered button per part, at the top of the screen while the page scrolls, the part being read
+   marked. It runs the width of the page, over the shell's side padding. */
+.jumpBar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: none;
+  margin: -8px -16px 24px;
+  padding: 6px max(16px, calc(50% - 520px));
+  background: var(--paper);
+  border-top: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+}
+.jumpNow {
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  line-height: 1.25;
+  font-size: 13px;
+  color: var(--ink-muted);
+}
+.jumpNow b {
+  font-family: var(--font-round);
+  font-weight: 900;
+  color: var(--ink);
+  font-size: 14px;
+}
+.jumpNow span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jumpBar ol {
+  display: flex;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  flex: none;
+}
+.jumpBar a {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 2px solid var(--ink);
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--ink);
+  font-family: var(--font-round);
+  font-weight: 900;
+  font-size: 16px;
+  text-decoration: none;
+  transition:
+    background-color var(--t-toggle) var(--ease-out),
+    box-shadow var(--t-toggle) var(--ease-out);
+}
+.jumpBar a:hover {
+  background: var(--sakura-soft);
+}
+.jumpBar a[aria-current="location"] {
+  background: var(--ink);
+  color: var(--white);
+  box-shadow: 0 3px 0 var(--cord);
+}
+@media (max-width: 520px) {
+  /* On a phone the six buttons take the whole bar; the part's name is already the heading in view. */
+  .jumpBar {
+    justify-content: center;
+  }
+  .jumpNow span {
+    display: none;
+  }
+  .jumpNow {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .jumpBar a {
+    transition: none;
   }
 }

@@ -79,3 +79,16 @@
     justify-content: space-between;
   }
 }
+
+/* Touch: every link is at least 44px tall to tap. */
+@media (pointer: coarse), (max-width: 640px) {
+  .bar nav {
+    gap: 0 14px;
+  }
+  .bar a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+    min-width: var(--tap);
+  }
+}

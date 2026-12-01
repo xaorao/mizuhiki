@@ -14,6 +14,10 @@ import { sans, mono } from "./fonts";
 import latinSlices from "./fonts-jp-latin.json";
 import "./fonts-jp.css";
 import "./globals.css";
+// The 404 page's styles. Next preloads the stylesheet of the not-found boundary on every page, and a stylesheet no page
+// uses draws "preloaded but not used" in the browser console. Imported here, it travels with the layout's own CSS, which
+// every page applies, so there is nothing left over to preload.
+import "@/landing/notfound.module.css";
 
 export const metadata: Metadata = {
   title: { default: "Mizuhiki · one link for everything private", template: "%s · Mizuhiki" },

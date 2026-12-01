@@ -56,6 +56,8 @@
   --font-mono: var(--f-mono, "JetBrains Mono"), ui-monospace, Menlo, monospace; /* hashes, addresses */
   /* outline and sticker shadow */
   --line: 2.5px;
+  /* The smallest a tap target may be, on a phone or any touch screen (brand README, accessibility). */
+  --tap: 44px;
   --line-strong: 3px;
   --drop-sm: 0 3px 0 var(--ink);
   --drop: 0 5px 0 var(--ink);

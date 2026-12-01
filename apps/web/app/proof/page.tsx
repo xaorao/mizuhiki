@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { CheckDocument } from "@/proof/CheckDocument";
 
 export const metadata: Metadata = {
-  title: "Check a document · Mizuhiki",
+  title: "Check a document",
   description:
     "See whether a document was anchored on QoreChain. The file is checked on your device and never uploaded.",
 };

@@ -1,6 +1,6 @@
 "use client";
-import { useState, type ReactNode } from "react";
-import { Button, Icon, IconButton, Kicker, StatusChip } from "@mizuhiki/ui";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Button, Icon, IconButton, Kicker, StatusChip, type Status } from "@mizuhiki/ui";
 import s from "./judge.module.css";
 
 /** Where each part of a row runs, so nobody has to guess what is a live call and what is local. */
@@ -43,7 +43,9 @@ export function Section({
   return (
     <section id={id} className={s.section} aria-labelledby={`${id}-h`}>
       <Kicker>{jp}</Kicker>
-      <h2 id={`${id}-h`}>{title}</h2>
+      <h2 id={`${id}-h`} tabIndex={-1}>
+        {title}
+      </h2>
       <p className={s.lead}>{lead}</p>
       <Tags where={where} />
       {children}
@@ -136,6 +138,72 @@ export function Verdict({ outcome, shouldOpen = false }: { outcome: Outcome; sho
           ) : null}
         </>
       )}
+    </div>
+  );
+}
+
+/**
+ * Which results are open, for a list of things to try. Running one opens its result and folds the others to a line,
+ * so results replace each other instead of piling up the page (the whole of /judge was 14,000 px on a phone and grew by
+ * 5,000 more with every lie tried). A folded result is still on the page, and one tap opens it again.
+ */
+export function useFold<K extends string>() {
+  const [open, setOpen] = useState<ReadonlySet<K>>(new Set());
+  // The card the person pressed keeps its place on the screen when the results above it fold.
+  const pin = useRef<{ el: Element; top: number } | null>(null);
+  useLayoutEffect(() => {
+    const p = pin.current;
+    if (!p) return;
+    pin.current = null;
+    const moved = p.el.getBoundingClientRect().top - p.top;
+    if (moved) window.scrollBy(0, moved);
+  });
+  /** Open `k` alone. `card` is the element the person pressed, to hold still. */
+  const only = useCallback((k: K, card?: Element | null) => {
+    if (card) pin.current = { el: card, top: card.getBoundingClientRect().top };
+    setOpen(new Set([k]));
+  }, []);
+  const toggle = useCallback((k: K) => {
+    setOpen((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(k)) next.add(k);
+      return next;
+    });
+  }, []);
+  return { isOpen: (k: K) => open.has(k), only, toggle };
+}
+
+/**
+ * A result that can fold. Folded, it shows its verdict on one line and a button to open it; open, the whole result.
+ * The content stays in the page either way.
+ */
+export function ResultFold({
+  id,
+  open,
+  onToggle,
+  summary,
+  tone,
+  children,
+}: {
+  id: string;
+  open: boolean;
+  onToggle: () => void;
+  /** The verdict, in words, shown while folded. */
+  summary: string;
+  tone: Status;
+  children: ReactNode;
+}) {
+  return (
+    <div className={s.fold}>
+      <div className={s.foldHead}>
+        {open ? null : <StatusChip status={tone}>{summary}</StatusChip>}
+        <Button size="sm" variant="line" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+          {open ? "Hide details" : "Show details"}
+        </Button>
+      </div>
+      <div id={id} hidden={!open}>
+        {children}
+      </div>
     </div>
   );
 }

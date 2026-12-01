@@ -10,6 +10,7 @@ import { useRouter } from "next/navigation";
 import { Button, Chip, Icon, IconButton, LockLine, Oops, Segmented, TextArea, TextField, useToast } from "@mizuhiki/ui";
 import { normalizeNameInput } from "@mizuhiki/core";
 import type { Account } from "@/account/AccountProvider";
+import { MONEY_AMOUNT, QUANTITY_AMOUNT, useAmountGuard } from "@/lib/amountGuard";
 import { fmtBytes } from "@/public/MessageSheet";
 import {
   DUE_LABEL,
@@ -52,6 +53,9 @@ export function InvoiceEditor({
     () => initial ?? { v: 1, doc: blankDoc(account, owner, nextNumber), memo: "" },
   );
   const [save, setSave] = useState<Save>("idle");
+  // The money fields and quantities take amounts only; each says what it did with a key it refused.
+  const moneyGuard = useAmountGuard(MONEY_AMOUNT);
+  const qtyGuard = useAmountGuard(QUANTITY_AMOUNT);
   const [preview, setPreview] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const [sending, setSending] = useState(false);
@@ -300,16 +304,20 @@ export function InvoiceEditor({
                         inputMode="decimal"
                         value={it.qty}
                         onChange={(e) =>
-                          /^\d{0,7}(\.\d{0,2})?$/.test(e.target.value) && setItem(it.id, { qty: e.target.value })
+                          qtyGuard.change(e.target.value, it.qty, (v) => setItem(it.id, { qty: v }), it.id)
                         }
+                        onBlur={qtyGuard.clear}
+                        notice={qtyGuard.noteFor(it.id)}
                       />
                       <TextField
                         label={`Price (${doc.token})`}
                         inputMode="decimal"
                         value={it.price}
                         onChange={(e) =>
-                          /^\d{0,12}(\.\d{0,6})?$/.test(e.target.value) && setItem(it.id, { price: e.target.value })
+                          moneyGuard.change(e.target.value, it.price, (v) => setItem(it.id, { price: v }), it.id)
                         }
+                        onBlur={moneyGuard.clear}
+                        notice={moneyGuard.noteFor(it.id)}
                       />
                       <IconButton
                         icon="trash"
@@ -439,13 +447,19 @@ export function InvoiceEditor({
                 label="Discount"
                 inputMode="decimal"
                 value={doc.discount}
-                onChange={(e) => /^\d{0,12}(\.\d{0,6})?$/.test(e.target.value) && set({ discount: e.target.value })}
+                onChange={(e) =>
+                  moneyGuard.change(e.target.value, doc.discount, (v) => set({ discount: v }), "discount")
+                }
+                onBlur={moneyGuard.clear}
+                notice={moneyGuard.noteFor("discount")}
               />
               <TextField
                 label="Other amount"
                 inputMode="decimal"
                 value={doc.other}
-                onChange={(e) => /^\d{0,12}(\.\d{0,6})?$/.test(e.target.value) && set({ other: e.target.value })}
+                onChange={(e) => moneyGuard.change(e.target.value, doc.other, (v) => set({ other: v }), "other")}
+                onBlur={moneyGuard.clear}
+                notice={moneyGuard.noteFor("other")}
               />
               {doc.other ? (
                 <TextField

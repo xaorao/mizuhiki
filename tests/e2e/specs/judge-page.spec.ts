@@ -77,6 +77,71 @@ test("page: heading, the three parts, where each runs, and no horizontal scroll"
   await page.screenshot({ path: info.outputPath("judge-top.png") });
 });
 
+const PARTS: [number, string, string][] = [
+  [1, "Send Aria a message", "send"],
+  [2, "Make our server lie", "lie"],
+  [3, "Be the thief", "thief"],
+  [4, "Change one byte", "tamper"],
+  [5, "Remove a member", "rooms"],
+  [6, "The five criteria", "criteria"],
+];
+
+test("the jump bar: a numbered button per part, always in reach, the part being read marked, focus moved to its heading", async ({
+  page,
+}, info) => {
+  await page.goto("/judge");
+  const bar = page.getByRole("navigation", { name: "Parts of this page" });
+  await expect(bar).toBeVisible();
+  await expect(bar.getByRole("link")).toHaveCount(6);
+  // No part is marked before one has been reached.
+  await expect(bar.locator('[aria-current="location"]')).toHaveCount(0);
+  for (const [n, name, id] of PARTS) {
+    const link = bar.getByRole("link", { name: new RegExp(`^Part ${n}: ${name}, `) });
+    await link.click();
+    await expect(page).toHaveURL(new RegExp(`#${id}$`));
+    // It lands on the part's heading, below the bar, and a keyboard or screen-reader user starts reading there.
+    const heading = page.locator(`#${id}-h`);
+    await expect(heading).toBeFocused();
+    const [top, barBottom] = await Promise.all([
+      heading.evaluate((h) => h.getBoundingClientRect().top),
+      bar.evaluate((b) => b.getBoundingClientRect().bottom),
+    ]);
+    expect(top).toBeGreaterThanOrEqual(barBottom - 1);
+    // The bar is still on screen, and marks this part (and only this one).
+    expect(await bar.evaluate((b) => b.getBoundingClientRect().top)).toBeLessThanOrEqual(0.5);
+    await expect(bar.locator('[aria-current="location"]')).toHaveCount(1);
+    await expect(link).toHaveAttribute("aria-current", "location");
+    if (info.project.name === "desktop") await expect(bar.getByText(`Part ${n} of 6`)).toBeVisible();
+  }
+  // Every button is a full-size tap target.
+  for (const b of await bar.getByRole("link").all()) {
+    const box = (await b.boundingBox())!;
+    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44);
+  }
+  await noOverflow(page);
+  await page.screenshot({ path: info.outputPath("jump-bar.png") });
+});
+
+test.describe("what our server says about @aria is not there yet", () => {
+  // The request is refused on purpose, so that is the one failure this test forgives.
+  test.use({ allowFailedUrls: /\/pages\/aria$/ });
+  test("the list of parts under the introduction goes to the same places, and a jump works while the page is still loading", async ({
+    page,
+  }) => {
+    // Parts 1 and 2 appear once what our server says about @aria has loaded; until then their places exist.
+    await page.route(/\/pages\/aria$/, (r) => r.abort("connectionrefused"));
+    await page.goto("/judge");
+    await expect(page.locator("#send")).toHaveCount(1);
+    await expect(page.locator("#lie")).toHaveCount(1);
+    const list = page.getByRole("list", { name: "On this page" });
+    await list.getByRole("link", { name: "2. Make our server lie", exact: true }).click();
+    await expect(page).toHaveURL(/#lie$/);
+    await list.getByRole("link", { name: "6. The five criteria", exact: true }).click();
+    await expect(page.locator("#criteria-h")).toBeFocused();
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+  });
+});
+
 test("1. a real sealed message to @aria, and the bytes our server stored for it", async ({ page, request }, info) => {
   test.setTimeout(300_000);
   const sent = stores(page);
@@ -218,6 +283,22 @@ test("2. make our server lie: every lie is refused by the visitor's own checks, 
     await expect(result.getByText("Accepted: it should have been refused")).toHaveCount(0);
     await expect(result.getByText("Refused: the real answer should pass")).toHaveCount(0);
   }
+  // Results replace each other: only the lie run last is open; the others are folded to their verdict, still on the page.
+  const open = part.locator('[data-testid^="result-"]:visible');
+  await expect(open).toHaveCount(1);
+  await expect(part.getByTestId("result-impostor")).toBeVisible();
+  const first = part.getByRole("listitem").filter({ has: page.getByTestId("result-honest") });
+  await expect(part.getByTestId("result-honest")).toBeHidden();
+  // The verdict stays on its line (the folded result holds the same words, hidden).
+  await expect(first.getByText("The real answer passes", { exact: true }).first()).toBeVisible();
+  const show = first.getByRole("button", { name: "Show details" });
+  await expect(show).toHaveAttribute("aria-expanded", "false");
+  await show.click();
+  await expect(part.getByTestId("result-honest")).toBeVisible();
+  await expect(first.getByRole("button", { name: "Hide details" })).toHaveAttribute("aria-expanded", "true");
+  await expect(open).toHaveCount(2);
+  await first.getByRole("button", { name: "Hide details" }).click();
+  await expect(part.getByTestId("result-honest")).toBeHidden();
   // Specific to each lie: what the server said against what the chain said.
   await expect(part.getByTestId("result-editedPage")).toContainText("Brand designer.");
   await expect(part.getByTestId("result-editedPage")).toContainText("that account, but the signature does not verify");
@@ -264,6 +345,15 @@ test("3. be the thief: the chain refuses the stolen key with its own codes and n
     const dd = (await rows.first().locator("dd").allTextContents()).map((t) => t.trim());
     expect(dd[0]).toBe(dd[1]);
     expect(dd[2]).toBe(dd[3]);
+  }
+  // Answers replace each other too: the attempt made last is open, the first two are folded to the chain's own words.
+  await expect(part.getByTestId("answer-evm")).toBeVisible();
+  for (const id of ["classical", "forged"] as const) {
+    await expect(part.getByTestId(`answer-${id}`)).toBeHidden();
+    const card = part.getByTestId(`attack-${id}`);
+    await expect(card.getByText(/^Refused by QoreChain: pqc code 2[01]$/).first()).toBeVisible();
+    await card.getByRole("button", { name: "Show details" }).click();
+    await expect(part.getByTestId(`answer-${id}`)).toBeVisible();
   }
   // The two native sends: never in a block, on either node.
   for (const id of ["classical", "forged"] as const)

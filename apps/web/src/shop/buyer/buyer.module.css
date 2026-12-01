@@ -520,12 +520,13 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+/* The line under the name wraps rather than being cut: a subtitle can run to 120 characters, and a price chip beside it
+   leaves little width on a phone ("Sealed to each bu..." read as broken). */
 .productRowText small {
   color: var(--ink-muted);
   font-size: 13px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 .productRowChev {
   color: var(--ink-subtle);

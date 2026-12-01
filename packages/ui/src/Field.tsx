@@ -12,6 +12,8 @@ interface FieldBits {
   error?: ReactNode | undefined;
   /** Shown under the field in green with a tick ("It's available"). */
   ok?: ReactNode | undefined;
+  /** What the field did to what was typed ("An amount cannot be negative. That key was not added."), said in plain words. */
+  notice?: ReactNode | undefined;
   /** A fixed prefix inside the field, like "mizuhiki.me/@". */
   prefix?: ReactNode | undefined;
   /** Show a character counter against maxLength. */
@@ -24,6 +26,7 @@ function Messages({
   hint,
   error,
   ok,
+  notice,
   count,
   max,
 }: {
@@ -31,6 +34,7 @@ function Messages({
   hint?: ReactNode | undefined;
   error?: ReactNode | undefined;
   ok?: ReactNode | undefined;
+  notice?: ReactNode | undefined;
   count?: number | undefined;
   max?: number | undefined;
 }) {
@@ -50,6 +54,12 @@ function Messages({
         ) : hint ? (
           <p className={s.hint}>{hint}</p>
         ) : null}
+        {notice ? (
+          <p className={s.notice}>
+            <Icon name="info" size={16} />
+            <span>{notice}</span>
+          </p>
+        ) : null}
       </div>
       {max !== undefined && count !== undefined ? (
         <span className={[s.count, count > max ? s.over : ""].join(" ")}>
@@ -64,7 +74,7 @@ export const TextField = forwardRef<
   HTMLInputElement,
   FieldBits & Omit<InputHTMLAttributes<HTMLInputElement>, "prefix">
 >(function TextField(
-  { label, hint, error, ok, prefix, counter, hideLabel, className, id: idProp, maxLength, value, ...rest },
+  { label, hint, error, ok, notice, prefix, counter, hideLabel, className, id: idProp, maxLength, value, ...rest },
   ref,
 ) {
   const auto = useId();
@@ -93,6 +103,7 @@ export const TextField = forwardRef<
         hint={hint}
         error={error}
         ok={ok}
+        notice={notice}
         {...(counter && maxLength ? { count: count ?? 0, max: maxLength } : {})}
       />
     </div>
@@ -101,7 +112,7 @@ export const TextField = forwardRef<
 
 export const TextArea = forwardRef<HTMLTextAreaElement, FieldBits & TextareaHTMLAttributes<HTMLTextAreaElement>>(
   function TextArea(
-    { label, hint, error, ok, counter, hideLabel, className, id: idProp, maxLength, value, ...rest },
+    { label, hint, error, ok, notice, counter, hideLabel, className, id: idProp, maxLength, value, ...rest },
     ref,
   ) {
     const auto = useId();
@@ -127,12 +138,38 @@ export const TextArea = forwardRef<HTMLTextAreaElement, FieldBits & TextareaHTML
           hint={hint}
           error={error}
           ok={ok}
+          notice={notice}
           {...(counter && maxLength ? { count: count ?? 0, max: maxLength } : {})}
         />
       </div>
     );
   },
 );
+
+/**
+ * The same sentence for a field that is not a TextField (the pay sheet's big amount box). The live region is always
+ * on the page, so a screen reader announces the sentence the moment it appears; with nothing to say it takes no room.
+ */
+export function FieldNote({
+  children,
+  className,
+  id,
+}: {
+  children?: ReactNode | undefined;
+  className?: string | undefined;
+  id?: string | undefined;
+}) {
+  return (
+    <div id={id} role="status" aria-live="polite" className={className}>
+      {children ? (
+        <p className={s.notice}>
+          <Icon name="info" size={16} />
+          <span>{children}</span>
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 /** On/off switch (role="switch"). */
 export function Switch({

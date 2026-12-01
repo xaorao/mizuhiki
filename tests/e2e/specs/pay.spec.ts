@@ -308,6 +308,80 @@ test("pay on a phone: keypad, presets, tip, token", async ({ page }, info) => {
   await expect(sheet).toBeHidden();
 });
 
+test("pay: the amount field never holds anything but an amount, and says in words what it refused", async ({
+  page,
+}, info) => {
+  await ensureOwner("e2e-editor", OWNER);
+  await page.goto(`/@${OWNER}/pay`);
+  const sheet = page.getByRole("dialog", { name: "Pay Kinari" });
+  const amount = sheet.getByLabel("Amount");
+  // The sentence lives in a polite live region that is on the page from the start, so it is announced when it appears.
+  const said = sheet.getByRole("status").filter({ has: page.locator("p") });
+  await expect(sheet.locator("#pay-amount-note")).toHaveAttribute("aria-live", "polite");
+  await expect(said).toHaveCount(0);
+  await expect(amount).toHaveAttribute("aria-describedby", "pay-amount-note");
+
+  // A minus sign typed first: the field stays empty and says why. The 5 typed after it goes in; the sentence stays.
+  await amount.focus();
+  await page.keyboard.type("-5");
+  await expect(amount).toHaveValue("5");
+  await expect(sheet.locator("#pay-amount-note")).toHaveText("An amount cannot be negative. That key was not added.");
+  await page.screenshot({ path: info.outputPath("amount-minus.png") });
+
+  // Leaving the field clears the sentence; the amount stays.
+  await sheet.getByLabel("Note to Kinari (optional)").focus();
+  await expect(sheet.locator("#pay-amount-note")).toHaveText("");
+  await expect(amount).toHaveValue("5");
+
+  // A paste is refused whole, never cut to a different number.
+  await amount.fill("");
+  await amount.fill("12345678901");
+  await expect(amount).toHaveValue("");
+  await expect(sheet.locator("#pay-amount-note")).toHaveText(
+    "An amount here has up to 9 digits before the decimal point. What you entered was not added.",
+  );
+  await amount.fill("123456789");
+  await expect(amount).toHaveValue("123456789");
+  await amount.focus();
+  await page.keyboard.press("End");
+  await page.keyboard.type("0");
+  await expect(amount).toHaveValue("123456789");
+  await expect(sheet.locator("#pay-amount-note")).toHaveText(
+    "An amount here has up to 9 digits before the decimal point. That key was not added.",
+  );
+
+  await amount.fill("1.123456");
+  await page.keyboard.type("7");
+  await expect(amount).toHaveValue("1.123456");
+  await expect(sheet.locator("#pay-amount-note")).toHaveText(
+    "An amount goes up to 6 decimal places. That key was not added.",
+  );
+
+  await amount.fill("abc");
+  await expect(amount).toHaveValue("1.123456");
+  await expect(sheet.locator("#pay-amount-note")).toHaveText(
+    "An amount takes digits and one decimal point only. What you entered was not added.",
+  );
+  await amount.fill("1.2.3");
+  await expect(sheet.locator("#pay-amount-note")).toHaveText(
+    "An amount has one decimal point. What you entered was not added.",
+  );
+  await expect(amount).toHaveValue("1.123456");
+
+  // A decimal comma is read as a point, and says nothing: nothing was refused.
+  await sheet.getByLabel("Note to Kinari (optional)").focus();
+  await expect(sheet.locator("#pay-amount-note")).toHaveText("");
+  await amount.fill("2,5");
+  await expect(amount).toHaveValue("2.5");
+  await expect(sheet.locator("#pay-amount-note")).toHaveText("");
+
+  // The Continue button always shows the amount that is in the field.
+  await expect(sheet.getByRole("button", { name: /Continue · 2\.5 fUSD/ })).toBeVisible();
+  await amount.fill("0");
+  await expect(sheet.getByRole("button", { name: "Enter an amount" })).toBeDisabled();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test("pay: the note fails to arrive; resend from the receipt, and from the banner on the next visit", async ({
   browser,
 }, info) => {

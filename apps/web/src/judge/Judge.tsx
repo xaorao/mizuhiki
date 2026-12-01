@@ -19,6 +19,7 @@ import { TamperSection } from "./TamperSection";
 import { RoomsSection } from "./RoomsSection";
 import { CriteriaSection } from "./CriteriaSection";
 import { ChainStrip } from "./ChainStrip";
+import { JumpNav, focusPart } from "./JumpNav";
 import { useRead } from "./hooks";
 import { Unreachable } from "./parts";
 import type { Served } from "./lies";
@@ -86,6 +87,7 @@ export function Judge() {
           <Link href="/proof">Check a document</Link>
         </nav>
       </header>
+      <JumpNav steps={STEPS} />
       <main className={s.main}>
         <div className={s.heroGrid}>
           <div className={s.hero}>
@@ -102,7 +104,9 @@ export function Judge() {
             <ol className={s.steps2} aria-label="On this page">
               {STEPS.map((st) => (
                 <li key={st.id}>
-                  <a href={`#${st.id}`}>{st.title}</a>
+                  <a href={`#${st.id}`} onClick={() => focusPart(st.id)}>
+                    {st.title}
+                  </a>
                   <span className={s.time}>{st.time}</span>
                   <span className={s.what}>{st.what}</span>
                 </li>
@@ -113,12 +117,22 @@ export function Judge() {
           <ChainStrip attempt={attempt} retry={retry} />
         </div>
 
+        {/* Until parts 1 and 2 can be shown, their places still exist, so a jump to either lands where it will appear. */}
         {served.s === "loading" ? (
-          <Skeleton lines={6} height={320} />
+          <div id="send" className={s.holding}>
+            <Skeleton lines={6} height={320} />
+            <span id="lie" />
+          </div>
         ) : served.s === "offline" ? (
-          <Unreachable what="Mizuhiki or QoreChain" onRetry={retry} />
+          <div id="send" className={s.holding}>
+            <Unreachable what="Mizuhiki or QoreChain" onRetry={retry} />
+            <span id="lie" />
+          </div>
         ) : served.s === "failed" ? (
-          <p className={s.bad}>{served.why}</p>
+          <div id="send" className={s.holding}>
+            <p className={s.bad}>{served.why}</p>
+            <span id="lie" />
+          </div>
         ) : (
           <>
             <SendSection aria={served.v.aria} attempt={attempt} retry={retry} onSent={setSentText} />
