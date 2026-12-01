@@ -8,7 +8,7 @@ import { combine, split } from "shamir-secret-sharing";
 import { entropyToMnemonic, mnemonicToEntropy } from "@scure/bip39";
 import { wordlist } from "@scure/bip39/wordlists/english.js";
 import { MizuhikiError } from "./errors";
-import { normalizePhrase } from "./account";
+import { normalizePhrase } from "./phrase";
 
 export interface ShareSet {
   threshold: number;

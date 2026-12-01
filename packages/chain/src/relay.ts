@@ -18,6 +18,7 @@ import {
 import { anchorBookAbi, capsuleVaultAbi, mizuhikiRegistryAbi } from "./abi";
 import { CONTRACTS } from "./deployment";
 import { ChainError } from "./errors";
+import { relayEndpoint, relayTokenGetter, type RelayToken } from "./hooks";
 import { publicClient, revertSentence } from "./evm";
 
 export type RelayContract = "registry" | "vault" | "anchorBook";
@@ -154,20 +155,7 @@ export interface RelayResult {
   from: Address;
 }
 
-/** A signed-in session for an account; `fresh` asks for a new one (after the old one was refused). */
-export type RelayToken = (address: string, fresh?: boolean) => Promise<string>;
-/** Where the relay is, and a session getter; with no URL, contract writes go from the signer's own window. */
-let relayUrl: string | undefined;
-let relayToken: RelayToken | undefined;
-export function configureRelay(url: string | undefined, token?: RelayToken): void {
-  relayUrl = url?.replace(/\/+$/, "");
-  if (token) relayToken = token;
-}
-/** The session getter changes with the unlocked account; the URL does not. */
-export function setRelayToken(token: RelayToken | undefined): void {
-  relayToken = token;
-}
-export const relayEndpoint = (): string | undefined => relayUrl;
+export { configureRelay, setRelayToken, relayEndpoint, type RelayToken } from "./hooks";
 
 /** How long the browser watches a relayed transaction for its receipt. */
 const RECEIPT_WAIT_MS = 120_000;
@@ -247,9 +235,9 @@ async function sessionWithin(get: RelayToken, account: string, fresh: boolean, m
 }
 
 async function relaySubmitOnce(account: string | null, call: { to: Address; data: Hex }): Promise<RelayResult> {
-  const url = relayUrl;
+  const url = relayEndpoint();
   if (!url) throw new ChainError("NETWORK", "No relay is configured.");
-  const getToken = relayToken;
+  const getToken = relayTokenGetter();
   if (account && !getToken) throw new ChainError("REFUSED", "Unlock Mizuhiki on this device first. Nothing was sent.");
   const before = await nonceOf(call);
   const claim = isNameClaim(call);

@@ -8,7 +8,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Address } from "viem";
 import { parseVault, fromBase64Url, type AccountKeys, type Vault } from "@mizuhiki/core";
-import { setRelayToken, type Owner } from "@mizuhiki/chain";
+import { setRelayToken } from "@mizuhiki/chain/hooks";
+import type { Owner } from "@mizuhiki/chain";
 import { idb } from "@/lib/idb";
 import { api, ApiFailure } from "@/lib/api";
 import { createPasskey, passkeySecret, passkeyIdFromWrap } from "@/lib/passkey";

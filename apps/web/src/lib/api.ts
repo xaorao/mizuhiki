@@ -2,7 +2,7 @@
  * The web app's client for services/api. Every failure becomes an ApiFailure
  * whose message says what happened to the person's data first.
  */
-import { configureFinishedCapsules, configureRelay } from "@mizuhiki/chain";
+import { configureFinishedCapsules, configureRelay } from "@mizuhiki/chain/hooks";
 import { MizuhikiError, sha256Hex } from "@mizuhiki/core";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:4000";

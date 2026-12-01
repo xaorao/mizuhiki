@@ -18,6 +18,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { writeSplit } from "./font-split.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const web = join(root, "apps/web");
@@ -97,7 +98,7 @@ for (const fam of FAMILIES) {
   css += `\n/* ${fam.name}: ${urls.length} slices, weights ${fam.weights.join(", ")} */\n${local.trim()}\n\n${fallback(fam)}\n`;
 }
 css += `\n:root {\n${FAMILIES.map((f) => `  ${f.cssVar}: "${f.name}", "${f.name} Fallback";`).join("\n")}\n}\n`;
-await writeFile(join(web, "app/fonts-jp.css"), css);
+const split = await writeSplit(css);
 // The Latin slice of each weight (the face whose range starts at U+0000): preloaded by the layout.
 const latin = [
   ...css.matchAll(
@@ -113,4 +114,6 @@ await writeFile(
     "Copyright 2021 The Zen Maru Gothic Project Authors (https://github.com/googlefonts/zen-marugothic) (Zen Maru Gothic)\n" +
     ofl,
 );
-console.log(`${files} slices written to public/fonts/g, CSS to app/fonts-jp.css`);
+console.log(
+  `${files} slices written to public/fonts/g; CSS split into app/fonts-jp.css (${split.coreFaces} faces) and app/fonts-jp-rest.css (${split.restFaces} faces)`,
+);
