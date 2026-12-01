@@ -20,4 +20,6 @@ export interface EditorProps {
   /** Publish now; resolves true when it went live. */
   publish: () => Promise<boolean>;
   publishing: boolean;
+  /** Register a file upload into the content: publishing waits until it has finished (or failed). */
+  trackUpload: <T>(work: Promise<T>) => Promise<T>;
 }
