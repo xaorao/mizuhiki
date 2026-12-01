@@ -265,7 +265,7 @@ test("carried state: a new person from the landing page to a page that has been 
   await o.getByRole("button", { name: "Send", exact: true }).click();
   const share = o.getByRole("dialog", { name: /Invoice #\d{4} is ready/ });
   const link =
-    (await share.innerText({ timeout: 60_000 })).match(/http:\/\/[^\s]+\/i\/[a-z0-9]+#k=[A-Za-z0-9_-]+&n=\d+/)?.[0] ??
+    (await share.innerText({ timeout: 60_000 })).match(/https?:\/\/[^\s]+\/i\/[a-z0-9]+#k=[A-Za-z0-9_-]+&n=\d+/)?.[0] ??
     "";
   expect(link).not.toBe("");
   await share.getByRole("button", { name: `Send to @${PAYER}` }).click();

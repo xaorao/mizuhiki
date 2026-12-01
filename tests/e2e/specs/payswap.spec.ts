@@ -179,7 +179,7 @@ test("pay with QOR on an invoice: the invoice is marked paid from the chain exac
   await expect(share.getByText("Anyone with this link can read this invoice.", { exact: false })).toBeVisible({
     timeout: 60_000,
   });
-  const link = (await share.innerText()).match(/http:\/\/[^\s]+\/i\/[a-z0-9]+#k=[A-Za-z0-9_-]+&n=\d+/)?.[0] ?? "";
+  const link = (await share.innerText()).match(/https?:\/\/[^\s]+\/i\/[a-z0-9]+#k=[A-Za-z0-9_-]+&n=\d+/)?.[0] ?? "";
   expect(link).not.toBe("");
   const id = new URL(link).pathname.split("/").pop() ?? "";
   // the link names the configured site origin; this run's web server is on its own port

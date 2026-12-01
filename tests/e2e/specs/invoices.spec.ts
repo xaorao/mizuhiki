@@ -83,7 +83,7 @@ test("invoices: create, send to @name, payer opens by link and pays, owner sees 
   await expect(share.getByText("Anyone with this link can read this invoice.", { exact: false })).toBeVisible({
     timeout: 60_000,
   });
-  const link = (await share.innerText()).match(/http:\/\/[^\s]+\/i\/[a-z0-9]+#k=[A-Za-z0-9_-]+&n=\d+/)?.[0] ?? "";
+  const link = (await share.innerText()).match(/https?:\/\/[^\s]+\/i\/[a-z0-9]+#k=[A-Za-z0-9_-]+&n=\d+/)?.[0] ?? "";
   expect(link).not.toBe("");
   await share.getByRole("button", { name: `Send to @${VISITOR}` }).click();
   await expect(share.getByRole("button", { name: "Sent" })).toBeVisible({ timeout: 120_000 });
@@ -231,7 +231,7 @@ test("invoices: bad links, cancel, record payment (unverified)", async ({ browse
   await p.getByLabel("Price (fUSD)").first().fill("1");
   await p.getByRole("button", { name: "Send", exact: true }).click();
   const share = p.getByRole("dialog", { name: /Invoice #\d{4} is ready/ });
-  const link = (await share.innerText()).match(/http:\/\/[^\s]+\/i\/[a-z0-9]+#k=[A-Za-z0-9_-]+&n=\d+/)?.[0] ?? "";
+  const link = (await share.innerText()).match(/https?:\/\/[^\s]+\/i\/[a-z0-9]+#k=[A-Za-z0-9_-]+&n=\d+/)?.[0] ?? "";
   expect(link).not.toBe("");
   await share.getByRole("button", { name: "Done" }).click();
 
