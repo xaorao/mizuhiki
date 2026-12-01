@@ -1,6 +1,6 @@
 # Mizuhiki 水引
 
-[![Built on QoreChain](https://build.qorechain.io/badge/mizuhiki.svg)](https://build.qorechain.io/p/mizuhiki)
+[![Built on QoreChain](https://build.qorechain.io/badge/mizuhiki.svg)](https://build.qorechain.io/p/mizuhiki) [![ci](https://github.com/xaorao/mizuhiki/actions/workflows/ci.yml/badge.svg)](https://github.com/xaorao/mizuhiki/actions/workflows/ci.yml) [![pnpm verify](https://github.com/xaorao/mizuhiki/actions/workflows/verify.yml/badge.svg)](https://github.com/xaorao/mizuhiki/actions/workflows/verify.yml)
 
 ![Mizuhiki: one link for everything private. Aria's page on a phone and the sealed inbox.](docs/mizuhiki.jpg)
 
@@ -11,6 +11,25 @@ Freelancers, lawyers, clinics and families give out one link. Through it people 
 **Demo video (1:42): <https://youtu.be/qeyVT2j-dvs>** · **Overview for judges: [Notion](https://congruous-neighbor-289.notion.site/Mizuhiki-One-link-for-everything-private-427dfbac05cc81d3961bc26a5dc2ebfc)** · **Live: <https://mizuhiki-app.vercel.app>** · Aria's page: <https://mizuhiki-app.vercel.app/@aria> · Product tour: <https://mizuhiki-app.vercel.app/tour> · Proof: <https://mizuhiki-app.vercel.app/onchain>
 
 Runs on the **QoreChain test network** (`qorechain-diana`, EVM chain id 9800). Category: **Encrypted Apps**.
+
+## For judges: each criterion, checked in about a minute
+
+| Criterion                                  | Check it here, in about a minute                                                                                                                                                                                                                                                                                                                                                                                             | Honest limit                                                                                                    |
+| ------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Works as described (25)                    | Open [`/@aria`](https://mizuhiki-app.vercel.app/@aria), press **Message**, seal and send: the receipt says what was sealed and for whom. The whole [two-minute guide](#try-it-in-two-minutes) is an end-to-end test ([`judge.spec.ts`](tests/e2e/specs/judge.spec.ts)).                                                                                                                                                      | The API runs on our own machine behind a tunnel, not on managed hosting.                                        |
+| QoreChain tech, in repo and on chain (25)  | [`/onchain`](https://mizuhiki-app.vercel.app/onchain) reads our three contracts from both QoreChain nodes and compares their code with this build; `pnpm verify` re-checks it all from a terminal with no wallet. Kits: QoreSeal, QoreSign, QoreChain SDK, QoreX ([where each is used](#encrypted-apps-requirements-and-where-each-is-met)).                                                                                 | Testnet only.                                                                                                   |
+| Post-quantum correctness and security (20) | Every contract write goes through [`_authorise`](contracts/src/PqAuth.sol#L68): the key from [`pqcKeyStatus`](contracts/src/PqAuth.sol#L57), the signature through [`pqcVerify`](contracts/src/PqAuth.sol#L75), a deadline and a nonce. The [Q-Day Drill record](apps/web/public/evidence/qday-drill.json): 86 of 86 attacks refused, 0 lost. [A stolen key we published](apps/web/public/evidence/stolen-key.json): try it. | QoreSeal 0.1.0 awaits external review; web delivery means a server that is taken over could serve changed code. |
+| Originality (15)                           | A link-in-bio page where everything sent is sealed to the owner's post-quantum key; capsules that open for chosen people if the owner goes quiet; recovery pieces sealed to trusted contacts. [Product tour](https://mizuhiki-app.vercel.app/tour).                                                                                                                                                                          | We found no other link-in-bio product that does this; we cannot prove none exists.                              |
+| Clarity, UX and documentation (15)         | The [tour](https://mizuhiki-app.vercel.app/tour), this README, [ARCHITECTURE](ARCHITECTURE.md), [THREAT_MODEL](THREAT_MODEL.md), [SECURITY_REVIEW](SECURITY_REVIEW.md). Every screen is tested on a phone and on desktop, with zero console errors.                                                                                                                                                                          | English only.                                                                                                   |
+
+Every post-quantum check in the contracts, by line: the key read with `pqcKeyStatus` ([PqAuth.sol:57](contracts/src/PqAuth.sol#L57)), the
+signature checked with `pqcVerify` ([PqAuth.sol:75](contracts/src/PqAuth.sol#L75)), and the outage probe that keeps capsules closed
+while the precompiles are silent ([PqAuth.sol:47](contracts/src/PqAuth.sol#L47), used at
+[CapsuleVault.sol:295](contracts/src/CapsuleVault.sol#L295) and [:312](contracts/src/CapsuleVault.sol#L312)). `_authorise` is called by
+every signed function: [MizuhikiRegistry](contracts/src/MizuhikiRegistry.sol#L129) (claim, release, primary, card, register, rooms,
+publish), [CapsuleVault](contracts/src/CapsuleVault.sol#L159) (create, guardians, check-in, reject, release now, cancel, request) and
+[AnchorBook](contracts/src/AnchorBook.sol#L33); a room goes only to an account with a registered key
+([MizuhikiRegistry.sol:279](contracts/src/MizuhikiRegistry.sol#L279)).
 
 **Product tour:** 46 screens of the product at work, captured from the running app on testnet, on [`/tour`](https://mizuhiki-app.vercel.app/tour) and in [`apps/web/src/tour/shots`](apps/web/src/tour/shots). **Proof page:** [`/onchain`](https://mizuhiki-app.vercel.app/onchain) reads our contracts, keys and signatures from the chain in your browser.
 
