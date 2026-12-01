@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mizuhiki cover A: split, wordmark and headline left, phone on a wave stage right</title>
+    <link rel="stylesheet" href="cover.css" />
+    <style>
+      body {
+        background:
+          radial-gradient(900px 620px at 8% -8%, var(--sakura) 0, transparent 70%),
+          radial-gradient(760px 560px at 0% 108%, var(--sora) 0, transparent 70%), var(--cream);
+      }
+      .copy {
+        position: absolute;
+        left: 88px;
+        top: 246px;
+        width: 840px;
+      }
+      .copy .wm {
+        --s: 126px;
+      }
+      h1 {
+        margin-top: 36px;
+        font-weight: 900;
+        font-size: 126px;
+        line-height: 1.02;
+        letter-spacing: -0.02em;
+      }
+      h1 em {
+        font-style: normal;
+        color: var(--cord);
+      }
+
+      .panel {
+        --a: #cfe6f6;
+        --b: #b9d9ef;
+        --wave: 150px 75px;
+        position: absolute;
+        left: 968px;
+        top: 52px;
+        width: 592px;
+        height: 790px;
+        border: 9px solid var(--ink);
+        border-radius: 72px;
+        box-shadow: 0 18px 0 var(--ink);
+      }
+      .phone {
+        --w: 470px;
+        left: 1030px;
+        top: 70px;
+        transform: rotate(-5deg);
+        z-index: 2;
+      }
+      .m {
+        width: 276px;
+        left: 826px;
+        top: 424px;
+        z-index: 3;
+      }
+      .hanko {
+        --w: 170px;
+        left: 1392px;
+        top: 540px;
+        transform: rotate(9deg);
+        z-index: 3;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="copy">
+      <div class="wm">
+        <span class="knot" data-part="knot"></span>
+        <span class="word">mizuhiki</span>
+        <span class="kanji" lang="ja">水引</span>
+      </div>
+      <h1>One <em>private</em><br />link.</h1>
+    </div>
+
+    <div class="panel seigaiha"></div>
+    <div class="phone"><img src="assets/aria-phone.png" alt="" /></div>
+    <div class="musubi m" data-part="musubi:normal"></div>
+    <div class="hanko" lang="ja">秘密<br />封</div>
+    <script src="parts.js"></script>
+  </body>
+</html>

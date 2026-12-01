@@ -15,6 +15,8 @@ export default tseslint.config(
       "**/*.config.*",
       "tools/**",
       "**/tools/*.mjs",
+      // Page scripts for the fest cover sources (docs/cover/*.html): plain browser JS, outside every tsconfig.
+      "docs/cover/*.js",
       // A Node helper Foundry runs through ffi (FOUNDRY_PROFILE=realsig); plain ESM, outside every tsconfig.
       "packages/chain/test/ffi/*.mjs",
       "**/playwright-report/**",

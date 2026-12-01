@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mizuhiki cover B: sticker poster on seigaiha waves</title>
+    <link rel="stylesheet" href="cover.css" />
+    <style>
+      body {
+        --a: #ffd9e1;
+        --b: #ffbdcc;
+        --wave: 170px 85px;
+      }
+      .ground {
+        position: absolute;
+        inset: 0;
+      }
+      .card {
+        position: absolute;
+        left: 64px;
+        top: 228px;
+        width: 950px;
+        padding: 44px 56px 50px;
+        background: #fff;
+        border: 9px solid var(--ink);
+        border-radius: 68px;
+        box-shadow: 0 22px 0 var(--ink);
+      }
+      .card .wm {
+        --s: 120px;
+      }
+      h1 {
+        margin-top: 30px;
+        font-weight: 900;
+        font-size: 106px;
+        line-height: 1.04;
+        letter-spacing: -0.02em;
+      }
+      h1 em {
+        font-style: normal;
+        color: var(--cord);
+      }
+      .phone {
+        --w: 470px;
+        left: 1050px;
+        top: 96px;
+        transform: rotate(6deg);
+      }
+      .m {
+        width: 258px;
+        left: 832px;
+        top: 470px;
+      }
+      .hanko {
+        --w: 160px;
+        left: 912px;
+        top: 138px;
+        transform: rotate(-8deg);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="ground seigaiha"></div>
+    <div class="card">
+      <div class="wm">
+        <span class="knot" data-part="knot"></span>
+        <span class="word">mizuhiki</span>
+        <span class="kanji" lang="ja">水引</span>
+      </div>
+      <h1>Sealed before<br />it’s <em>sent.</em></h1>
+    </div>
+    <div class="phone"><img src="assets/aria-phone.png" alt="" /></div>
+    <div class="musubi m" data-part="musubi:happy"></div>
+    <div class="hanko" lang="ja">封</div>
+    <script src="parts.js"></script>
+  </body>
+</html>

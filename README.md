@@ -2,7 +2,7 @@
 
 [![Built on QoreChain](https://build.qorechain.io/badge/mizuhiki.svg)](https://build.qorechain.io/p/mizuhiki) [![ci](https://github.com/xaorao/mizuhiki/actions/workflows/ci.yml/badge.svg)](https://github.com/xaorao/mizuhiki/actions/workflows/ci.yml) [![pnpm verify](https://github.com/xaorao/mizuhiki/actions/workflows/verify.yml/badge.svg)](https://github.com/xaorao/mizuhiki/actions/workflows/verify.yml)
 
-![Mizuhiki: one link for everything private. Aria's page on a phone and the sealed inbox.](docs/mizuhiki.jpg)
+![Mizuhiki: sealed before it's sent. Aria's page on a phone, with Musubi.](docs/mizuhiki.jpg)
 
 **A private link-in-bio page. Everything people send you is sealed in their browser with post-quantum encryption, so only you can open it.**
 

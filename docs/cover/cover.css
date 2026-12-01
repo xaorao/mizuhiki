@@ -1,0 +1,183 @@
+/* Shared by the three cover sources. Tokens come from packages/ui/src/tokens.css; the seigaiha pattern from base.css. */
+@font-face {
+  font-family: Round;
+  font-weight: 900;
+  src: url("../../apps/web/public/fonts/MPLUSRounded1c-Black.ttf");
+}
+@font-face {
+  font-family: Round;
+  font-weight: 700;
+  src: url("../../apps/web/public/fonts/MPLUSRounded1c-Bold.ttf");
+}
+@font-face {
+  font-family: Round;
+  font-weight: 400;
+  src: url("../../apps/web/public/fonts/MPLUSRounded1c-Regular.ttf");
+}
+
+:root {
+  --cream: #fff8ef;
+  --white: #fff;
+  --ink: #2b2340;
+  --ink-muted: #5b4a62;
+  --cord: #e2483d;
+  --cord-deep: #a92a22;
+  --cord-text: #c2300f;
+  --cord-fill: #d63c31;
+  --sakura: #ffd9e1;
+  --sakura-wave: #ffc4d0;
+  --sakura-wave-2: #ffb3c3;
+  --sora: #d3e9f7;
+  --matcha: #dcebc8;
+  --butter: #fff0b8;
+  --sticker: drop-shadow(5px 0 0 #fff) drop-shadow(-5px 0 0 #fff) drop-shadow(0 5px 0 #fff) drop-shadow(0 -5px 0 #fff)
+    drop-shadow(0 22px 24px rgba(90, 20, 60, 0.3));
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html,
+body {
+  width: 1600px;
+  height: 900px;
+}
+body {
+  position: relative;
+  overflow: hidden;
+  font-family: Round, system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--cream);
+}
+
+.seigaiha {
+  background-color: var(--a);
+  background-image:
+    radial-gradient(
+      circle at 100% 150%,
+      var(--a) 24%,
+      var(--b) 24%,
+      var(--b) 28%,
+      var(--a) 28%,
+      var(--a) 36%,
+      var(--b) 36%,
+      var(--b) 40%,
+      transparent 40%,
+      transparent
+    ),
+    radial-gradient(
+      circle at 0 150%,
+      var(--a) 24%,
+      var(--b) 24%,
+      var(--b) 28%,
+      var(--a) 28%,
+      var(--a) 36%,
+      var(--b) 36%,
+      var(--b) 40%,
+      transparent 40%,
+      transparent
+    ),
+    radial-gradient(
+      circle at 50% 100%,
+      var(--b) 10%,
+      var(--a) 10%,
+      var(--a) 23%,
+      var(--b) 23%,
+      var(--b) 30%,
+      var(--a) 30%,
+      var(--a) 43%,
+      var(--b) 43%,
+      var(--b) 50%,
+      var(--a) 50%,
+      var(--a) 63%,
+      var(--b) 63%,
+      var(--b) 71%,
+      transparent 71%,
+      transparent
+    );
+  background-size: var(--wave, 144px 72px);
+}
+
+/* The wordmark: five-loop knot, lowercase "mizuhiki" in the round face, 水引 in cord red (Knot.tsx, Wordmark). */
+.wm {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--s) * 0.1);
+  white-space: nowrap;
+}
+.wm .knot {
+  width: calc(var(--s) * 1.05);
+  height: calc(var(--s) * 1.05);
+  flex: none;
+}
+.wm .word {
+  font-weight: 900;
+  font-size: var(--s);
+  letter-spacing: -0.03em;
+  line-height: 1;
+  color: var(--ink);
+}
+.wm .kanji {
+  font-weight: 900;
+  font-size: calc(var(--s) * 0.58);
+  line-height: 1;
+  color: var(--cord-text);
+  margin-left: calc(var(--s) * 0.06);
+}
+
+/* The phone: the real /@aria page (assets/aria-phone.png) in a sticker frame. */
+.phone {
+  position: absolute;
+  width: var(--w, 400px);
+  aspect-ratio: 390 / 844;
+  border: 10px solid var(--ink);
+  border-radius: 78px;
+  background: #fff;
+  overflow: hidden;
+  box-shadow: 0 18px 0 var(--ink);
+}
+.phone img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top;
+}
+
+.musubi {
+  position: absolute;
+  filter: var(--sticker);
+}
+.musubi svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.hanko {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: var(--w, 170px);
+  height: var(--w, 170px);
+  border-radius: calc(var(--w, 170px) * 0.21);
+  background: var(--cord-fill);
+  color: #fff;
+  border: 7px solid #fff;
+  box-shadow: 0 14px 22px -8px rgba(90, 20, 60, 0.45);
+  font-weight: 900;
+  font-size: calc(var(--w, 170px) * 0.34);
+  line-height: 1.05;
+  text-align: center;
+}
+
+.env {
+  position: absolute;
+  filter: drop-shadow(0 26px 30px rgba(40, 4, 0, 0.3));
+}
+.env svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
