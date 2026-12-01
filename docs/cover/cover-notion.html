@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Mizuhiki cover for Notion: a wide banner whose content survives the page's crop</title>
+    <link rel="stylesheet" href="cover.css" />
+    <style>
+      /* Notion shows a cover as a strip cut from the middle: about 4:1 on a desktop and 2:1 on a phone. Everything
+         that matters sits in the centre band (1500 x 440), so neither crop cuts a word. */
+      body {
+        --a: #ffd9e1;
+        --b: #ffbdcc;
+        --wave: 150px 75px;
+        width: 2000px;
+        height: 800px;
+      }
+      .ground {
+        position: absolute;
+        inset: 0;
+      }
+      .row {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 40px;
+      }
+      .card {
+        padding: 34px 54px 40px;
+        background: #fff;
+        border: 8px solid var(--ink);
+        border-radius: 56px;
+        box-shadow: 0 18px 0 var(--ink);
+      }
+      .card .wm {
+        --s: 88px;
+      }
+      h1 {
+        margin-top: 16px;
+        font-weight: 900;
+        font-size: 84px;
+        line-height: 1.02;
+        letter-spacing: -0.02em;
+        white-space: nowrap;
+      }
+      h1 em {
+        font-style: normal;
+        color: var(--cord);
+      }
+      .row .musubi,
+      .row .hanko {
+        position: relative;
+        left: auto;
+        top: auto;
+        flex: none;
+      }
+      .row .musubi {
+        width: 240px;
+      }
+      .row .hanko {
+        --w: 140px;
+        margin-left: -30px;
+        transform: rotate(-8deg);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="ground seigaiha"></div>
+    <div class="row">
+      <div class="card">
+        <div class="wm">
+          <span class="knot" data-part="knot"></span>
+          <span class="word">mizuhiki</span>
+          <span class="kanji" lang="ja">水引</span>
+        </div>
+        <h1>Sealed before it’s <em>sent.</em></h1>
+      </div>
+      <div class="musubi m" data-part="musubi:happy"></div>
+      <div class="hanko" lang="ja">封</div>
+    </div>
+    <script src="parts.js"></script>
+  </body>
+</html>
