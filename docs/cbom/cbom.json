@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:a2c5ee3e-23bc-5ebe-ae0d-029a9a346ce5",
+  "serialNumber": "urn:uuid:a1326978-b4b3-5568-910c-53920510e812",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-01T07:19:07Z",
@@ -853,13 +853,13 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 350,
+            "line": 444,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 458,
+            "line": 1066,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
@@ -871,13 +871,13 @@
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 449,
+            "line": 453,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 506,
+            "line": 510,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           }
@@ -1218,13 +1218,13 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 217,
+            "line": 264,
             "symbol": "signHybrid(",
             "additionalContext": "the classical half of every native-lane transaction signature"
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 442,
+            "line": 446,
             "symbol": "signHybrid(",
             "additionalContext": "the classical half of every native-lane transaction signature"
           },
@@ -1242,25 +1242,37 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 351,
+            "line": 445,
             "symbol": "privateKeyToAccount(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 358,
+            "line": 452,
             "symbol": ".signMessage(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 505,
+            "line": 740,
+            "symbol": "privateKeyToAccount(",
+            "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
+          },
+          {
+            "location": "tests/testnet/src/qday-drill.live.ts",
+            "line": 742,
+            "symbol": ".signTransaction(",
+            "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
+          },
+          {
+            "location": "tests/testnet/src/qday-drill.live.ts",
+            "line": 1113,
             "symbol": ".signAuthorization(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 480,
+            "line": 484,
             "symbol": "privateKeyToAccount(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
@@ -1320,7 +1332,7 @@
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 400,
+            "line": 404,
             "symbol": "addressFromPublicKey(",
             "additionalContext": "the /judge page and `pnpm verify` derive the published stolen key's address to show it holds only a classical key"
           },
@@ -1531,19 +1543,19 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 460,
+            "line": 1068,
             "symbol": "ed25519.getPublicKey(",
             "additionalContext": "Q-Day Drill attacker: a fresh Ed25519 key tries to link itself to the owner's account; the chain refuses it"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 461,
+            "line": 1069,
             "symbol": "signMessage(m:",
             "additionalContext": "Q-Day Drill attacker: a fresh Ed25519 key tries to link itself to the owner's account; the chain refuses it"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 462,
+            "line": 1070,
             "symbol": "ed25519.sign(",
             "additionalContext": "Q-Day Drill attacker: a fresh Ed25519 key tries to link itself to the owner's account; the chain refuses it"
           }
@@ -2272,7 +2284,7 @@
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 506,
+            "line": 510,
             "symbol": "keccak256(",
             "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
           }
@@ -2485,7 +2497,7 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 217,
+            "line": 264,
             "symbol": "signHybrid(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
@@ -2503,13 +2515,13 @@
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 442,
+            "line": 446,
             "symbol": "signHybrid(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 449,
+            "line": 453,
             "symbol": "pqKeyFromSeed(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
@@ -2551,7 +2563,7 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 147,
+            "line": 179,
             "symbol": "signSiwq(",
             "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
           },
@@ -5399,7 +5411,7 @@
       "version": "0.38.1",
       "purl": "pkg:npm/%40cosmjs/amino@0.38.1",
       "scope": "required",
-      "description": "Cosmos amino signing documents beneath the QoreChain SDK.",
+      "description": "Cosmos amino signing documents beneath the QoreChain SDK; the drill builds Amino JSON sign bytes with it to show the chain refuses that mode. It serialises, it does not sign.",
       "properties": [
         {
           "name": "mizuhiki:source",
@@ -5417,8 +5429,8 @@
       "name": "@cosmjs/amino",
       "version": "0.39.0",
       "purl": "pkg:npm/%40cosmjs/amino@0.39.0",
-      "scope": "required",
-      "description": "Cosmos amino signing documents beneath the QoreChain SDK.",
+      "scope": "optional",
+      "description": "Cosmos amino signing documents beneath the QoreChain SDK; the drill builds Amino JSON sign bytes with it to show the chain refuses that mode. It serialises, it does not sign.",
       "properties": [
         {
           "name": "mizuhiki:source",
@@ -5426,9 +5438,19 @@
         },
         {
           "name": "mizuhiki:dependency",
-          "value": "transitive"
+          "value": "direct"
         }
-      ]
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tests/testnet/src/qday-drill.live.ts",
+            "line": 57,
+            "symbol": "@cosmjs/amino",
+            "additionalContext": "imported here"
+          }
+        ]
+      }
     },
     {
       "type": "library",
@@ -5585,7 +5607,7 @@
         "occurrences": [
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 30,
+            "line": 40,
             "symbol": "@noble/curves/ed25519.js",
             "additionalContext": "imported here"
           }
@@ -6019,7 +6041,7 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 43,
+            "line": 70,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           },
@@ -6312,13 +6334,13 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 41,
+            "line": 68,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 42,
+            "line": 69,
             "symbol": "@qorechain/qoresign/network",
             "additionalContext": "imported here"
           },
@@ -6395,7 +6417,7 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 40,
+            "line": 58,
             "symbol": "@qorechain/sdk",
             "additionalContext": "imported here"
           }
@@ -7195,13 +7217,13 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 31,
+            "line": 41,
             "symbol": "viem",
             "additionalContext": "imported here"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 32,
+            "line": 42,
             "symbol": "viem/accounts",
             "additionalContext": "imported here"
           },
@@ -7361,13 +7383,13 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 350,
+            "line": 444,
             "symbol": "randomBytes(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 458,
+            "line": 1066,
             "symbol": "randomBytes(",
             "additionalContext": "a node:crypto call"
           },
@@ -7397,13 +7419,13 @@
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 449,
+            "line": 453,
             "symbol": "randomBytes(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 506,
+            "line": 510,
             "symbol": "randomBytes(",
             "additionalContext": "a node:crypto call"
           }
@@ -7714,6 +7736,8 @@
         "crypto/protocol/tls/rpc-testnet-2.qore.host:443",
         "crypto/protocol/tls/rpc-testnet.qore.host:443",
         "crypto/protocol/web-push",
+        "lib/npm/@cosmjs/amino@0.38.1",
+        "lib/npm/@cosmjs/amino@0.39.0",
         "lib/npm/@noble/curves@1.9.1",
         "lib/npm/@noble/curves@1.9.7",
         "lib/npm/@noble/curves@2.4.0",

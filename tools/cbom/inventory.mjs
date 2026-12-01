@@ -997,7 +997,11 @@ export const libraries = {
     role: "Cosmos key and hash helpers beneath the QoreChain SDK.",
     provides: ["ecdsa-secp256k1", "sha-256"],
   },
-  "@cosmjs/amino": { role: "Cosmos amino signing documents beneath the QoreChain SDK.", provides: [] },
+  "@cosmjs/amino": {
+    role: "Cosmos amino signing documents beneath the QoreChain SDK; the drill builds Amino JSON sign bytes with it to show the chain refuses that mode. It serialises, it does not sign.",
+    specifiers: ["@cosmjs/amino"],
+    provides: [],
+  },
   "@qorechain/wallet-adapter": {
     role: "QoreChain's official wallet adapter: Keplr and Leap make the classical signature when paying with QOR from an external wallet; the page adds the ML-DSA-87 half.",
     specifiers: ["@qorechain/wallet-adapter"],

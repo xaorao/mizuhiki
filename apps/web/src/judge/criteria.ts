@@ -69,7 +69,7 @@ export const CRITERIA: readonly Criterion[] = [
       { text: "pqcVerify", href: `${REPO}/contracts/src/PqAuth.sol#L75`, code: true },
       ", a deadline and a nonce. The ",
       { text: "Q-Day Drill record", href: "/evidence/qday-drill.json" },
-      ": 86 of 86 attacks refused, 0 lost. ",
+      ": 136 of 136 attempts refused (110 by the post-quantum rule itself), 0 lost. ",
       { text: "A stolen key we published", href: "/evidence/stolen-key.json" },
       ": try it.",
     ],
