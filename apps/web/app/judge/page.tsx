@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Judge } from "@/judge/Judge";
+import { preconnectNodes } from "@/lib/preconnectNodes";
 
 export const metadata: Metadata = {
   title: "Check it yourself · Mizuhiki",
@@ -8,5 +9,6 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
+  preconnectNodes();
   return <Judge />;
 }

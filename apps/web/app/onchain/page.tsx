@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { OnChain } from "@/onchain/OnChain";
+import { preconnectNodes } from "@/lib/preconnectNodes";
 
 export const metadata: Metadata = {
   title: "Proof on QoreChain · Mizuhiki",
@@ -8,5 +9,6 @@ export const metadata: Metadata = {
 };
 
 export default function Page() {
+  preconnectNodes();
   return <OnChain />;
 }

@@ -68,4 +68,42 @@ describe("verifyPage", () => {
     };
     await expect(verifyPage("aria", served(o), down)).rejects.toBeInstanceOf(TypeError);
   });
+  it("asks QoreChain for the owner and for the key together, so a phone waits for one round of answers, not two", async () => {
+    const o = makeOwner();
+    const real = chainFor(o);
+    const started: string[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    const reads: PageChainReads = {
+      assertOwnsName: async (n, a) => {
+        started.push("owner");
+        await gate;
+        return real.assertOwnsName(n, a);
+      },
+      pqKey: async (a) => {
+        started.push("key");
+        await gate;
+        return real.pqKey(a);
+      },
+    };
+    const done = verifyPage("aria", served(o), reads);
+    // Neither answer is in yet, and both reads have gone out.
+    await Promise.resolve();
+    expect(started.sort()).toEqual(["key", "owner"]);
+    release();
+    expect((await done).name).toBe("aria");
+  });
+
+  it("says the same thing as before when both reads fail: the owner first, then the key, and no unhandled rejection", async () => {
+    const o = makeOwner();
+    const reads: PageChainReads = {
+      assertOwnsName: () => Promise.reject(new Error("This name belongs to someone else.")),
+      pqKey: () => Promise.reject(new TypeError("fetch failed")),
+    };
+    await expect(verifyPage("aria", served(o), reads)).rejects.toThrow("belongs to someone else");
+    const keyDown: PageChainReads = { assertOwnsName: () => Promise.resolve(), pqKey: reads.pqKey };
+    await expect(verifyPage("aria", served(o), keyDown)).rejects.toBeInstanceOf(TypeError);
+  });
 });

@@ -151,29 +151,14 @@ export async function resolveServed(
         `Mizuhiki's server sent something that is not a page for @${name}, so nothing was sent.`,
       );
 
-    // 2. The name and the signature, against QoreChain.
-    let manifest: Manifest;
-    try {
-      manifest = await verifyPage(name, served, chain);
-    } catch (e) {
-      if (e instanceof Error && !(e as { code?: unknown }).code && e.name === "Error")
-        throw new SendError("refused", `${e.message} Nothing was sent.`, "nothing", { cause: e });
-      throw e;
-    }
+    // 2 to 4 each ask QoreChain something the others do not wait for, so they go out together (on a phone the nodes'
+    // answers come in rounds, and one after another these were seven of them). What is reported is what would have been
+    // if they had run in order: the page's own check first, then the floor, then the card and the keys.
     const address = served.registry.owner;
-
-    // 3. Not older than the floor the owner recorded.
-    if (manifest.version < (await chain.pageFloor(address)).version)
-      throw new SendError(
-        "retry",
-        "Mizuhiki's server sent an older copy of this page than the one its owner last recorded on QoreChain, so nothing was sent. Try again in a minute.",
-      );
-
-    // 4. The card and the keys.
-    let card: RecipientCard | null = served.card ?? null;
-    if (!card) {
+    const cardOf = async (): Promise<RecipientCard> => {
+      if (served.card) return served.card;
       try {
-        card = (await api.get<{ card: RecipientCard }>(`/cards/${address}`, reqOpts)).card;
+        return (await api.get<{ card: RecipientCard }>(`/cards/${address}`, reqOpts)).card;
       } catch (e) {
         if (e instanceof ApiError && e.status === 404)
           throw new SendError(
@@ -184,8 +169,33 @@ export async function resolveServed(
           );
         throw e;
       }
+    };
+    const [verified, floor, keys] = await Promise.allSettled([
+      verifyPage(name, served, chain),
+      chain.pageFloor(address),
+      cardOf().then((card) => chain.resolveOwner(address, card)),
+    ]);
+
+    // 2. The name and the signature, against QoreChain.
+    if (verified.status === "rejected") {
+      const e: unknown = verified.reason;
+      if (e instanceof Error && !(e as { code?: unknown }).code && e.name === "Error")
+        throw new SendError("refused", `${e.message} Nothing was sent.`, "nothing", { cause: e });
+      throw e;
     }
-    const { recipient, check } = await chain.resolveOwner(address, card);
+    const manifest: Manifest = verified.value;
+
+    // 3. Not older than the floor the owner recorded.
+    if (floor.status === "rejected") throw floor.reason;
+    if (manifest.version < floor.value.version)
+      throw new SendError(
+        "retry",
+        "Mizuhiki's server sent an older copy of this page than the one its owner last recorded on QoreChain, so nothing was sent. Try again in a minute.",
+      );
+
+    // 4. The card and the keys.
+    if (keys.status === "rejected") throw keys.reason;
+    const { recipient, check } = keys.value;
 
     // The owner's message block says whether they take messages and files here at all.
     const blocks: Block[] = Array.isArray(manifest.blocks) ? manifest.blocks : [];
