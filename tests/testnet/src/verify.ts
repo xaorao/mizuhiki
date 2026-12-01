@@ -315,7 +315,7 @@ async function contractCall(label: string, hash: string, evmTx: Hex, contract: A
     const call = decodeFunctionData({ abi: ABIS, data: tx.input });
     if (call.functionName !== fn || !SIGNED.has(call.functionName))
       return { fail: `it called ${call.functionName}, not the signed ${fn}` };
-    const actsFor = String(call.args?.[0]);
+    const actsFor = String(call.args[0]);
     if (actsFor.toLowerCase() !== parseAddress(account).hex.toLowerCase())
       return { fail: `it acts for ${actsFor}, not ${account}` };
     return `block ${t.height}, ${fn} for ${short(actsFor)}, accepted by ${short(contract)}, which verified that account's ML-DSA-87 signature`;
