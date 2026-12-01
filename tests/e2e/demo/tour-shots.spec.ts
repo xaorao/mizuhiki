@@ -8,9 +8,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Browser, BrowserContext, Locator, Page } from "@playwright/test";
-import { personaPhrase } from "@mizuhiki/testnet";
+import { DENOMS } from "@mizuhiki/chain";
+import { personaPhrase, topUp } from "@mizuhiki/testnet";
 import { test, expect } from "../specs/fixtures";
-import { restoreInBrowser } from "../specs/owner";
+import { API, restoreInBrowser } from "../specs/owner";
 
 const ROOT = resolve(import.meta.dirname, "../../..");
 const OUT = process.env.TOUR_PNG_DIR ?? resolve(ROOT, "var/tour-png");
@@ -67,6 +68,44 @@ async function shot(page: Page, name: string, target?: Locator) {
       },
     });
   } else await page.screenshot({ path: `${OUT}/${name}.png`, animations: "disabled" });
+}
+/**
+ * A long section cut to the part worth showing: from one element's top edge (default: the section's own) to another's
+ * (default: the section's bottom). The width stays the section's, so it frames like the other screens.
+ */
+async function shotSpan(page: Page, name: string, section: Locator, from?: Locator, to?: Locator) {
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(700);
+  await section.scrollIntoViewIfNeeded();
+  const abs = async (l: Locator) => {
+    const b = await l.boundingBox();
+    if (!b) throw new Error(`${name}: nothing to capture`);
+    return { ...b, y: b.y + (await page.evaluate(() => scrollY)) };
+  };
+  const box = await abs(section);
+  const m = 28;
+  // Starting at a heading inside the section, stay close to it so the edge of the box above is not in the frame.
+  const top = from ? (await abs(from)).y - 12 : box.y - m;
+  const bottom = to ? (await abs(to)).y - m / 2 : box.y + box.height + m;
+  await page.screenshot({
+    path: `${OUT}/${name}.png`,
+    animations: "disabled",
+    fullPage: true,
+    clip: {
+      x: Math.max(0, box.x - m),
+      y: Math.max(0, top),
+      width: box.width + 2 * m,
+      height: bottom - Math.max(0, top),
+    },
+  });
+}
+/** The explorer links inside a screen, kept in var/tour.json: the tour page cites the transactions it shows. */
+async function recordTx(scope: Locator, key: string) {
+  const hrefs = await scope
+    .locator("a[href*='/tx/']")
+    .evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
+  const hashes = [...new Set(hrefs.map((h) => /\/tx\/([0-9A-Fa-f]{64})/.exec(h)?.[1]?.toUpperCase()).filter(Boolean))];
+  if (hashes.length) mark(key, hashes.join(","));
 }
 const nav = (page: Page, label: string) =>
   page.getByRole("link", { name: label }).filter({ visible: true }).first().click();
@@ -139,7 +178,9 @@ test("0 aria's client intake form gets its real choices", async ({ browser }) =>
       await b.getByLabel(`Choice ${i + 1}`, { exact: true }).fill(label);
     }
   }
-  await aria.getByRole("button", { name: /Publish changes/ }).click();
+  // A form that already carries these choices (as the live one does) has nothing to publish: the button stays off.
+  const publish = aria.getByRole("button", { name: /Publish changes/ });
+  if (await publish.isEnabled()) await publish.click();
   await expect(aria.getByText("Published", { exact: true }).first()).toBeVisible({ timeout: 120_000 });
   await aria.context().close();
   mark("intakeChoices");
@@ -217,6 +258,7 @@ test("3 paying with a sealed note", async ({ browser }) => {
     timeout: 180_000,
   });
   await shot(v, "pay-3-paid");
+  await recordTx(v.getByRole("dialog", { name: "Paid Aria" }), "payTx");
   await v.context().close();
   mark("pay");
 });
@@ -252,16 +294,17 @@ test("4 the shop: buy, the seller's device seals it, the buyer opens it", async 
     mark("shopRef", ref);
     await v.waitForTimeout(1500);
     await shot(v, "shop-4-waiting");
+    await recordTx(v.locator("body"), "shopTx");
   }
   // The seller's open dashboard seals the key to the buyer.
   const aria = await as(browser, "demo-aria");
   await nav(aria, "Shop");
   await aria.getByRole("tab", { name: /Sales/ }).click();
   await expect
-    .poll(
-      async () => ((await (await fetch(`http://127.0.0.1:4000/orders/${ref}`)).json()) as { status: string }).status,
-      { timeout: 300_000, intervals: [3000] },
-    )
+    .poll(async () => ((await (await fetch(`${API}/orders/${ref}`)).json()) as { status: string }).status, {
+      timeout: 300_000,
+      intervals: [3000],
+    })
     .toBe("delivered");
   await aria.reload();
   await ownerReady(aria);
@@ -336,6 +379,7 @@ test("5 an invoice: sent sealed, paid from the inbox, marked paid from the chain
       timeout: 180_000,
     });
     await shot(v, "invoice-4-paid");
+    await recordTx(v.getByRole("dialog", { name: "Paid Aria" }), "invoiceTx");
     await v.context().close();
     mark("invoice");
   }
@@ -434,6 +478,8 @@ test("6 a form and a file request from the page", async ({ browser }) => {
     await shot(v, "request-1-upload");
     await sheet.getByRole("button", { name: "Seal and send" }).click();
     await expect(v.getByRole("dialog", { name: /Sealed for/ })).toBeVisible({ timeout: 180_000 });
+    // The receipt now also names the block both nodes agreed at, so it needs a taller window to show "Upload more files".
+    await v.setViewportSize({ width: 1440, height: 1040 });
     await shot(v, "request-2-sealed");
     mark("request");
   }
@@ -483,6 +529,14 @@ test("7 rooms, passes and capsules", async ({ browser }) => {
   await mila.getByRole("tab", { name: /Shared with me/ }).click();
   await mila.locator(`a[href="/app/passes/${s.pass}"]`).click();
   await expect(mila.getByText(/@aria/).first()).toBeVisible({ timeout: 60_000 });
+  // The pass opens what it covers from two QoreChain nodes first: wait for the list, not the skeleton.
+  await expect(
+    mila
+      .locator("section")
+      .filter({ has: mila.getByRole("heading", { name: "What this pass covers" }) })
+      .getByRole("button")
+      .first(),
+  ).toBeVisible({ timeout: 90_000 });
   await shot(mila, "pass-2-accountant");
   await mila.context().close();
   const rohan = await as(browser, "demo-rohan");
@@ -568,8 +622,22 @@ test("9 sign-up, with no faucet", async ({ browser }) => {
   await page.getByLabel("Device passphrase").fill(PASS);
   await page.getByLabel("Type it again").fill(PASS);
   await page.getByRole("button", { name: "Lock and continue" }).click();
-  await expect(page.getByText(/^Mizuhiki sent you 0\.2 test QOR/)).toBeVisible({ timeout: 180_000 });
+  // Mizuhiki's starter test QOR is capped per network per day. When the day's grant is spent the screen shows the new
+  // address and waits for test QOR from anywhere, as the faucet would; the demo then sends it from the dev wallet.
+  const spent = page.getByText("This network has had its starter test QOR for today");
+  const firstTx = page.locator("a[href*='/tx/']").first();
+  await expect(firstTx.or(spent).first()).toBeVisible({ timeout: 180_000 });
+  if (await spent.isVisible()) {
+    const text = (await page.locator("body").innerText()).replace(/\s+/g, "");
+    const address = /qor1[0-9a-z]{38}/.exec(text)?.[0];
+    if (!address) throw new Error("sign-up: the faucet notice shows no address");
+    await topUp(address, DENOMS.QOR.denom, 300_000n, "tour-signup");
+  }
+  // The first finished step carries its transaction link: the screen the tour shows is one with a real step done.
+  await expect(firstTx).toBeVisible({ timeout: 240_000 });
+  await page.waitForTimeout(1500);
   await shot(page, "signup-4-onchain");
+  await recordTx(page.locator("body"), "signupTx");
   await expect(page.getByRole("heading", { name: "Your page is live" })).toBeVisible({ timeout: 300_000 });
   await shot(page, "signup-5-live");
   await page.context().close();
@@ -588,6 +656,14 @@ test("10 on chain: keys, contracts and the Q-Day Drill", async ({ browser }) => 
       .filter({ has: page.getByRole("heading", { name: re }) })
       .first();
   await shot(page, "chain-1-contracts", section(/^Our contracts$/));
+  // The live attack suite: its head and the attacks sent as transactions, then the refusals before any block and
+  // the honest steps around them.
+  const attacks = section(/^Our contracts, attacked on chain$/);
+  const unsent = attacks.getByRole("heading", { name: "Attacks refused before any block" });
+  await expect(attacks.getByText(/checks passed/)).toBeVisible();
+  await expect(attacks.getByText(/Refused by the contract/).first()).toBeVisible({ timeout: 120_000 });
+  await shotSpan(page, "chain-5-attacks", attacks, undefined, unsent);
+  await shotSpan(page, "chain-6-controls", attacks, unsent);
   await shot(page, "chain-2-keys", section(/keys of @aria/i));
   await shot(page, "chain-3-signatures", section(/Signatures you can check yourself/));
   await shot(page, "chain-4-drill", section(/A stolen classical key cannot act/));

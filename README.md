@@ -12,7 +12,7 @@ Freelancers, lawyers, clinics and families give out one link. Through it people 
 
 Runs on the **QoreChain test network** (`qorechain-diana`, EVM chain id 9800). Category: **Encrypted Apps**.
 
-**Product tour:** 46 screens of the product at work, captured from the running app on testnet, on [`/tour`](https://mizuhiki-app.vercel.app/tour) and in [`apps/web/src/tour/shots`](apps/web/src/tour/shots). **Proof page:** [`/onchain`](https://mizuhiki-app.vercel.app/onchain) reads our contracts, keys and signatures from the chain in your browser.
+**Product tour:** 48 screens of the product at work, captured from the running app on testnet, on [`/tour`](https://mizuhiki-app.vercel.app/tour) and in [`apps/web/src/tour/shots`](apps/web/src/tour/shots). **Proof page:** [`/onchain`](https://mizuhiki-app.vercel.app/onchain) reads our contracts, keys and signatures from the chain in your browser.
 
 ## Why it exists
 
