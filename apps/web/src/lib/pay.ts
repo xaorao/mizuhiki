@@ -248,9 +248,10 @@ const NETWORK_NAMES: Record<string, string> = { "qorechain-vladi": "mainnet", "q
 
 /**
  * QoreX signs only on the network selected in the wallet, and a page cannot switch it ("QoreX: chain
- * qorechain-diana does not match the active network qorechain-vladi"). Say what to do, in the wallet's terms. QoreX
- * 0.4.2 keeps its testnet switch in Developer mode, which opens after seven taps on the version number at the bottom
- * of the wallet (checked in the shipped extension).
+ * qorechain-diana does not match the active network qorechain-vladi"). Say what to do, in the wallet's terms. A page
+ * cannot tell the app's browser from the extension, so the words give both ways: the extension (0.4.2, checked in the
+ * shipped one) keeps its testnet switch in Developer mode, which opens after seven taps on the version number at the
+ * bottom of the wallet; the phone app has Settings, "Use testnet (developers)" (QoreX docs, testnet-features).
  */
 export function qorexNetworkMismatch(message: string, then = "pay again. No money moved."): string | null {
   const m = /does not match the active network ([\w-]+)/i.exec(message);
@@ -259,9 +260,9 @@ export function qorexNetworkMismatch(message: string, then = "pay again. No mone
   const wanted = NETWORK_NAMES[NETWORK.chainId] ?? NETWORK.chainId;
   const how =
     wanted === "testnet"
-      ? "In QoreX, tap the version number at the bottom 7 times, choose “Switch to testnet (diana)”,"
-      : `Switch QoreX to ${wanted},`;
-  return `QoreX is on QoreChain ${active}, and this page uses ${wanted}. ${how} then ${then}`;
+      ? "In the QoreX app, open Settings and turn on “Use testnet (developers)”; in the extension, tap the version number at the bottom 7 times and choose “Switch to testnet (diana)”."
+      : `Switch QoreX to ${wanted}.`;
+  return `QoreX is on QoreChain ${active}, and this page uses ${wanted}. ${how} Then ${then}`;
 }
 
 export function asFailure(e: unknown): PayFailure {

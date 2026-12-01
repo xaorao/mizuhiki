@@ -180,7 +180,7 @@ test("pay: QoreX left on mainnet is refused with how to switch; after switching,
   await expect(p.getByText(/Not paid$/)).toBeVisible({ timeout: 60_000 });
   await expect(
     p.getByText(
-      "QoreX is on QoreChain mainnet, and this page uses testnet. In QoreX, tap the version number at the bottom 7 times, choose \u201cSwitch to testnet (diana)\u201d, then pay again. No money moved.",
+      "QoreX is on QoreChain mainnet, and this page uses testnet. In the QoreX app, open Settings and turn on \u201cUse testnet (developers)\u201d; in the extension, tap the version number at the bottom 7 times and choose \u201cSwitch to testnet (diana)\u201d. Then pay again. No money moved.",
     ),
   ).toBeVisible();
   await p.screenshot({ path: info.outputPath("qorex-wrong-network.png") });

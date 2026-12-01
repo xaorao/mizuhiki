@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:a2c5ee3e-23bc-5ebe-ae0d-029a9a346ce5",
+  "serialNumber": "urn:uuid:615957c0-cbbe-5d07-8a63-f1605fd726bc",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-01T07:19:07Z",
@@ -1307,6 +1307,18 @@
             "additionalContext": "the classical half of the Sign In With QoreChain signature"
           },
           {
+            "location": "tests/testnet/src/watch-setup.ts",
+            "line": 48,
+            "symbol": "signSiwq(",
+            "additionalContext": "the classical half of the Sign In With QoreChain signature"
+          },
+          {
+            "location": "tests/testnet/src/watch.ts",
+            "line": 223,
+            "symbol": "signSiwq(",
+            "additionalContext": "the classical half of the Sign In With QoreChain signature"
+          },
+          {
             "location": "tests/testnet/src/stolen-key.ts",
             "line": 45,
             "symbol": "addressFromPublicKey(",
@@ -2275,6 +2287,12 @@
             "line": 506,
             "symbol": "keccak256(",
             "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
+          },
+          {
+            "location": "tests/testnet/src/watch.ts",
+            "line": 174,
+            "symbol": "keccak256(",
+            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
           }
         ]
       },
@@ -2552,6 +2570,18 @@
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
             "line": 147,
+            "symbol": "signSiwq(",
+            "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
+          },
+          {
+            "location": "tests/testnet/src/watch-setup.ts",
+            "line": 48,
+            "symbol": "signSiwq(",
+            "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
+          },
+          {
+            "location": "tests/testnet/src/watch.ts",
+            "line": 223,
             "symbol": "signSiwq(",
             "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
           },
@@ -3427,6 +3457,12 @@
             "line": 26,
             "symbol": "createHash(\"sha256\")",
             "additionalContext": "a checksum of each applied migration file"
+          },
+          {
+            "location": "tests/testnet/src/watch.ts",
+            "line": 79,
+            "symbol": "createHash(\"sha256\")",
+            "additionalContext": "the live watcher checks that the bytes the API stored for a sealed message hash to the id that was sealed"
           },
           {
             "location": "apps/web/src/inbox/model.ts",
@@ -6345,6 +6381,18 @@
             "line": 50,
             "symbol": "@qorechain/qoresign/network",
             "additionalContext": "imported here"
+          },
+          {
+            "location": "tests/testnet/src/watch-setup.ts",
+            "line": 13,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "tests/testnet/src/watch.ts",
+            "line": 35,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
           }
         ]
       }
@@ -7228,6 +7276,12 @@
             "line": 38,
             "symbol": "viem",
             "additionalContext": "imported here"
+          },
+          {
+            "location": "tests/testnet/src/watch.ts",
+            "line": 34,
+            "symbol": "viem",
+            "additionalContext": "imported here"
           }
         ]
       }
@@ -7405,6 +7459,12 @@
             "location": "tests/testnet/src/verify.ts",
             "line": 506,
             "symbol": "randomBytes(",
+            "additionalContext": "a node:crypto call"
+          },
+          {
+            "location": "tests/testnet/src/watch.ts",
+            "line": 79,
+            "symbol": "createHash(",
             "additionalContext": "a node:crypto call"
           }
         ]

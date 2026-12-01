@@ -385,6 +385,9 @@ importers:
       '@mizuhiki/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@mizuhiki/send':
+        specifier: workspace:*
+        version: link:../../packages/send
       '@noble/curves':
         specifier: 2.4.0
         version: 2.4.0
