@@ -36,7 +36,7 @@ export function LateFonts() {
     let timer: number | undefined;
     const check = () => {
       timer = undefined;
-      if (loaded || !needsRestFonts(document.body.textContent ?? "")) return;
+      if (loaded || !needsRestFonts(document.body.textContent)) return;
       loaded = true;
       observer.disconnect();
       void import("../../app/fonts-jp-rest.css");

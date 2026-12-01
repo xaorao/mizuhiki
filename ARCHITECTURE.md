@@ -1096,6 +1096,41 @@ data-name="aria">` (or `data-mizuhiki-send="aria"` on the owner's own link), no 
   holds, the envelope opened with the persona's key and the file decrypted, Done and Escape closing with focus
   returned, the slider and the owner's own link, a name nobody holds, a name that cannot be one, the frame's headers.
 
+## 8r. Measured on a mid-range phone (Win plan W2.5)
+
+How it is measured: `tests/e2e/specs/perf.ts` puts a Pixel 7 profile on a page through the DevTools protocol (4x CPU
+slowdown, 150 ms round trip, 1.6 Mbps down and 750 Kbps up, the Lighthouse mobile constants) and injects the reference
+web-vitals library (the copy Next.js ships). Budgets are enforced by `tests/e2e/specs/perf.spec.ts` on a production
+build only (`pnpm test:e2e:prod`; a dev server's numbers say nothing about what a person gets) and printed by
+`tests/e2e/tools/vitals-report.ts`.
+
+Budgets: LCP 2.5 s, FCP 1.8 s, CLS 0.1, INP 200 ms and 300 ms of blocking time on every public page, cold cache. Each
+journey step has a target (what a person should get) and an enforced limit (the measured worst case with a margin);
+a step over its target is reported on every run. Sign-up, first send, first open and pay are timed from the tap to the
+result on screen, with the chain's two public nodes answering for real.
+
+What the first measurement found, and what changed: every page waited for one 810 KB stylesheet (203 KB on the wire)
+holding the 872 font-face rules of the two Japanese brand fonts, so FCP and LCP sat at 2.3 to 2.7 s on every page, text
+pages included. `tools/font-split.mjs` now splits it: the part every page loads is 50 KB (2.4 KB on the wire) and holds the
+Latin slices and the characters Mizuhiki's own copy uses; the rest loads when a page first shows another script
+(`LateFonts.tsx`). The page shell set its relay, capsule store and consent hooks through modules that load viem, the
+contract tables and the signing libraries, so a legal page shipped them: those settings now live in
+`packages/chain/src/hooks.ts`, which imports nothing, and the recovery-phrase helpers moved out of the key-derivation
+module. The proof pages' reads of owner and signing key, and a sender's checks of the page, the floor and the card, no
+longer wait for one another (the refusals come in the same order as before).
+
+Not met, and why: a visitor's first send is "page ready to write" in about 7 s and "sealed, stored, receipt" in 8 to 9 s
+on this profile. About 4.6 s of the first is the page's scripts arriving at 1.6 Mbps (the route carries about 550 KB
+of compressed script: the verification code needs viem, the post-quantum libraries and the QoreChain SDK), then the
+trust protocol's rounds against the two nodes, each needing the one before (head block, its hash, then the query at
+that block). Cutting the first needs less script on the public page (splitting the chain library so the SDK and the
+wallet adapters load only for a payer) or a read that does not need the head round first; cutting the second needs a
+decision about how long a recent check may be reused, which is a security decision, not a performance one.
+
+Limits of the numbers: CPU slowdown does not slow WebCrypto or work done off the main thread (the passphrase
+key stretching is faster here than on a phone); 4x on an M-series laptop is a mid-range phone only roughly; the local
+server speaks HTTP/1.1 with gzip, a hosted one HTTP/2 with brotli (fewer bytes, one handshake more).
+
 ## 9. Sources behind the facts used here
 
 - QoreSign 0.2.0 source: `repos/qoresign/packages/ts/src` (`sign.ts`, `message.ts`, `network.ts`, `siwq.ts`).

@@ -53,7 +53,9 @@ const OWNER_SCREENS = [
 
 async function scan(page: Page) {
   const r = await new AxeBuilder({ page }).withTags(TAGS).analyze();
-  return r.violations.map((v) => `${v.id} (${v.impact}) x${v.nodes.length}: ${v.nodes[0]?.target.join(" ") ?? ""}`);
+  return r.violations.map(
+    (v) => `${v.id} (${String(v.impact)}) x${v.nodes.length}: ${v.nodes[0]?.target.join(" ") ?? ""}`,
+  );
 }
 
 async function settleScreen(page: Page) {
@@ -169,8 +171,8 @@ async function tabOrder(page: Page, max = 80) {
         el.getAttribute("title") ||
         el.tagName;
       return {
-        key: `${el.tagName}|${(label ?? "").trim().slice(0, 40)}|${Math.round(r.top)}|${Math.round(r.left)}`,
-        name: `${el.tagName.toLowerCase()} ${(label ?? "").trim().replace(/\s+/g, " ").slice(0, 40)}`,
+        key: `${el.tagName}|${label.trim().slice(0, 40)}|${Math.round(r.top)}|${Math.round(r.left)}`,
+        name: `${el.tagName.toLowerCase()} ${label.trim().replace(/\s+/g, " ").slice(0, 40)}`,
         ring,
         visible: r.width > 0 && r.height > 0,
       };

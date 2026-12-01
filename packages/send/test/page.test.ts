@@ -103,7 +103,7 @@ describe("verifyPage", () => {
       pqKey: () => Promise.reject(new TypeError("fetch failed")),
     };
     await expect(verifyPage("aria", served(o), reads)).rejects.toThrow("belongs to someone else");
-    const keyDown: PageChainReads = { assertOwnsName: () => Promise.resolve(), pqKey: reads.pqKey };
+    const keyDown: PageChainReads = { assertOwnsName: () => Promise.resolve(), pqKey: () => reads.pqKey("") };
     await expect(verifyPage("aria", served(o), keyDown)).rejects.toBeInstanceOf(TypeError);
   });
 });

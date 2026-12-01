@@ -40,7 +40,6 @@ const MessageSheet = dynamic(() => import("./MessageSheet").then((m) => m.Messag
 const PaySheet = dynamic(() => import("./PaySheet").then((m) => m.PaySheet), { ssr: false });
 const RoomSheet = dynamic(() => import("./RoomSheet").then((m) => m.RoomSheet), { ssr: false });
 import { useRouter } from "next/navigation";
-import { pendingNotesFor, retryPending } from "@/lib/pay";
 import { ShopBlockView } from "@/shop/buyer/ShopBlocks";
 import { useShop } from "@/shop/buyer/parts";
 import s from "./public.module.css";
@@ -203,12 +202,16 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
     ) : undefined;
 
   // A sealed payment note that did not reach the owner earlier is kept on this device; offer it again.
-  const [pendingNotes, setPendingNotes] = useState<Awaited<ReturnType<typeof pendingNotesFor>>>([]);
+  // The payment code (wallets, swaps) loads once the page has been checked, not with it.
+  const [pendingNotes, setPendingNotes] = useState<
+    Awaited<ReturnType<(typeof import("@/lib/pay"))["pendingNotesFor"]>>
+  >([]);
   const [resending, setResending] = useState(false);
   const toastPending = useToast();
   useEffect(() => {
-    void pendingNotesFor(registry.owner).then(setPendingNotes, () => undefined);
-  }, [registry.owner, open.kind]);
+    if (verify.state !== "ok") return;
+    void import("@/lib/pay").then((m) => m.pendingNotesFor(registry.owner)).then(setPendingNotes, () => undefined);
+  }, [registry.owner, open.kind, verify.state]);
 
   if (verify.state === "unreachable")
     return (
@@ -302,9 +305,10 @@ export function PublicPage({ name, record, card, registry, deepLink }: PublicPag
                   busy={resending}
                   onClick={() => {
                     setResending(true);
-                    void Promise.allSettled(pendingNotes.map((p) => retryPending(p)))
-                      .then(async (r) => {
-                        const left = await pendingNotesFor(registry.owner);
+                    void import("@/lib/pay")
+                      .then(async (pay) => {
+                        const r = await Promise.allSettled(pendingNotes.map((p) => pay.retryPending(p)));
+                        const left = await pay.pendingNotesFor(registry.owner);
                         setPendingNotes(left);
                         toastPending.show(
                           r.every((x) => x.status === "fulfilled")
