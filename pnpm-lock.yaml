@@ -342,6 +342,9 @@ importers:
 
   tests/testnet:
     dependencies:
+      '@cosmjs/amino':
+        specifier: 0.39.0
+        version: 0.39.0
       '@mizuhiki/chain':
         specifier: workspace:*
         version: link:../../packages/chain

@@ -16,6 +16,7 @@
     "cutover:v2": "tsx src/cutover-v2.ts"
   },
   "dependencies": {
+    "@cosmjs/amino": "0.39.0",
     "@mizuhiki/chain": "workspace:*",
     "@mizuhiki/core": "workspace:*",
     "@mizuhiki/db": "workspace:*",
