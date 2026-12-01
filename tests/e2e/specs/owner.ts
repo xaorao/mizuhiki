@@ -39,6 +39,11 @@ export async function apiToken(p: {
     .token;
 }
 
+/** Publish a persona's recipient card on the API, so a shop can seal an order to it. */
+export async function publishCard(p: ReadyPersona): Promise<void> {
+  await call("/cards", { method: "PUT", body: { card: p.card }, token: await apiToken(p) });
+}
+
 /** A persona with a published page (version bumps on each call so the page is fresh). */
 export async function ensureOwner(label: string, name: string): Promise<ReadyPersona & { name: string }> {
   const p = await ensurePersona(label, { name });

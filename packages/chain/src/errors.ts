@@ -86,6 +86,21 @@ export function explainRefusal(
   if ((codespace === "sdk" && code === 5) || l.includes("insufficient funds")) {
     return { code: "NO_FUNDS", message: shortfall(log) };
   }
+  // The swap pool's own refusals (x/amm, codespace "amm"; texts from the chain's error registry).
+  if (/slippage tolerance exceeded/.test(l))
+    return {
+      code: "REFUSED",
+      message:
+        "The swap price moved past the most you agreed to pay, so the payment was stopped. Nothing was sent. Review it again for the new price.",
+    };
+  if (/price impact exceeds|swap price impact/.test(l))
+    return { code: "REFUSED", message: "That is more than the swap pool can take at once. Nothing was sent." };
+  if (/insufficient liquidity/.test(l))
+    return { code: "REFUSED", message: "The swap pool does not hold enough dollars for that. Nothing was sent." };
+  if (/pool is paused/.test(l))
+    return { code: "REFUSED", message: "The swap pool is paused right now. Nothing was sent." };
+  if (/pool not found/.test(l))
+    return { code: "REFUSED", message: "The swap pool for this payment was not found. Nothing was sent." };
   if (l.includes("not found") && l.includes("account")) {
     return {
       code: "NO_ACCOUNT",

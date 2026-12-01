@@ -24,21 +24,34 @@ import { formatAmount, type ShopToken } from "@mizuhiki/core";
 import { denomBySymbol, explorerTx, fromBaseUnits } from "@mizuhiki/chain";
 import { useAccount } from "@/account/AccountProvider";
 import {
+  EXT_NAMES,
   PayFailure,
+  PriceMoved,
+  confirmExt,
+  confirmSwap,
+  extProvider,
+  payWithExt,
   payWithMizuhiki,
   payWithQorex,
   qorex,
+  reviewExt,
   reviewMizuhiki,
+  reviewSwap,
+  type ExtLink,
+  type ExtWalletId,
+  type PayReview,
   type PayStage,
   type PreparedPayment,
 } from "@/lib/pay";
+import { swapLines } from "@/lib/swapLines";
+import { ExtWalletGate } from "@/public/ExtWalletGate";
 import { orderPayment, reportTx, type OrderView } from "../engine";
 import { rememberOrder, rememberTx } from "./store";
 import s from "./buyer.module.css";
 import { useHere } from "@/lib/useClient";
 import { failureText, PAY_UNKNOWN_TEXT } from "@/lib/failure";
 
-export type BuyMethod = "qorex" | "mizuhiki" | "manual";
+export type BuyMethod = "qorex" | "mizuhiki" | "swap" | "manual" | ExtWalletId;
 
 /** A stand-in payment with the real amount and a memo of the real length, for the fee estimate before the order exists. */
 function estimateFor(token: ShopToken, units: bigint, part: "now" | "rest"): PreparedPayment | null {
@@ -82,11 +95,14 @@ export function PayPanel({
   const acct = useAccount();
   const here = useHere();
   const [hasQorex, setHasQorex] = useState(false);
+  // Keplr and Leap, when installed, and the account ready to pay (its keys live only in this panel).
+  const [exts, setExts] = useState<ExtWalletId[]>([]);
+  const [link, setLink] = useState<ExtLink | null>(null);
   const myAddr = acct.account?.owner.address ?? "";
   const self = myAddr === seller;
   const mzkReady = acct.status === "unlocked" && !!acct.account && !self;
   const [method, setMethod] = useState<BuyMethod | null>(null);
-  const [fee, setFee] = useState<{ fee: bigint | null; problem: string | null } | "checking" | null>(null);
+  const [fee, setFee] = useState<PayReview | "checking" | null>(null);
   const [phase, setPhase] = useState<"idle" | "sending" | "failed">("idle");
   const [steps, setSteps] = useState<SealStep[]>([]);
   const [failure, setFailure] = useState<{
@@ -108,10 +124,14 @@ export function PayPanel({
     };
   }, []);
 
-  // QoreX injects itself after load; look twice.
+  // QoreX, Keplr and Leap inject themselves after load; look twice.
   useEffect(() => {
-    setHasQorex(!!qorex());
-    const t = setTimeout(() => setHasQorex(!!qorex()), 700);
+    const look = () => {
+      setHasQorex(!!qorex());
+      setExts((["keplr", "leap"] as const).filter((id) => !!extProvider(id)));
+    };
+    look();
+    const t = setTimeout(look, 700);
     return () => clearTimeout(t);
   }, []);
   // A sensible default: the wallet that is ready here.
@@ -124,13 +144,29 @@ export function PayPanel({
   // The Mizuhiki wallet: balance and the simulated fee, before anything is placed.
   const estimate = useMemo(() => estimateFor(token, units, part), [token, units, part]);
   useEffect(() => {
-    if (method !== "mizuhiki" || !mzkReady || !acct.account || !estimate || free) {
+    const viaExt = method === "keplr" || method === "leap";
+    const account = acct.account;
+    const review =
+      !estimate || free
+        ? null
+        : viaExt
+          ? link && link.id === method
+            ? reviewExt(link, seller, estimate)
+            : null
+          : !mzkReady || !account
+            ? null
+            : method === "swap"
+              ? reviewSwap(account, seller, estimate)
+              : method === "mizuhiki"
+                ? reviewMizuhiki(account, seller, estimate)
+                : null;
+    if (!review) {
       setFee(null);
       return;
     }
     const life = { alive: true };
     setFee("checking");
-    reviewMizuhiki(acct.account, seller, estimate).then(
+    review.then(
       (r) => life.alive && setFee(r),
       (e: unknown) =>
         life.alive && setFee({ fee: null, problem: failureText(e, "The network fee could not be worked out.") }),
@@ -138,7 +174,7 @@ export function PayPanel({
     return () => {
       life.alive = false;
     };
-  }, [method, mzkReady, acct.account, estimate, seller, free]);
+  }, [method, mzkReady, acct.account, estimate, seller, free, link]);
 
   const total = formatAmount(units, token);
   const ready =
@@ -146,7 +182,18 @@ export function PayPanel({
     (free ||
       (method === "qorex" && hasQorex) ||
       method === "manual" ||
-      (method === "mizuhiki" && mzkReady && fee !== "checking" && fee !== null && !fee.problem));
+      ((method === "mizuhiki" || method === "swap") &&
+        mzkReady &&
+        fee !== "checking" &&
+        fee !== null &&
+        !fee.problem &&
+        fee.fee !== null) ||
+      ((method === "keplr" || method === "leap") &&
+        link?.id === method &&
+        fee !== "checking" &&
+        fee !== null &&
+        !fee.problem &&
+        fee.fee !== null));
 
   const pay = async () => {
     if (!ready) return;
@@ -157,7 +204,14 @@ export function PayPanel({
         : [
             {
               k: "signing" as const,
-              label: method === "qorex" ? "Waiting for you in QoreX" : "Signing with your post-quantum key",
+              label:
+                method === "qorex"
+                  ? "Waiting for you in QoreX"
+                  : method === "keplr" || method === "leap"
+                    ? `Checking the price, waiting for you in ${EXT_NAMES[method]}`
+                    : method === "swap"
+                      ? "Checking the price, signing the swap and payment"
+                      : "Signing with your post-quantum key",
             },
             { k: "submitted" as const, label: "Submitted to QoreChain" },
             { k: "confirmed" as const, label: "Confirmed on QoreChain" },
@@ -215,17 +269,30 @@ export function PayPanel({
       };
       let r;
       if (method === "qorex") r = await payWithQorex(common);
-      else {
+      else if ((method === "keplr" || method === "leap") && link) {
+        const shown = typeof fee === "object" && fee ? fee.swap : null;
+        const plan = await confirmExt(link, placed.payTo, p, shown ?? null);
+        r = await payWithExt({ ...common, link, swap: plan });
+      } else {
         if (!acct.account) throw new PayFailure("Unlock your Mizuhiki wallet first. No money moved.", "no");
-        const check = await reviewMizuhiki(acct.account, placed.payTo, p);
-        if (check.problem) throw new PayFailure(check.problem, "no");
-        r = await payWithMizuhiki({ ...common, account: acct.account });
+        if (method === "swap") {
+          const shown = typeof fee === "object" && fee ? fee.swap : null;
+          if (!shown) throw new PayFailure("The swap was not worked out yet. Nothing was sent.", "no");
+          // The price is asked again; a swap that now needs more than the limit shown stops here (confirmSwap).
+          const plan = await confirmSwap(acct.account, placed.payTo, p, shown);
+          r = await payWithMizuhiki({ ...common, account: acct.account, swap: plan });
+        } else {
+          const check = await reviewMizuhiki(acct.account, placed.payTo, p);
+          if (check.problem) throw new PayFailure(check.problem, "no");
+          r = await payWithMizuhiki({ ...common, account: acct.account });
+        }
       }
       rememberTx(placed.ref, sellerName, r.txHash);
       setSteps(order.map((o) => ({ label: o.label, state: "done" })));
       await reportTx(placed.ref, r.txHash).catch(() => undefined);
       if (alive.current) onPaid(placed, r.txHash);
     } catch (e) {
+      if (e instanceof PriceMoved) setFee(e.review);
       const f = e instanceof PayFailure ? e : new PayFailure(PAY_UNKNOWN_TEXT, "unknown", sentHash);
       setFailure({
         title: f.moved === "unknown" ? "Not confirmed yet" : "Not paid",
@@ -246,7 +313,7 @@ export function PayPanel({
     try {
       await acct.unlock(pass);
       setPass("");
-      setMethod("mizuhiki");
+      setMethod((m) => (m === "swap" ? "swap" : "mizuhiki"));
     } catch (e) {
       setUnlockErr(failureText(e, "That passphrase did not unlock this device."));
     } finally {
@@ -286,6 +353,35 @@ export function PayPanel({
             icon={<Icon name="key" />}
             tone="sakura"
           />
+          {token === "fUSD" ? (
+            <ChoiceCard
+              selected={method === "swap"}
+              onSelect={() => setMethod("swap")}
+              title="Pay with QOR"
+              detail={
+                self
+                  ? "This is your own shop."
+                  : acct.status === "none"
+                    ? "Needs a Mizuhiki account on this device."
+                    : `Swaps your test QOR into the dollars due and pays, in one signed step.${mzkReady ? "" : " Unlock Mizuhiki first."}`
+              }
+              icon={<Icon name="refresh" />}
+              tone="matcha"
+            />
+          ) : null}
+          {exts.map((id) => (
+            <ChoiceCard
+              key={id}
+              selected={method === id}
+              onSelect={() => setMethod(id)}
+              title={`Pay with ${EXT_NAMES[id]}`}
+              detail={`${EXT_NAMES[id]} signs it. ${
+                token === "fUSD" ? "Swaps QOR into the dollars due if the account has none. " : ""
+              }Needs a one-time post-quantum setup.`}
+              icon={<Icon name="wallet" />}
+              tone="fuji"
+            />
+          ))}
           {allowManual ? (
             <ChoiceCard
               selected={method === "manual"}
@@ -299,7 +395,7 @@ export function PayPanel({
         </div>
       )}
 
-      {method === "mizuhiki" && acct.status === "locked" && !self ? (
+      {(method === "mizuhiki" || method === "swap") && acct.status === "locked" && !self ? (
         <form
           className={s.unlockRow}
           onSubmit={(e) => {
@@ -320,7 +416,10 @@ export function PayPanel({
           </Button>
         </form>
       ) : null}
-      {method === "mizuhiki" && acct.status === "none" ? (
+      {(method === "keplr" || method === "leap") && link?.id !== method ? (
+        <ExtWalletGate key={method} id={method} onReady={setLink} />
+      ) : null}
+      {(method === "mizuhiki" || method === "swap") && acct.status === "none" ? (
         <p className={s.fine}>
           No Mizuhiki account on this device. Pay with QoreX or send it yourself, or{" "}
           <Link href={`/login?next=${encodeURIComponent(here)}`}>log in</Link>.
@@ -332,16 +431,29 @@ export function PayPanel({
           <dt>Token</dt>
           <dd>{token === "fUSD" ? "fUSD (test dollars)" : "QOR (test)"} on QoreChain testnet</dd>
         </div>
+        {typeof fee === "object" && fee?.swap && (method === "swap" || fee.swap.buy > 0n)
+          ? swapLines(fee.swap).map((l) => (
+              <div key={l.term}>
+                <dt>{l.term}</dt>
+                <dd>
+                  {l.value}
+                  {l.note ? <small className={s.sumNote}>{l.note}</small> : null}
+                </dd>
+              </div>
+            ))
+          : null}
         {free ? null : (
           <div>
             <dt>Network fee</dt>
             <dd>
-              {method === "mizuhiki"
+              {method === "mizuhiki" || method === "swap" || method === "keplr" || method === "leap"
                 ? fee === "checking"
                   ? "Working it out…"
                   : fee && fee.fee !== null
                     ? `About ${fromBaseUnits(fee.fee, 6)} QOR, paid by you`
-                    : "Shown once your wallet is unlocked"
+                    : method === "keplr" || method === "leap"
+                      ? "Shown once the wallet is connected"
+                      : "Shown once your wallet is unlocked"
                 : method === "qorex"
                   ? "QoreX shows it before you approve"
                   : method === "manual"
@@ -356,8 +468,16 @@ export function PayPanel({
         </div>
       </dl>
 
-      {method === "mizuhiki" && fee && fee !== "checking" && fee.problem ? (
+      {(method === "mizuhiki" || method === "swap" || method === "keplr" || method === "leap") &&
+      fee &&
+      fee !== "checking" &&
+      fee.problem ? (
         <p className={s.problem}>{fee.problem}</p>
+      ) : null}
+      {method === "mizuhiki" && fee && fee !== "checking" && fee.swapHint ? (
+        <Button variant="line" icon="refresh" onClick={() => setMethod("swap")}>
+          Pay with QOR instead
+        </Button>
       ) : null}
       {blocked ? (
         <p className={s.blocked}>
@@ -374,7 +494,16 @@ export function PayPanel({
         disabled={!ready}
         onClick={() => void pay()}
       >
-        {free ? "Get it" : method === "manual" ? `Continue to pay ${total}` : `Pay ${total}`}
+        {free
+          ? "Get it"
+          : method === "manual"
+            ? `Continue to pay ${total}`
+            : (method === "swap" || method === "keplr" || method === "leap") &&
+                typeof fee === "object" &&
+                fee?.swap &&
+                fee.swap.buy > 0n
+              ? `Swap and pay ${total}`
+              : `Pay ${total}`}
       </Button>
 
       <Sheet
