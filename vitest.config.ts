@@ -15,6 +15,7 @@ export default defineConfig({
             "packages/*/test/**/*.test.ts",
             "services/*/test/unit/**/*.test.ts",
             "apps/web/test/unit/**/*.test.ts",
+            "tools/test/**/*.test.mjs",
           ],
           environment: "node",
           testTimeout: 60_000,
