@@ -727,3 +727,32 @@ describe("shop: protections", () => {
     ).resolves.toHaveProperty("envelope");
   }, 240_000);
 });
+
+describe("shop: unpaid orders only limit what is scarce", () => {
+  it("one address may hold three unpaid orders of a limited product, but any number where nothing is limited", async () => {
+    const body: Content = {
+      v: 1,
+      pages: [{ id: "pageone", title: "Notes", blocks: [{ t: "text", text: "Thanks." }] }],
+    };
+    const open = await publishProduct({ slug: "open-edition" }, body);
+    const limited = await publishProduct(
+      { slug: "limited-edition", limits: { maxSales: 50, quantity: false, showSales: false } },
+      body,
+    );
+    // Start from no live holds for this seller (earlier tests and earlier runs leave unpaid orders for an hour).
+    const sqlc = (await import("postgres")).default(DB);
+    await sqlc`update orders set expires_at = now() - interval '1 minute' where seller = ${seller.address} and status = 'awaiting'`;
+    await sqlc.end();
+    const place = (p: Published) =>
+      app.inject({ method: "POST", url: "/orders", payload: { request: request([line(p)]) } });
+    // Nothing is limited: people sharing one network address never stop each other buying.
+    for (let i = 0; i < 5; i++) expect((await place(open)).statusCode).toBe(201);
+    // Stock is limited: the fourth unpaid order from the same address is refused, with nothing stored.
+    for (let i = 0; i < 3; i++) expect((await place(limited)).statusCode).toBe(201);
+    const fourth = await place(limited);
+    expect(fourth.statusCode).toBe(429);
+    expect(fourth.json<{ error: { code: string } }>().error.code).toBe("TOO_MANY_HOLDS");
+    // And the open edition still sells to that address.
+    expect((await place(open)).statusCode).toBe(201);
+  });
+});

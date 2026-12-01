@@ -739,14 +739,17 @@ export const shopRoutes =
         throw e;
       }
       // Stock, version caps and call slots: count live orders (paid, or unpaid and still held).
+      let scarce = r.lines.some((l) => !!l.slot);
       for (const line of r.lines) {
         const row = rows.find((p) => p.id === line.productId);
         const view = row ? await publicView(row) : null;
         const def = row ? recordOf(row) : null;
         if (!view || !def) continue;
+        if (view.left !== null) scarce = true;
         if (view.left !== null && view.left < line.quantity)
           return fail(reply, 409, "SOLD_OUT", `“${def.title}” is sold out. Nothing was charged.`, "nothing-stored");
         const vl = line.versionId ? view.versionsLeft[line.versionId] : null;
+        if (vl !== null && vl !== undefined) scarce = true;
         if (vl !== null && vl !== undefined && vl < line.quantity)
           return fail(
             reply,
@@ -756,19 +759,23 @@ export const shopRoutes =
             "nothing-stored",
           );
       }
-      // Unpaid orders hold stock and call slots; one network address may hold only a few at a time per seller.
-      const holdBy = sha256Hex(utf8(`mzk:hold:${req.ip}`));
-      const [holding] = await db
-        .select({ n: sql<number>`count(*)::int` })
-        .from(orders)
-        .where(
-          and(
-            eq(orders.seller, r.seller),
-            eq(orders.holdBy, holdBy),
-            eq(orders.status, "awaiting"),
-            gt(orders.expiresAt, new Date()),
-          ),
-        );
+      // Unpaid orders hold stock and call slots; one network address may hold only a few at a time per seller. An order
+      // that holds nothing scarce (no stock limit, no version cap, no call slot) takes nothing from anyone, so it is not
+      // limited: people sharing one address (an office, a phone network) never stop each other buying.
+      const holdBy = scarce ? sha256Hex(utf8(`mzk:hold:${req.ip}`)) : null;
+      const [holding] = !holdBy
+        ? [{ n: 0 }]
+        : await db
+            .select({ n: sql<number>`count(*)::int` })
+            .from(orders)
+            .where(
+              and(
+                eq(orders.seller, r.seller),
+                eq(orders.holdBy, holdBy),
+                eq(orders.status, "awaiting"),
+                gt(orders.expiresAt, new Date()),
+              ),
+            );
       if ((holding?.n ?? 0) >= MAX_HOLDS)
         return fail(
           reply,
