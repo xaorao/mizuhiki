@@ -294,7 +294,7 @@ export async function bringUpToDate(a: Tokened, p: PassView): Promise<{ added: n
     if (have.has(row.source)) continue;
     const purpose = purposeFor(row);
     if (!purpose) continue;
-    const bytes = await api.bytes(`/blobs/${row.envelope}`);
+    const bytes = await api.blob(row.envelope);
     if (passKeys) {
       try {
         openItem({ purpose, envelope: bytes, keys: passKeys });
@@ -328,7 +328,7 @@ export async function bringUpToDate(a: Tokened, p: PassView): Promise<{ added: n
       const t = Date.parse(rec.sentAt);
       if (t < w.from || t >= w.until || have.has(`invoice:${rec.id}`)) continue;
       try {
-        const copy = openPrivate(a, rec.id, await api.bytes(`/blobs/${rec.privateEnvelope}`));
+        const copy = openPrivate(a, rec.id, await api.blob(rec.privateEnvelope));
         todo.push({
           source: `invoice:${rec.id}`,
           kind: "invoice",
@@ -368,7 +368,7 @@ export async function addItemToPass(
 ): Promise<void> {
   const purpose = purposeFor(row);
   if (!purpose) throw new PassError("This kind of item cannot be shared with a pass.");
-  const plain = openItem({ purpose, envelope: await api.bytes(`/blobs/${row.envelope}`), keys: a.keys.seal });
+  const plain = openItem({ purpose, envelope: await api.blob(row.envelope), keys: a.keys.seal });
   await sealCopies(a, p, [
     { source: row.hash, kind: row.kind, ref: row.ref, at: row.at, item: JSON.parse(fromUtf8(plain)) },
   ]);
@@ -386,7 +386,7 @@ export async function passSecret(a: Account, p: PassView): Promise<Record<string
   if (!p.keyEnvelope) return null;
   const plain = openItem({
     purpose: Purpose.pass(p.id),
-    envelope: await api.bytes(`/blobs/${p.keyEnvelope}`),
+    envelope: await api.blob(p.keyEnvelope),
     keys: a.keys.seal,
     context: "key",
   });
@@ -410,7 +410,7 @@ export async function openPassItems(a: Tokened, p: PassView): Promise<PassItem[]
     try {
       const plain = openItem({
         purpose: Purpose.pass(p.id),
-        envelope: await api.bytes(`/blobs/${r.envelope}`),
+        envelope: await api.blob(r.envelope),
         keys: a.keys.seal,
         context: r.source,
       });
@@ -467,7 +467,7 @@ export async function openPassProduct(a: Account, p: PassView): Promise<Content 
   if (typeof s?.key !== "string" || typeof s.content !== "string") return null;
   const scope = p.invite.body.scope;
   if (scope.kind !== "product") return null;
-  return openContent(fromBase64Url(s.key), scope.productId, await api.bytes(`/blobs/${s.content}`));
+  return openContent(fromBase64Url(s.key), scope.productId, await api.blob(s.content));
 }
 
 /** A form's questions, for labelling answers the holder opens; checked against the owner's key on chain. */

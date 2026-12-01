@@ -71,7 +71,7 @@ export function FormEditor({ id }: { id: string }) {
         const { forms } = await api.get<{ forms: FormRow[] }>("/owner/forms", { token: t });
         const row = forms.find((f) => f.id === id);
         if (!row?.draftEnvelope) throw new Error("This form does not exist, or it is not yours.");
-        const d = openDraft(account, id, await api.bytes(`/blobs/${row.draftEnvelope}`));
+        const d = openDraft(account, id, await api.blob(row.draftEnvelope));
         setDef(d);
         if (row.published && ownerName) {
           const served = await api

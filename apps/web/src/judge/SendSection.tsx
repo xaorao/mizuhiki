@@ -29,7 +29,7 @@ interface Sent {
 const bits = (n: number) => n.toFixed(2);
 
 function Stored({ sent, aria }: { sent: Sent; aria: Served }) {
-  const read = useCallback(() => api.bytes(`/blobs/${sent.result.hash}`), [sent.result.hash]);
+  const read = useCallback(() => api.blob(sent.result.hash), [sent.result.hash]);
   const [attempt, setAttempt] = useState(0);
   const st = useRead(read, attempt);
   const url = `${API_URL}/blobs/${sent.result.hash}`;

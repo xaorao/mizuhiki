@@ -116,7 +116,7 @@ describe("what the visitor's browser sends", () => {
     stubFetch(() => new Uint8Array([1, 2, 3, 4]));
     await expect(
       openServedReply(link, { hash: "a".repeat(64), at: new Date().toISOString(), sig: {} as Signed<ReplySignature> }),
-    ).rejects.toThrow(/other than the sealed reply/);
+    ).rejects.toThrow(/other than the sealed (reply|item)/);
   });
 
   it("refuses a reply whose signature names another account, another reply or another status, before asking any node", async () => {

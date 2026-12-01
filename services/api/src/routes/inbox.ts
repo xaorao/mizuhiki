@@ -260,13 +260,20 @@ export const inboxRoutes =
         .where(and(eq(envelopes.hash, hash), eq(envelopes.owner, owner)))
         .returning({ hash: envelopes.hash });
       if (r.length === 0) return fail(reply, 404, "NOT_FOUND", "That item is not in your inbox.");
-      // The first time the owner opens an anonymous message that has a status link, that is recorded (and shown to the
-      // sender only if the owner allows it). Marking it unread again never takes it back: it was opened.
+      // The first time the owner opens an anonymous message that has a status link, that is recorded, but only while
+      // the owner lets senders see opens: turning the setting on later never reveals opens from before. Marking it
+      // unread again never takes it back: it was opened.
       if (b.data.read === true)
         await db
           .update(replyStatus)
           .set({ openedAt: sql`coalesce(${replyStatus.openedAt}, now())` })
-          .where(and(eq(replyStatus.envelope, hash), eq(replyStatus.owner, owner)));
+          .where(
+            and(
+              eq(replyStatus.envelope, hash),
+              eq(replyStatus.owner, owner),
+              sql`exists (select 1 from accounts where accounts.address = ${owner} and accounts.show_opened)`,
+            ),
+          );
       return { ok: true };
     });
 

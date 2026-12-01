@@ -54,7 +54,7 @@ export function InvoicePublic({ id }: { id: string }) {
         if (!pq.registered || !pq.publicKey || !pq.possessionProven) throw new Error("sig");
         const body = verifyRecord(served.sig, { kind: "invoice", signer: served.owner, pqPublicKey: pq.publicKey });
         if (body.id !== id || body.envelope !== served.envelope) throw new Error("sig");
-        const env = await api.bytes(`/blobs/${served.envelope}`);
+        const env = await api.blob(served.envelope);
         const { sha256Hex } = await import("@mizuhiki/core");
         if (sha256Hex(env) !== served.envelope) throw new Error("sig");
         const doc = openWithLink(id, frag.number, frag.seed, env);

@@ -79,7 +79,7 @@ export function SnapshotView({ hash }: { hash: string }) {
         return;
       }
       try {
-        const env = await api.bytes(`/blobs/${hash}`, { signal: ctrl.signal });
+        const env = await api.blob(hash, { signal: ctrl.signal });
         setLoad({ s: "ok", snap: openSnapshot(hash, env, frag.seed, frag.formId), meta });
       } catch (e) {
         if (ctrl.signal.aborted) return;

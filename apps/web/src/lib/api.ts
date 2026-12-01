@@ -3,6 +3,7 @@
  * whose message says what happened to the person's data first.
  */
 import { configureFinishedCapsules, configureRelay } from "@mizuhiki/chain";
+import { MizuhikiError, sha256Hex } from "@mizuhiki/core";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:4000";
 
@@ -92,6 +93,20 @@ export const api = {
   patch: <T>(path: string, body: unknown, o: ApiOpts = {}) => request<T>("PATCH", path, body, o),
   del: <T>(path: string, o: ApiOpts = {}, body?: unknown) => request<T>("DELETE", path, body, o),
   bytes: (path: string, o: ApiOpts = {}) => request<Uint8Array>("GET", path, undefined, o, true),
+  /**
+   * A sealed blob by its content address. Refused unless its SHA-256 is the hash asked for: a server that answers with
+   * other bytes under a hash (to make the owner's knot and digits vouch for a swapped item) is caught here, everywhere.
+   */
+  blob: async (hash: string, o: ApiOpts = {}): Promise<Uint8Array> => {
+    const bytes = await request<Uint8Array>("GET", `/blobs/${hash}`, undefined, o, true);
+    if (sha256Hex(bytes) !== hash.toLowerCase())
+      throw new MizuhikiError(
+        "TAMPERED",
+        "Our server sent something other than the sealed item asked for. Nothing was opened.",
+        { dataState: "unreadable-here" },
+      );
+    return bytes;
+  },
 };
 
 export const mediaUrl = (hash: string): string => `${API_URL}/media/${hash}`;

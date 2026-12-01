@@ -447,9 +447,7 @@ export async function setFormReader(
     if (on && rest.length >= 10) throw new Error("This form already has 10 readers. Remove one first.");
     return on ? [...rest, reader] : rest;
   };
-  const draft = r.draftEnvelope
-    ? openDraft(account, formId, await api.bytes(`/blobs/${r.draftEnvelope}`))
-    : r.record?.body;
+  const draft = r.draftEnvelope ? openDraft(account, formId, await api.blob(r.draftEnvelope)) : r.record?.body;
   if (!draft) throw new Error("This form could not be opened on this device.");
   const nextDraft: FormDef = { ...draft, readers: change(draft.readers) };
   const d = sealDraft(account, nextDraft);

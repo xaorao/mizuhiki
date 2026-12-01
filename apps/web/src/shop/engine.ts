@@ -226,7 +226,7 @@ export function sealDraft(account: Account, d: ProductDraft): { envelope: Uint8A
 }
 
 export async function openDraft(account: Account, p: OwnerProduct): Promise<ProductDraft> {
-  const env = await api.bytes(`/blobs/${p.draftEnvelope}`);
+  const env = await api.blob(p.draftEnvelope);
   const d = JSON.parse(
     fromUtf8(openItem({ purpose: Purpose.product(p.id), envelope: env, keys: account.keys.seal, context: "draft" })),
   ) as ProductDraft;
@@ -697,14 +697,14 @@ export async function openPurchase(
   defs: Map<string, ProductDef>,
 ): Promise<OpenedPurchase> {
   if (!o.delivery) throw new Error("This purchase has not been sealed to you yet.");
-  const env = await api.bytes(`/blobs/${o.delivery}`);
+  const env = await api.blob(o.delivery);
   const d = readDelivery(openItem({ chainId: CHAIN_ID, purpose: Purpose.order(o.ref), envelope: env, keys: seal }));
   if (d.ref !== o.ref) throw new Error("This delivery belongs to another order.");
   const products: OpenedPurchase["products"] = [];
   for (const k of d.keys) {
     const def = defs.get(k.productId);
     if (!def) continue;
-    const content = k.content ? await openContent(k.key, k.productId, await api.bytes(`/blobs/${k.content}`)) : null;
+    const content = k.content ? await openContent(k.key, k.productId, await api.blob(k.content)) : null;
     products.push({ def, content });
   }
   return { ref: o.ref, products };

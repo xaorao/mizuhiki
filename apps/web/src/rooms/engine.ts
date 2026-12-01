@@ -207,7 +207,7 @@ const BLOB_CACHE_MAX = 600;
 export function blobBytes(hash: string): Promise<Uint8Array> {
   let p = blobCache.get(hash);
   if (!p) {
-    p = api.bytes(`/blobs/${hash}`);
+    p = api.blob(hash);
     p.catch(() => blobCache.delete(hash));
     blobCache.set(hash, p);
     if (blobCache.size > BLOB_CACHE_MAX) {

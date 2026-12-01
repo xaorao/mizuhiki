@@ -182,7 +182,7 @@ export function FileItem({ f, onProve }: { f: FileFacts; onProve?: (() => void) 
     try {
       const parts = await decryptFile({
         facts: f,
-        fetchChunk: (h) => api.bytes(`/blobs/${h}`),
+        fetchChunk: (h) => api.blob(h),
         onProgress: (d, t) => setState({ s: "busy", p: d / Math.max(1, t) }),
       });
       const url = URL.createObjectURL(new Blob(parts as BlobPart[], { type: f.type || "application/octet-stream" }));

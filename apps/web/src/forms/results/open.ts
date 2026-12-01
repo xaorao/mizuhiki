@@ -85,7 +85,7 @@ export async function openResponses(args: {
       const item = list[next++];
       if (!item || signal.aborted) return;
       try {
-        const env = await api.bytes(`/blobs/${item.hash}`, { signal });
+        const env = await api.blob(item.hash, { signal });
         if (sha256Hex(env) !== item.hash) throw new Error("hash");
         const plain = openItem({ purpose: Purpose.form(formId), envelope: env, keys: account.keys.seal });
         opened.push({

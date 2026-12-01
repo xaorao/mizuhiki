@@ -108,7 +108,7 @@ export async function openRowWith(
   if (!row.envelope) throw new Error("This item has no sealed part.");
   const purpose = purposeFor(row);
   if (!purpose) throw new Error("This kind of item opens in its own section.");
-  const bytes = await api.bytes(`/blobs/${row.envelope}`);
+  const bytes = await api.blob(row.envelope);
   return parseOpened(row, purpose, openItem({ purpose, envelope: bytes, keys }));
 }
 

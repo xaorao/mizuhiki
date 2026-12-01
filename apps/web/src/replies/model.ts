@@ -86,7 +86,7 @@ export async function openServedReply(
   link: { seed: Uint8Array; owner: string; id: string },
   r: ServedStatus["replies"][number],
 ): Promise<OpenedReply> {
-  const bytes = await api.bytes(`/blobs/${r.hash}`);
+  const bytes = await api.blob(r.hash);
   if (sha256Hex(bytes) !== r.hash) throw new Error("The server sent something other than the sealed reply.");
   const plain = JSON.parse(
     fromUtf8(openItem({ purpose: Purpose.reply(link.id), envelope: bytes, keys: replyKeys(link.seed) })),
@@ -192,7 +192,7 @@ export async function ownReplies(
   );
   return Promise.all(
     replies.map(async (r) => {
-      const bytes = await api.bytes(`/blobs/${r.hash}`);
+      const bytes = await api.blob(r.hash);
       const plain = JSON.parse(
         fromUtf8(openItem({ purpose: Purpose.reply(id), envelope: bytes, keys: account.keys.seal })),
       ) as ReplyPayload;

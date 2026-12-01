@@ -38,7 +38,7 @@ export function useInvoices(account: Account, token: () => Promise<string>) {
       const loaded = await Promise.all(
         invoices.map(async (rec): Promise<Loaded> => {
           try {
-            const env = await api.bytes(`/blobs/${rec.privateEnvelope}`);
+            const env = await api.blob(rec.privateEnvelope);
             return { rec, copy: openPrivate(account, rec.id, env) };
           } catch {
             return { rec, copy: null, error: "This invoice could not be opened on this device." };

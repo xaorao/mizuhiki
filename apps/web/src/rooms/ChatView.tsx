@@ -882,7 +882,7 @@ function FileBody({ facts }: { facts: FileFacts }) {
     try {
       const parts = await decryptFile({
         facts,
-        fetchChunk: (h) => api.bytes(`/blobs/${h}`),
+        fetchChunk: (h) => api.blob(h),
         onProgress: (d, t) => setBusy(d / Math.max(1, t)),
       });
       const href = URL.createObjectURL(

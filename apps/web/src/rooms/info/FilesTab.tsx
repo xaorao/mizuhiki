@@ -60,7 +60,7 @@ function Viewer({
     try {
       const parts = await decryptFile({
         facts: f.facts,
-        fetchChunk: (h) => api.bytes(`/blobs/${h}`),
+        fetchChunk: (h) => api.blob(h),
         onProgress: (d, t) => setProgress(d / Math.max(1, t)),
       });
       return URL.createObjectURL(new Blob(parts as BlobPart[], { type: f.facts.type || "application/octet-stream" }));

@@ -72,7 +72,7 @@ export function useSealedPhoto(facts: FileFacts | null | undefined): string | un
     let alive = true;
     let p = photoCache.get(id);
     if (!p) {
-      p = decryptFile({ facts, fetchChunk: (h) => api.bytes(`/blobs/${h}`) })
+      p = decryptFile({ facts, fetchChunk: (h) => api.blob(h) })
         .then((parts) => URL.createObjectURL(new Blob(parts as BlobPart[], { type: facts.type })))
         .catch(() => {
           photoCache.delete(id);

@@ -49,7 +49,7 @@ export async function readSelfNote<T>(args: {
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
   for (const n of mine) {
     try {
-      const env = await api.bytes(`/blobs/${n.hash}`);
+      const env = await api.blob(n.hash);
       const doc = JSON.parse(
         fromUtf8(
           openItem({

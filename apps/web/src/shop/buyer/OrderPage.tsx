@@ -801,7 +801,7 @@ function FileCard({ f }: { f: FileFacts }) {
       try {
         const parts = await decryptFile({
           facts: f,
-          fetchChunk: (h) => api.bytes(`/blobs/${h}`),
+          fetchChunk: (h) => api.blob(h),
           onProgress: (d, t) => setSt({ s: "busy", p: d / Math.max(1, t) }),
         });
         url = URL.createObjectURL(new Blob(parts as BlobPart[], { type: f.type || "application/octet-stream" }));

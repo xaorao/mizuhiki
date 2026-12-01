@@ -148,21 +148,16 @@ export const replyRoutes =
             "The signature is for a different reply. Nothing was sent.",
             "nothing-stored",
           );
-        const [{ n } = { n: 0 }] = await db
-          .select({ n: sql<number>`count(*)::int` })
-          .from(replyMessages)
-          .where(eq(replyMessages.idHash, st.idHash));
-        if (n >= MAX_REPLIES)
-          return fail(
-            reply,
-            409,
-            "TOO_MANY",
-            `One message takes up to ${MAX_REPLIES} replies. Nothing was sent.`,
-            "nothing-stored",
-          );
         const until = new Date(Date.now() + retentionMs());
         await ctx.blobs.put(bytes);
         const at = await db.transaction(async (tx) => {
+          // Count under a lock on the status, so replies sent at the same moment cannot pass the cap together.
+          await tx.execute(sql`select 1 from reply_status where id_hash = ${st.idHash} for update`);
+          const [{ n } = { n: 0 }] = await tx
+            .select({ n: sql<number>`count(*)::int` })
+            .from(replyMessages)
+            .where(eq(replyMessages.idHash, st.idHash));
+          if (n >= MAX_REPLIES) return null;
           await tx.insert(blobs).values({ hash: replyHash, size: bytes.length }).onConflictDoNothing();
           // The owner keeps the sealed reply, like every sealed copy they hold, until the visitor's link would expire.
           await hold(tx, [replyHash], owner, `reply:${st.idHash}`, until);
@@ -175,12 +170,21 @@ export const replyRoutes =
           await tx
             .update(replyStatus)
             .set({
-              openedAt: sql`coalesce(${replyStatus.openedAt}, now())`,
+              // Answering means it was opened; recorded only while the owner lets senders see opens.
+              openedAt: sql`case when exists (select 1 from accounts where accounts.address = ${owner} and accounts.show_opened) then coalesce(${replyStatus.openedAt}, now()) else ${replyStatus.openedAt} end`,
               expiresAt: sql`greatest(${replyStatus.expiresAt}, ${until.toISOString()}::timestamptz)`,
             })
             .where(eq(replyStatus.idHash, st.idHash));
           return row?.at ?? new Date();
         });
+        if (!at)
+          return fail(
+            reply,
+            409,
+            "TOO_MANY",
+            `One message takes up to ${MAX_REPLIES} replies. Nothing was sent.`,
+            "nothing-stored",
+          );
         return { hash: replyHash, at: at.toISOString() };
       },
     );

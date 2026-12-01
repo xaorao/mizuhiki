@@ -133,7 +133,7 @@ export type ExportStep = { label: string; done: number; total: number };
 const safe = (s: string) => s.replace(/[^A-Za-z0-9._ -]+/g, "_").slice(0, 80) || "file";
 
 async function fileBytes(f: FileFacts): Promise<Uint8Array> {
-  const parts = await decryptFile({ facts: f, fetchChunk: (h) => api.bytes(`/blobs/${h}`) });
+  const parts = await decryptFile({ facts: f, fetchChunk: (h) => api.blob(h) });
   const out = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
   let o = 0;
   for (const p of parts) {
@@ -207,7 +207,7 @@ export async function exportEverything(
   for (const [i, rec] of invoices.entries()) {
     onStep({ label: "Opening invoices", done: i, total: invoices.length });
     try {
-      const copy = openPrivate(a, rec.id, await api.bytes(`/blobs/${rec.privateEnvelope}`));
+      const copy = openPrivate(a, rec.id, await api.blob(rec.privateEnvelope));
       put(`invoices/${safe(copy.doc.number)}-${rec.id}.json`, JSON.stringify({ state: rec.state, ...copy }, null, 2));
     } catch {
       skipped++;

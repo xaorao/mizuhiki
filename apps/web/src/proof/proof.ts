@@ -106,7 +106,7 @@ export async function readLabels(account: Account, token: string): Promise<Recor
   await Promise.all(
     notes.map(async (n) => {
       try {
-        const env = await api.bytes(`/blobs/${n.hash}`);
+        const env = await api.blob(n.hash);
         const l = JSON.parse(
           fromUtf8(openItem({ purpose: Purpose.proofNote, envelope: env, keys: account.keys.seal })),
         ) as ProofLabel;

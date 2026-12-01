@@ -450,7 +450,7 @@ export function MessageSheet({
           {!signed && !request ? (
             <ToggleRow
               title={`Let ${first} reply to me`}
-              detail="You get a private link to see when it arrives and to read a reply. No email, no account. The key for the reply stays in that link, on your device."
+              detail="You get a private link to see when it arrives and to read a reply. No email, no account. The key for the reply stays in that link, on your device; our server can tell when the link is checked, not who you are or what it says. Turn this off to leave no link at all."
               checked={replyWanted}
               onChange={setReplyWanted}
             />

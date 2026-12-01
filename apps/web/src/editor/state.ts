@@ -62,7 +62,7 @@ export async function saveDraft(account: Account, token: string, d: Draft): Prom
 export async function loadDraft(account: Account, token: string): Promise<Draft | null> {
   const { blobHash } = await api.get<{ blobHash: string | null }>("/drafts", { token });
   if (!blobHash) return null;
-  const bytes = await api.bytes(`/blobs/${blobHash}`).catch(() => null);
+  const bytes = await api.blob(blobHash).catch(() => null);
   if (!bytes) return null;
   // The draft was sealed by this owner; it may hold blocks that are not finished yet,
   // so it is not held to the published-manifest schema (publishing is).

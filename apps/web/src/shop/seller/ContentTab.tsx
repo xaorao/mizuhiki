@@ -439,7 +439,7 @@ function FileDownload({ facts }: { facts: Record<string, unknown> }) {
       const f = parseFileFacts(utf8(JSON.stringify(facts)));
       const parts = await decryptFile({
         facts: f,
-        fetchChunk: (hash) => api.bytes(`/blobs/${hash}`),
+        fetchChunk: (hash) => api.blob(hash),
         onProgress: (done, total) => setPct(total ? Math.floor((done / total) * 100) : 100),
       });
       const url = URL.createObjectURL(new Blob(parts as BlobPart[], { type: f.type }));

@@ -149,9 +149,11 @@ Our server (or anyone who takes it over):
 - "Delivered" and "Opened" are the server's word, not proof: it could show or hide either. The only proof the owner read a
   message is a reply, signed by the owner and checked against the chain. The page says "Opened" only while the owner allows it,
   and the owner can withdraw it; this is the server's enforcement of the owner's choice. **Stated.**
-- Metadata: it sees the status id of every look-up, the owner's address, when the message arrived, when it was opened (it records
-  that whatever the owner's choice) and when replies were stored, their sizes, and each look-up's network address. A visitor is
+- Metadata: it sees the status id of every look-up, the owner's address, when the message arrived, when it was opened (recorded only
+  while the owner lets senders see opens, so turning that on later reveals nothing from before) and when replies were stored, their sizes, and each look-up's network address. A visitor is
   anonymous to the owner, not to us: later visits from one network address can be tied to the send from it. **Stated.**
+- Logs: the API never writes a status id or a status look-up's network address to its log (the id is replaced by `:id`). The
+  tunnel in front of it and the website's host keep their own access logs, which carry the path. **Stated.**
 
 Someone who holds a status link (forwarded, copied into a chat, read from a shared computer's history or a synced browser):
 
@@ -166,7 +168,7 @@ Others:
 
 - A hostile sender: the owner's reply is sealed to the key the sender named, so the sender can read it (that is the point); the
   owner's quote of the message is of what the sender wrote. A malformed reply address is refused before anything is sealed
-  (lengths and the ML-KEM-1024 encapsulation-key check). Up to 20 replies per message; 60 reply posts an hour per owner. **Bounded.**
+  (lengths and the ML-KEM-1024 encapsulation-key check). Up to 20 replies per message, counted under a lock so replies sent at once cannot pass it; 60 reply posts an hour per owner. **Bounded.**
 - A pass holder (accountant) who reads messages of a period can read the reply address and seal to it, but cannot post (the
   route needs the owner's session) and cannot sign as the owner, so the visitor's check refuses it. **Stopped.**
 - The owner's own device or session compromised: it holds the keys that sign replies, as for every other signed action (A5). **Stated there.**
@@ -188,3 +190,10 @@ Others:
 - Contract tests for bad signature, replay, wrong signer, wrong contract, wrong chain, expired windows, on Foundry and again on testnet with real ML-DSA-87 signatures.
 - End-to-end tests where a removed member, an outsider and a revoked pass holder each try to open what they must not.
 - A server-compromise test: a modified card and a modified manifest served by a tampered API must produce a hard error in the visitor's browser.
+
+### The published stolen key
+
+The account in `apps/web/public/evidence/stolen-key.json` is safe only while QoreChain refuses anything signed with its
+classical key alone. Never open an EVM authorisation window for it, never grant from it, and never send real funds to its
+address on any network: on a chain without that rule, anyone can take them. Its fUSD has no off-chain approval
+(`permit`), checked on chain. **Stated.**

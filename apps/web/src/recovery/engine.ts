@@ -275,7 +275,7 @@ const getRequest = (id: string, secret: string) =>
 async function rebuild(r: PublicRequest, keys: SealKeyPair): Promise<string> {
   const parts: Uint8Array[] = [];
   for (const h of r.pieces)
-    parts.push(openItem({ purpose: Purpose.recoveryAnswer(r.id), envelope: await api.bytes(`/blobs/${h}`), keys }));
+    parts.push(openItem({ purpose: Purpose.recoveryAnswer(r.id), envelope: await api.blob(h), keys }));
   return combinePhrase(parts, r.threshold);
 }
 
@@ -352,7 +352,7 @@ export async function answerRequest(a: Tokened, h: Helping, r: RequestRow): Prom
   if (!mine?.piece) throw new RecoveryError("You do not hold a current piece for this person.");
   const piece = openItem({
     purpose: Purpose.recoveryShare(String(r.version)),
-    envelope: await api.bytes(`/blobs/${mine.piece}`),
+    envelope: await api.blob(mine.piece),
     keys: a.keys.seal,
     context: a.owner.address,
   });
@@ -487,7 +487,7 @@ export async function copyOlderToOffline(
     const purpose = purposeFor(r);
     if (!purpose || !r.envelope) continue;
     try {
-      const plain = openItem({ purpose, envelope: await api.bytes(`/blobs/${r.envelope}`), keys: a.keys.seal });
+      const plain = openItem({ purpose, envelope: await api.blob(r.envelope), keys: a.keys.seal });
       const s = sealItem({
         purpose: Purpose.offlineCopy,
         readers: [reader],

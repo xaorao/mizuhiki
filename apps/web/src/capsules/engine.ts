@@ -150,7 +150,7 @@ export async function openDraft(a: Account, id: string, envelope: string): Promi
     fromUtf8(
       openItem({
         purpose: Purpose.capsule(id),
-        envelope: await api.bytes(`/blobs/${envelope}`),
+        envelope: await api.blob(envelope),
         keys: a.keys.seal,
         context: "draft",
       }),
@@ -716,7 +716,7 @@ export async function guardianPass(
       for (const p of plan.pieces.filter((x) => x.guardian === a.owner.address && !done.has(x.recipient))) {
         const piece = openItem({
           purpose: Purpose.capsuleShare(c.id),
-          envelope: await api.bytes(`/blobs/${p.envelope}`),
+          envelope: await api.blob(p.envelope),
           keys: a.keys.seal,
           context: p.recipient,
         });
@@ -764,7 +764,7 @@ export async function openCapsule(a: Tokened, c: CapsuleForMe): Promise<Opened> 
         fromUtf8(
           openItem({
             purpose: Purpose.capsuleShare(c.id),
-            envelope: await api.bytes(`/blobs/${p.envelope}`),
+            envelope: await api.blob(p.envelope),
             keys: a.keys.seal,
             context: "release",
           }),
@@ -785,7 +785,7 @@ export async function openCapsule(a: Tokened, c: CapsuleForMe): Promise<Opened> 
   }
   const plain = openItem({
     purpose: Purpose.capsule(c.id),
-    envelope: await api.bytes(`/blobs/${mine.content}`),
+    envelope: await api.blob(mine.content),
     keys: sealKeysFromSeed(seed),
   });
   return JSON.parse(fromUtf8(plain)) as Opened;

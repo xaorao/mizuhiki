@@ -44,7 +44,7 @@ export function OfflineReader() {
             fromUtf8(
               openItem({
                 purpose: Purpose.offlineCopy,
-                envelope: await api.bytes(`/blobs/${c.envelope}`),
+                envelope: await api.blob(c.envelope),
                 keys,
                 context: c.source,
               }),

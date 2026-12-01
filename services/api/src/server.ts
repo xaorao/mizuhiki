@@ -61,7 +61,18 @@ export async function buildServer(
     logger:
       cfg.NODE_ENV === "test"
         ? false
-        : { level: "info", redact: ["req.headers.authorization", 'req.headers["x-mzk-internal"]'] },
+        : {
+            level: "info",
+            redact: ["req.headers.authorization", 'req.headers["x-mzk-internal"]'],
+            // A status id is a capability (anyone holding it can poll that status), so it never reaches a log line.
+            serializers: {
+              req: (req: { method: string; url: string; ip?: string }) => ({
+                method: req.method,
+                url: req.url.replace(/^\/status\/[^/?#]+/, "/status/:id"),
+                ...(/^\/status\//.test(req.url) ? {} : { remoteAddress: req.ip }),
+              }),
+            },
+          },
     bodyLimit: cfg.MAX_BLOB_BYTES,
     // Trust X-Forwarded-For only through the configured number of proxies (0: none), and only from a known proxy's
     // own address, so a direct connection cannot claim to be someone else.
