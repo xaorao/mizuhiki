@@ -814,6 +814,30 @@
   font-family: var(--font-round);
   color: var(--sora-ink);
 }
+/* Answering a respondent who left a private status link (ARCHITECTURE 8n). */
+.replyBox {
+  background: var(--wash-rose);
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+}
+/* The thread fills the box; the button keeps its own width. */
+.replyBox > button {
+  justify-self: start;
+}
+.replyHead {
+  display: grid;
+  gap: 2px;
+}
+.replyHead b {
+  font-family: var(--font-round);
+}
+.replyHead small {
+  color: var(--ink-muted);
+  font-size: 13px;
+}
 .lockNote {
   display: flex;
   gap: 6px;

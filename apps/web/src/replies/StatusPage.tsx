@@ -10,7 +10,7 @@ import { Chip, Icon, Musubi, Skeleton, StatusChip, Wordmark } from "@mizuhiki/ui
 import { isNodesDisagree, isUnreachable } from "@mizuhiki/chain";
 import { ApiFailure } from "@/lib/api";
 import { failureText } from "@/lib/failure";
-import { fetchStatus, openServedReply, readLink, type OpenedReply, type ServedStatus } from "./model";
+import { fetchStatus, openServedReply, readLink, statusWhat, type OpenedReply, type ServedStatus } from "./model";
 import s from "./replies.module.css";
 
 const POLL_MS = 15_000;
@@ -181,7 +181,9 @@ function StatusView({ load }: { load: Extract<Load, { s: "ok" }> }) {
       <div className={s.paper}>
         <div>
           <p className={s.kicker}>PRIVATE STATUS · ステータス</p>
-          <h1>Your message to {who}</h1>
+          <h1>
+            Your {statusWhat(status.kind)} to {who}
+          </h1>
         </div>
         <ol className={s.steps} aria-label="Status">
           <li className={[s.step, s.on].join(" ")}>

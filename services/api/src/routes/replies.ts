@@ -3,7 +3,8 @@
  * hash of an unguessable id. The id and the key that opens a reply live only in the visitor's private link; the owner's
  * reply is sealed on the owner's device to a key this server never sees.
  *
- *  - GET  /status/:id                     the visitor's status page: delivered, opened (only if the owner allows), replies
+ *  - GET  /status/:id                     the visitor's status page: what it is, delivered, opened (only if the owner
+ *                                         allows), replies
  *  - POST /owner/inbox/:hash/reply        the owner's sealed reply to one anonymous message
  *  - GET  /owner/inbox/:hash/replies      the replies the owner already sent to it
  *  - GET/PUT /owner/reply-settings        whether anonymous senders may see "opened"
@@ -11,8 +12,8 @@
 import type { FastifyPluginCallback } from "fastify";
 import { and, asc, eq, lt, sql } from "drizzle-orm";
 import { z } from "zod";
-import { STATUS_ID_RE, envelopeFacts, fromBase64Url, statusIdHash } from "@mizuhiki/core";
-import { accounts, blobs, replyMessages, replyStatus, type Db } from "@mizuhiki/db";
+import { STATUS_ID_RE, envelopeFacts, fromBase64Url, isStatusKind, statusIdHash } from "@mizuhiki/core";
+import { accounts, blobs, envelopes, replyMessages, replyStatus, type Db } from "@mizuhiki/db";
 import type { Ctx } from "../server";
 import { sessionAddress } from "../lib/auth";
 import { sha256Hex } from "../lib/blobstore";
@@ -68,6 +69,9 @@ export const replyRoutes =
         .select({ showOpened: accounts.showOpened })
         .from(accounts)
         .where(eq(accounts.address, st.owner));
+      // What the visitor sent, so the page can say "your files" or "your answers": the kind is public metadata the
+      // visitor chose themselves, and says nothing about what is inside.
+      const [env] = await db.select({ kind: envelopes.kind }).from(envelopes).where(eq(envelopes.hash, st.envelope));
       const shared = acct?.showOpened === true;
       const replies = await db
         .select({ hash: replyMessages.hash, at: replyMessages.createdAt, sig: replyMessages.sig })
@@ -75,6 +79,7 @@ export const replyRoutes =
         .where(eq(replyMessages.idHash, st.idHash))
         .orderBy(asc(replyMessages.createdAt));
       return reply.header("cache-control", "no-store").send({
+        kind: env && isStatusKind(env.kind) ? env.kind : "message",
         deliveredAt: st.createdAt.toISOString(),
         expiresAt: st.expiresAt.toISOString(),
         owner: st.owner,

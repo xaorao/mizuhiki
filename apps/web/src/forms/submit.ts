@@ -17,6 +17,7 @@ import {
   type FormAnswerPayload,
   type FormDef,
   type RecipientCard,
+  type ReplyAddress,
   type SealRecipient,
 } from "@mizuhiki/core";
 import { resolveOwner } from "@mizuhiki/chain";
@@ -49,10 +50,15 @@ export class SubmitFailure extends Error {}
 export async function submitAnswers(args: {
   def: FormDef;
   ownerCard: RecipientCard | null;
-  payload: Omit<FormAnswerPayload, "files">;
+  payload: Omit<FormAnswerPayload, "files" | "replyTo">;
   files: Record<string, File[]>;
+  /**
+   * A private status link for these answers (ARCHITECTURE 8n): the reply address goes inside the sealed answers, and
+   * the status id (never the key) goes beside the drop, so the server can keep the status.
+   */
+  reply?: ReplyAddress | undefined;
   onStep: (s: SubmitStep, progress: number) => void;
-}): Promise<{ hash: string }> {
+}): Promise<{ hash: string; status?: boolean }> {
   const { def } = args;
   try {
     args.onStep("keys", 0.05);
@@ -90,7 +96,7 @@ export async function submitAnswers(args: {
     }
 
     args.onStep("seal", 0.7);
-    const payload: FormAnswerPayload = { ...args.payload, files };
+    const payload: FormAnswerPayload = { ...args.payload, files, ...(args.reply ? { replyTo: args.reply } : {}) };
     const sealed = sealItem({
       purpose: Purpose.form(def.id),
       readers,
@@ -101,15 +107,16 @@ export async function submitAnswers(args: {
     const cfg = await api.get<{ powBits: number }>("/drop/config");
     const pow = await solvePowAsync(def.owner, sealed.hash, cfg.powBits);
     args.onStep("send", 0.92);
-    const r = await api.post<{ hash: string }>(`/drop/${def.owner}`, {
+    const r = await api.post<{ hash: string; status?: boolean }>(`/drop/${def.owner}`, {
       envelope: toBase64Url(sealed.envelope),
       kind: "form",
       ref: `form:${def.id}`,
       chunks,
       pow,
+      ...(args.reply ? { status: { id: args.reply.id } } : {}),
     });
     if (r.hash !== sealed.hash) throw new SubmitFailure("The server stored something other than what was sealed.");
-    return { hash: r.hash };
+    return { hash: r.hash, ...(args.reply ? { status: r.status === true } : {}) };
   } catch (e) {
     if (e instanceof SubmitFailure) throw e;
     if (e instanceof ApiFailure) throw new SubmitFailure(e.message);

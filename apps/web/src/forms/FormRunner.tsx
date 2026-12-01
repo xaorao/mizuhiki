@@ -7,8 +7,8 @@
  * logic jumps and several endings. Answers are kept only in this browser until
  * Submit, then sealed here ("Encrypting… Sent"). In preview nothing is sent.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { Button, Icon, Musubi, Oops, SealMoment, type SealStep } from "@mizuhiki/ui";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { Button, Icon, Musubi, Oops, SealMoment, ToggleRow, type SealStep } from "@mizuhiki/ui";
 import {
   answerProblem,
   isQuestion,
@@ -25,6 +25,8 @@ import {
 import { mediaUrl } from "@/lib/api";
 import { qorex, qorexNetworkMismatch } from "@/lib/pay";
 import { NETWORK } from "@mizuhiki/chain";
+import { newStatusLink } from "@/replies/model";
+import { StatusLinkCard } from "@/replies/StatusLinkCard";
 import { SUBMIT_LABEL, formEvent, submitAnswers, type SubmitStep } from "./submit";
 import { SignaturePad } from "./SignaturePad";
 import s from "./runner.module.css";
@@ -73,6 +75,7 @@ export function FormRunner({
   def,
   ownerCard,
   ownerName,
+  ownerDisplay,
   pageStyle,
   closedReason,
   preview = false,
@@ -80,6 +83,8 @@ export function FormRunner({
   def: FormDef;
   ownerCard: RecipientCard | null;
   ownerName: string;
+  /** The page's display name, for the copy around the private status link. */
+  ownerDisplay?: string | undefined;
   pageStyle?: CSSProperties | undefined;
   closedReason?: string | null | undefined;
   preview?: boolean;
@@ -97,6 +102,13 @@ export function FormRunner({
   const [progress, setProgress] = useState(0);
   const [ending, setEnding] = useState<string>(def.endings[0]?.id ?? "");
   const [failure, setFailure] = useState<string | null>(null);
+  // A respondent can ask for a private status link, to see their answers arrive and read a reply (ARCHITECTURE 8n).
+  const [replyWanted, setReplyWanted] = useState(true);
+  const [statusUrl, setStatusUrl] = useState<string | null>(null);
+  const [statusMissed, setStatusMissed] = useState(false);
+  // The link is the only copy of the key: leaving the ending before it is copied, saved or opened asks once first.
+  const [linkKept, setLinkKept] = useState(false);
+  const [linkWarn, setLinkWarn] = useState(false);
   const started = useRef<{ at: number; sent: boolean }>({ at: 0, sent: false });
   // Read through useClient so the server's HTML and the first browser render agree (no hydration mismatch).
   const search = useSearch();
@@ -192,6 +204,12 @@ export function FormRunner({
       setPhase("done");
       return;
     }
+    // The seed exists only here and in the link shown on the ending: the server is told the id, never the key.
+    const status = replyWanted ? newStatusLink(def.owner) : null;
+    setStatusUrl(null);
+    setStatusMissed(false);
+    setLinkKept(false);
+    setLinkWarn(false);
     const order: SubmitStep[] = [
       "keys",
       ...(Object.values(files).some((f) => f.length) ? (["files"] as const) : []),
@@ -206,10 +224,11 @@ export function FormRunner({
       // Respondents may type into "Other": keep that text with the choice.
       const merged: Record<string, AnswerValue> = { ...answers };
       for (const [qid, t] of Object.entries(other)) if (t.trim()) merged[`${qid}:other`] = t.trim();
-      await submitAnswers({
+      const sent = await submitAnswers({
         def,
         ownerCard,
         files,
+        reply: status?.address,
         payload: {
           v: 1,
           formId: def.id,
@@ -237,9 +256,15 @@ export function FormRunner({
       } catch {
         // nothing kept
       }
+      const kept = status && sent.status ? status.url : null;
+      const missed = !!status && !sent.status;
+      setStatusUrl(kept);
+      setStatusMissed(missed);
       setPhase("done");
       const e = def.endings.find((x) => x.id === endingId);
-      if (e?.redirect) setTimeout(() => window.location.assign(e.redirect ?? "/"), 2200);
+      // An ending that sends the respondent on waits while there is a link they have not yet had time to keep, or
+      // news they asked for a link and did not get one.
+      if (e?.redirect && !kept && !missed) setTimeout(() => window.location.assign(e.redirect ?? "/"), 2200);
     } catch (e) {
       setFailure(failureText(e, "Your answers could not be sent. They are still here; try again."));
       setPhase("failed");
@@ -340,6 +365,14 @@ export function FormRunner({
     );
 
   const endingDef = def.endings.find((e) => e.id === ending) ?? def.endings[0];
+  const first = (ownerDisplay || ownerName).split(" ")[0] ?? ownerName;
+  /** Following a link off the ending with a status link not yet kept: the first click only says what would be lost. */
+  const leaving = (e: MouseEvent<HTMLAnchorElement>) => {
+    if (statusUrl && !linkKept && !linkWarn) {
+      e.preventDefault();
+      setLinkWarn(true);
+    }
+  };
   return (
     <div className={[s.stage, embedded ? s.embedded : ""].join(" ")} style={style}>
       {def.settings.progress && phase === "form" ? (
@@ -417,6 +450,16 @@ export function FormRunner({
                 />
               );
             })}
+            {isLast && !preview ? (
+              <div className={s.replyChoice}>
+                <ToggleRow
+                  title={`Let ${first} reply to me`}
+                  detail="You get a private link to see when your answers arrive and to read a reply. No email, no account. The key for the reply stays in that link, on your device; our server can tell when the link is checked, not who you are or what it says. Turn this off to leave no link at all."
+                  checked={replyWanted}
+                  onChange={setReplyWanted}
+                />
+              </div>
+            ) : null}
             <div className={s.okRow}>
               <Button variant="cord" size="lg" onClick={next} icon={isLast ? "lock" : undefined}>
                 {isLast ? "Submit" : "OK"}
@@ -441,9 +484,33 @@ export function FormRunner({
             <Musubi face="happy" size={110} />
             <h1 className={s.title}>{recall(endingDef.title, def, answers)}</h1>
             {endingDef.body ? <p className={s.desc}>{recall(endingDef.body, def, answers)}</p> : null}
-            {endingDef.redirect ? <p className={s.hint}>Taking you to {new URL(endingDef.redirect).host}…</p> : null}
+            {statusUrl ? (
+              <StatusLinkCard
+                url={statusUrl}
+                first={first}
+                handle={`@${ownerName}`}
+                what="answers"
+                warn={linkWarn && !linkKept}
+                onKept={() => setLinkKept(true)}
+              />
+            ) : null}
+            {statusMissed ? (
+              <Oops title="No reply link this time">
+                {first} got your answers, but the private status link could not be set up, so there is nothing to open
+                later. Answer again if you want to read a reply.
+              </Oops>
+            ) : null}
+            {endingDef.redirect ? (
+              statusUrl || statusMissed ? (
+                <a className={s.endBtn} href={endingDef.redirect} rel="noreferrer" onClick={leaving}>
+                  Continue to {new URL(endingDef.redirect).host}
+                </a>
+              ) : (
+                <p className={s.hint}>Taking you to {new URL(endingDef.redirect).host}…</p>
+              )
+            ) : null}
             {endingDef.button ? (
-              <a className={s.endBtn} href={endingDef.button.url} rel="noreferrer">
+              <a className={s.endBtn} href={endingDef.button.url} rel="noreferrer" onClick={leaving}>
                 {endingDef.button.label}
               </a>
             ) : null}

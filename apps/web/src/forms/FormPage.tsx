@@ -111,5 +111,14 @@ export function FormPage({
         </div>
       </div>
     );
-  return <FormRunner def={form.body} ownerCard={card} ownerName={name} pageStyle={style} closedReason={closedReason} />;
+  return (
+    <FormRunner
+      def={form.body}
+      ownerCard={card}
+      ownerName={name}
+      ownerDisplay={page.body.displayName}
+      pageStyle={style}
+      closedReason={closedReason}
+    />
+  );
 }

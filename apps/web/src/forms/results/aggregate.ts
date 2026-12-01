@@ -19,6 +19,8 @@ export interface OpenedResponse {
   hash: string;
   at: string;
   readers: number;
+  /** Whether the server holds the respondent's private status link: only then can a reply be sent. */
+  reply?: { count: number } | undefined;
   payload: FormAnswerPayload;
 }
 
@@ -29,7 +31,8 @@ export interface FormStats {
   submissions: number;
   secondsTotal: number;
   reach: Record<string, number>;
-  responses: { hash: string; at: string; readers: number }[];
+  /** `reply`: the respondent kept a private status link and the server holds it, so the owner can answer. */
+  responses: { hash: string; at: string; readers: number; reply?: { count: number } }[];
 }
 
 export interface FileFactsLite {

@@ -9,7 +9,7 @@ import type { FastifyPluginCallback } from "fastify";
 import { and, count, desc, eq, gte, inArray, like, sql } from "drizzle-orm";
 import { z } from "zod";
 import { FormDefSchema, isQuestion, normalizeNameInput, verifyRecord, type FormDef, type Signed } from "@mizuhiki/core";
-import { blobs, counters, envelopes, forms, names } from "@mizuhiki/db";
+import { blobs, counters, envelopes, forms, names, replyMessages, replyStatus } from "@mizuhiki/db";
 import type { Ctx } from "../server";
 import type { Db } from "@mizuhiki/db";
 import { sessionAddress } from "../lib/auth";
@@ -298,6 +298,24 @@ export const formRoutes =
         .from(envelopes)
         .where(and(eq(envelopes.owner, owner), eq(envelopes.ref, `form:${id}`)))
         .orderBy(desc(envelopes.createdAt));
+      // Answers whose respondent kept a private status link: the owner can answer these (ARCHITECTURE 8n).
+      const statuses = responses.length
+        ? await db
+            .select({ envelope: replyStatus.envelope, n: sql<number>`count(${replyMessages.hash})::int` })
+            .from(replyStatus)
+            .leftJoin(replyMessages, eq(replyMessages.idHash, replyStatus.idHash))
+            .where(
+              and(
+                eq(replyStatus.owner, owner),
+                inArray(
+                  replyStatus.envelope,
+                  responses.map((r) => r.hash),
+                ),
+              ),
+            )
+            .groupBy(replyStatus.envelope)
+        : [];
+      const replyOf = new Map(statuses.map((r) => [r.envelope, r.n]));
       const submissions = get("fsubmit");
       return {
         views: get("fview"),
@@ -305,7 +323,12 @@ export const formRoutes =
         submissions,
         secondsTotal: get("ftime"),
         reach,
-        responses: responses.map((r) => ({ hash: r.hash, at: r.at.toISOString(), readers: r.readers })),
+        responses: responses.map((r) => ({
+          hash: r.hash,
+          at: r.at.toISOString(),
+          readers: r.readers,
+          ...(replyOf.has(r.hash) ? { reply: { count: replyOf.get(r.hash) ?? 0 } } : {}),
+        })),
       };
     });
 

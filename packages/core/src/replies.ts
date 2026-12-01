@@ -24,6 +24,15 @@ import { MizuhikiError } from "./errors";
 
 /** A status id: 128 bits as 32 lowercase hex characters. */
 export const STATUS_ID_RE = /^[0-9a-f]{32}$/;
+
+/**
+ * The drops an anonymous sender may keep a status link for: a message, files uploaded to a file request, and the
+ * answers to a form (ARCHITECTURE 8n). Every other kind of drop is something an account sends, or the owner files
+ * for themselves, and takes none.
+ */
+export const STATUS_KINDS = ["message", "filedrop", "form"] as const;
+export type StatusKind = (typeof STATUS_KINDS)[number];
+export const isStatusKind = (kind: string): kind is StatusKind => (STATUS_KINDS as readonly string[]).includes(kind);
 const SEED_B64_RE = /^[A-Za-z0-9_-]{43}$/;
 const ADDRESS_RE = /^qor1[02-9ac-hj-np-z]{38}$/;
 

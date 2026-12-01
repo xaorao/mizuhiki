@@ -384,6 +384,11 @@
   align-items: center;
   grid-column: 1 / -1;
 }
+/* "Let <name> reply to me": the one extra choice on the last screen, set apart from the questions. */
+.replyChoice {
+  grid-column: 1 / -1;
+  max-width: 560px;
+}
 .hint {
   display: inline-flex;
   gap: 5px;

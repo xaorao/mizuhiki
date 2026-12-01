@@ -239,13 +239,16 @@ describe("the status of an anonymous message", () => {
     expect((await status(lateId)).statusCode).toBe(404);
   });
 
-  it("is refused for anything but a message, and for a malformed id, with nothing stored", async () => {
-    const d = await visitorDrop("a form answer", { kind: "form" });
-    expect(d.res.statusCode).toBe(400);
-    expect(d.res.json().error.dataState).toBe("nothing-stored");
+  it("is refused for a drop an account sends or the owner files for themselves, and for a malformed id, with nothing stored", async () => {
+    for (const kind of ["paynote", "invoice", "order", "reply", "request", "proof", "formtags", "formsnaps"]) {
+      const d = await visitorDrop("not a message", { kind });
+      expect(d.res.statusCode, kind).toBe(400);
+      expect(d.res.json().error.dataState, kind).toBe("nothing-stored");
+      expect((await status(d.id)).statusCode, kind).toBe(404);
+    }
     const bad = await visitorDrop("bad id", { statusId: "XYZ" });
     expect(bad.res.statusCode).toBe(400);
-    expect((await status(replyStatusId(d.seed))).statusCode).toBe(404);
+    // (A status link for an uploaded file or a form answer is in replies.uploads.test.ts.)
   });
 });
 

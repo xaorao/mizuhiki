@@ -127,9 +127,10 @@ The sponsor sends 0.3 test QOR once to a new account so sign-up needs no faucet 
 
 ### A10. Replies to anonymous senders (ARCHITECTURE 8n)
 
-A visitor with no account keeps a private status link (`/status/<id>#k=<seed>&o=<owner>`); the owner answers from the inbox. The
-seed makes a reply key pair and the id in the visitor's browser and exists only in the link's fragment. The reply key's public half
-travels inside the sealed message.
+A visitor with no account keeps a private status link (`/status/<id>#k=<seed>&o=<owner>`) for a message, files uploaded to a
+file request, or the answers to a form; the owner answers from the inbox, or for a form from the results panel. The seed makes a
+reply key pair and the id in the visitor's browser and exists only in the link's fragment. The reply key's public half travels
+inside the sealed item (the message, the upload or the form answers). The three doors share every rule below.
 
 Our server (or anyone who takes it over):
 
@@ -140,16 +141,20 @@ Our server (or anyone who takes it over):
   reply it made up would fail the visitor's check of the owner's hybrid signature against the owner's ML-DSA-87 key on QoreChain,
   made on both nodes in the visitor's browser. A reply signed by any account other than the one in the link is refused. **Stopped;
   nodes that cannot be reached show "Not checked yet", never "Verified".**
-- Attaching its own, or someone else's, status to a message: a status is registered only by the request that stored the envelope
-  (or an exact replay of it); one status per envelope and per id. The owner's reply signature names the status the server
+- Attaching its own, or someone else's, status to a message, an upload or a form answer: a status is registered only by the request
+  that stored the envelope (or an exact replay of it); one status per envelope and per id; only for those three kinds of drop (every
+  kind an account sends, or the owner files for themselves, is refused with nothing stored); a request or form that refuses the
+  drop (closed, ended, missing, flooded) stores nothing and so keeps no status. The owner's reply signature names the status the server
   registered, so a sender who puts another id inside the message cannot make a reply land anywhere but the status they registered.
-  **Stopped.** (Tests: `replies.test.ts`.)
+  **Stopped.** (Tests: `replies.test.ts`, `replies.uploads.test.ts`.)
 - Withholding: it can delete a status or a reply, or say nothing is there; the visitor sees the same page as for an expired link.
   Denial is not prevented. **Stated.**
 - "Delivered" and "Opened" are the server's word, not proof: it could show or hide either. The only proof the owner read a
   message is a reply, signed by the owner and checked against the chain. The page says "Opened" only while the owner allows it,
   and the owner can withdraw it; this is the server's enforcement of the owner's choice. **Stated.**
-- Metadata: it sees the status id of every look-up, the owner's address, when the message arrived, when it was opened (recorded only
+- Metadata: it sees the status id of every look-up, the owner's address, whether what arrived was a message, an upload or a form
+  answer (it already stores that kind, the status answer repeats it so the page can say "files" or "answers", and the holder of
+  the link chose it), which of an owner's form answers carry a status (the results list says so, to the owner), when the message arrived, when it was opened (recorded only
   while the owner lets senders see opens, so turning that on later reveals nothing from before) and when replies were stored, their sizes, and each look-up's network address. A visitor is
   anonymous to the owner, not to us: later visits from one network address can be tied to the send from it. **Stated.**
 - Logs: the API never writes a status id or a status look-up's network address to its log (the id is replaced by `:id`). The
@@ -169,8 +174,18 @@ Others:
 - A hostile sender: the owner's reply is sealed to the key the sender named, so the sender can read it (that is the point); the
   owner's quote of the message is of what the sender wrote. A malformed reply address is refused before anything is sealed
   (lengths and the ML-KEM-1024 encapsulation-key check). Up to 20 replies per message, counted under a lock so replies sent at once cannot pass it; 60 reply posts an hour per owner. **Bounded.**
-- A pass holder (accountant) who reads messages of a period can read the reply address and seal to it, but cannot post (the
-  route needs the owner's session) and cannot sign as the owner, so the visitor's check refuses it. **Stopped.**
+- A pass holder (accountant) who reads messages of a period, or a form's extra reader, can read the reply address and seal to it,
+  but cannot post (the route needs the owner's session) and cannot sign as the owner, so the visitor's check refuses it. **Stopped.**
+- A form answer or upload with a damaged reply address: the owner's results parser ignores a malformed one (it never stops the
+  answers opening) and the reply is offered only after the same length and ML-KEM-1024 key checks as for a message. A respondent
+  can only damage their own answer. **Stopped.**
+- A form embedded in another site's frame: the link card is shown inside the form's own frame (`embed.js` sends no
+  messages in or out of the frame), which the embedding site's scripts cannot read. Copying may be refused by the browser inside
+  a frame; the card then says to select the link and copy it by hand (the link is shown in full, selectable). Whether a browser
+  lets "Save" and "Open" work inside a given site's frame is not something we control or have tested. **Stated.**
+- Losing the link by following the ending: an ending that redirects by itself (or has a button off the page) would drop a
+  respondent's only copy of the key. While they hold a link they have not kept, the redirect waits for them and the first click
+  off the page asks once; with the switch off nothing changes. **Stopped (usability).**
 - The owner's own device or session compromised: it holds the keys that sign replies, as for every other signed action (A5). **Stated there.**
 - Metadata the owner chooses to share: "Opened" reaches the sender only while Settings, Replies, "Show when I open their message"
   is on (off by default). **Owner's choice.**
