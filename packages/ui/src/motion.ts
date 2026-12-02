@@ -78,3 +78,25 @@ export function firstGrapheme(s: string): string {
   }
   return Array.from(s)[0] ?? "";
 }
+
+const graphemes = (s: string): string[] =>
+  typeof Intl.Segmenter === "function"
+    ? [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(s)].map((g) => g.segment)
+    : Array.from(s);
+
+/**
+ * Up to two initials for an avatar: the first letter or digit (any script) of each of the first two words that have
+ * one, so tags and punctuation never show ("Kinari <b>Studio</b>" is "KS"). A name with no letters shows its first
+ * emoji, else "?".
+ */
+export function initialsOf(name: string): string {
+  const letters: string[] = [];
+  // Tags typed into a name ("<b>Studio</b>") stay literal on the page; they are not part of anyone's initials.
+  for (const word of name.replace(/<\/?[a-z][^>]*>/gi, " ").split(/\s+/)) {
+    const g = graphemes(word).find((x) => /^[\p{L}\p{N}]/u.test(x));
+    if (g) letters.push(g.toLocaleUpperCase());
+    if (letters.length === 2) break;
+  }
+  if (letters.length) return letters.join("");
+  return graphemes(name).find((x) => /\p{Extended_Pictographic}/u.test(x)) ?? "?";
+}

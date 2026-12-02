@@ -1,7 +1,7 @@
 "use client";
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { Icon } from "./Icon";
-import { firstGrapheme } from "./motion";
+import { initialsOf } from "./motion";
 import s from "./Layout.module.css";
 
 /** Stepper with collapsing check lines (Google inactive account stepper, spec 5.14 and 5.2 step 7). */
@@ -121,13 +121,7 @@ export function Avatar({
   /** No letters yet (the name is still being opened): a plain coloured circle. */
   blank?: boolean | undefined;
 }) {
-  const initials =
-    name
-      .split(/\s+/)
-      .filter(Boolean)
-      .slice(0, 2)
-      .map((w) => firstGrapheme(w).toUpperCase())
-      .join("") || "?";
+  const initials = initialsOf(name);
   return (
     <span
       className={[s.avatar, s[`a_${tone}`]].join(" ")}

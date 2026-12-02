@@ -6,7 +6,7 @@
  * receipt preview mirrors the Receipt tab. Nothing here can be bought.
  */
 import { useState } from "react";
-import { Icon, Musubi } from "@mizuhiki/ui";
+import { Icon, Musubi, firstGrapheme, initialsOf } from "@mizuhiki/ui";
 import { formatAmount, type ProductDef, ctaLabel } from "@mizuhiki/core";
 import { mediaUrl } from "@/lib/api";
 import { amountInput, priceLabel, productPath, WEEKDAYS } from "./model";
@@ -53,7 +53,7 @@ export function ProductPreview({ def, name, displayName }: { def: ProductDef; na
           </span>
           <span className={s.pvCreator}>
             <span className={s.pvAvatar} aria-hidden="true">
-              {(displayName || name || "?").slice(0, 1).toUpperCase()}
+              {firstGrapheme(initialsOf(displayName || name))}
             </span>
             {displayName || `@${name}`}
           </span>
