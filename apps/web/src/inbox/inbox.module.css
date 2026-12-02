@@ -119,14 +119,31 @@
   display: grid;
   gap: 14px;
 }
+/*
+ * The rows share one set of columns (subgrid), so the type column is as wide as the widest chip in the list and every
+ * sender's name starts at the same x, whatever the chip says. Each chip keeps its own width inside that column.
+ */
 .rows {
   list-style: none;
   margin: 0;
   padding: 0 0 24px;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  column-gap: 10px;
+}
+.rows > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+.rowType {
+  justify-self: start;
+  display: flex;
 }
 .row {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   gap: 10px;
   align-items: center;
   width: 100%;

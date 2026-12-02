@@ -251,7 +251,9 @@ export function Inbox() {
                       className={[s.dot, r.read ? s.read : ""].join(" ")}
                       aria-label={r.read ? undefined : "Unread"}
                     />
-                    <TypeChip tone={TYPE_TONE[r.kind] ?? "white"}>{TYPE_LABEL[r.kind] ?? r.kind}</TypeChip>
+                    <span className={s.rowType}>
+                      <TypeChip tone={TYPE_TONE[r.kind] ?? "white"}>{TYPE_LABEL[r.kind] ?? r.kind}</TypeChip>
+                    </span>
                     <span className={s.rowText}>
                       <b>{whoLabel(r, ib.box)}</b>
                       <small>{preview(r, o)}</small>
