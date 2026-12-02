@@ -28,7 +28,7 @@ import {
   type SealStep,
 } from "@mizuhiki/ui";
 import { type Block, type RecipientCard } from "@mizuhiki/core";
-import { explorerTx, fromBaseUnits } from "@mizuhiki/chain";
+import { denomByBase, explorerTx, fromBaseUnits } from "@mizuhiki/chain";
 import { useAccount } from "@/account/AccountProvider";
 import { PAY_AMOUNT, useAmountGuard } from "@/lib/amountGuard";
 import { mediaUrl } from "@/lib/api";
@@ -40,7 +40,8 @@ import {
   confirmExt,
   confirmSwap,
   extProvider,
-  findPayment,
+  findPayments,
+  judgeManual,
   payWithExt,
   payWithMizuhiki,
   payWithQorex,
@@ -97,7 +98,16 @@ export function PaySheet({
   initialAmount?: string | undefined;
   onMessage?: (() => void) | undefined;
   /** Paying an invoice: amount, token and reference are fixed by the signed invoice; no note, no tip. */
-  invoice?: { id: string; number: string; total: bigint; token: PayToken } | undefined;
+  invoice?:
+    | {
+        id: string;
+        number: string;
+        total: bigint;
+        token: PayToken;
+        /** Read the invoice again from our server: whether it can still be paid, and what is still due. */
+        recheck?: () => Promise<{ open: true; due: bigint } | { open: false; why: string }>;
+      }
+    | undefined;
   onPaid?: ((r: PaidResult) => void) | undefined;
 }) {
   const acct = useAccount();
@@ -116,6 +126,10 @@ export function PaySheet({
   const [review, setReview] = useState<PayReview | null>(null);
   const [steps, setSteps] = useState<SealStep[]>([]);
   const [result, setResult] = useState<PaidResult | null>(null);
+  /** While paying by hand: what the chain shows so far when it is not yet the right coin and amount. */
+  const [manualNote, setManualNote] = useState<string | null>(null);
+  /** What actually arrived by hand, when it is more than asked. */
+  const [receivedText, setReceivedText] = useState<string | null>(null);
   const [failure, setFailure] = useState<PayFailure | null>(null);
   const [pass, setPass] = useState("");
   const [unlockErr, setUnlockErr] = useState<string | null>(null);
@@ -197,8 +211,18 @@ export function PaySheet({
     setMethod(m);
     setError(null);
     try {
-      const p = invoice
-        ? prepareInvoicePayment(invoice)
+      let fresh = invoice;
+      if (invoice?.recheck) {
+        // A page left open can be out of date: the invoice may have been paid or cancelled since, or part-paid.
+        const now = await invoice.recheck();
+        if (!now.open) {
+          setError(now.why);
+          return;
+        }
+        fresh = { ...invoice, total: now.due };
+      }
+      const p = fresh
+        ? prepareInvoicePayment(fresh)
         : await preparePayment({
             owner: { address: owner.address, card: owner.card },
             token,
@@ -297,20 +321,38 @@ export function PaySheet({
   const startWaiting = async () => {
     if (!prepared) return;
     setPhase("waiting");
+    setManualNote(null);
+    setReceivedText(null);
+    // What already carried this reference before waiting began is not this payment (an earlier part, another try).
+    const before = new Set((await findPayments(owner.address, prepared.ref).catch(() => [])).map((x) => x.txHash));
     await startManual({ owner: owner.address, ownerName: owner.name, p: prepared });
+    const show = (units: bigint, base: string) => {
+      const d = denomByBase(base);
+      return d ? `${fromBaseUnits(units, d.decimals)} ${d.symbol}` : `${units.toString()} ${base}`;
+    };
     const poll = async () => {
-      const found = await findPayment(owner.address, prepared.ref).catch(() => null);
-      if (found) {
+      const seen = await findPayments(owner.address, prepared.ref).catch(() => null);
+      const st = seen ? judgeManual(seen, before, prepared) : ({ s: "none" } as const);
+      if (st.s === "paid") {
+        if (st.received > prepared.units) setReceivedText(show(st.received, prepared.denom.denom));
         setResult({
-          txHash: found.txHash,
-          height: found.height,
-          from: found.from,
+          txHash: st.last.txHash,
+          height: st.last.height,
+          from: st.last.from,
           fee: null,
           noteDelivered: prepared.note ? true : null,
         });
         setPhase("done");
         return;
       }
+      if (st.s === "short")
+        setManualNote(
+          `${show(st.received, prepared.denom.denom)} has arrived. Send the other ${show(st.missing, prepared.denom.denom)} with the same memo to finish.`,
+        );
+      if (st.s === "wrong")
+        setManualNote(
+          `A payment with this memo arrived in ${st.denoms.map((d) => denomByBase(d)?.symbol ?? d).join(" and ")}, but this asks for ${prepared.token}. It is not counted. Send ${prepared.total} ${prepared.token} with the same memo.`,
+        );
       waitTimer.current = setTimeout(() => void poll(), 3000);
     };
     void poll();
@@ -731,6 +773,11 @@ export function PaySheet({
                 This page checks QoreChain every few seconds. You can close it; {first} still gets the payment
                 {prepared.note ? " and your sealed note" : ""}.
               </span>
+              {manualNote ? (
+                <span className={s.waitNote} role="status">
+                  {manualNote}
+                </span>
+              ) : null}
             </div>
           </div>
           <CopyValue value={owner.address} label="Recipient address" />
@@ -766,7 +813,12 @@ export function PaySheet({
                 minute: "2-digit",
               })}
               lines={[
-                { term: "Amount", value: `${prepared.total} ${prepared.token}` },
+                {
+                  term: "Amount",
+                  value: receivedText
+                    ? `${receivedText} (${prepared.total} ${prepared.token} was asked)`
+                    : `${prepared.total} ${prepared.token}`,
+                },
                 { term: "To", value: `@${owner.name}` },
                 ...(result.swapped
                   ? [

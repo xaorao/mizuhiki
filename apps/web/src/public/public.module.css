@@ -568,6 +568,16 @@
   flex: none;
   margin-top: 4px;
 }
+/* What the chain shows so far when it is not yet the right coin and amount: said plainly, in the warning colour. */
+.waitBox span.waitNote {
+  display: block;
+  margin-top: 8px;
+  color: var(--ink);
+  font-weight: 700;
+  background: var(--wash-amber);
+  border-radius: 10px;
+  padding: 6px 10px;
+}
 .doneExtra {
   display: grid;
   gap: 10px;

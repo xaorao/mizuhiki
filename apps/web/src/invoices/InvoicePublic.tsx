@@ -102,7 +102,8 @@ export function InvoicePublic({ id }: { id: string }) {
               txHash: justPaid,
               from: "",
               denom: DENOMS[load.doc.token].denom,
-              amount: totals(load.doc).total.toString(),
+              // What was just paid is what was still due, not the whole invoice.
+              amount: (totals(load.doc).total - paidUnits(load.doc, load.served.payments)).toString(),
               at: new Date().toISOString(),
             },
           ]
@@ -179,6 +180,21 @@ export function InvoicePublic({ id }: { id: string }) {
             number: load.doc.number,
             total: totals(load.doc).total - (view?.paid ?? 0n),
             token: load.doc.token,
+            recheck: async () => {
+              const now = await api.get<Served>(`/invoices/${id}`);
+              const st = statusOf(load.doc, {
+                state: now.state,
+                payments: now.payments,
+                recordedPaidAt: null,
+                sentAt: now.sentAt,
+              });
+              if (st === "cancelled")
+                return { open: false, why: "This invoice was cancelled by its sender. Nothing was sent." };
+              if (st === "paid" || st === "recorded")
+                return { open: false, why: "This invoice is already paid. Nothing was sent." };
+              if (st === "draft") return { open: false, why: "This invoice is not sent yet. Nothing was sent." };
+              return { open: true, due: totals(load.doc).total - paidUnits(load.doc, now.payments) };
+            },
           }}
           onPaid={(r) => setJustPaid(r.txHash)}
         />

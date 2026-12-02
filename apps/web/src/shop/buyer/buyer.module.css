@@ -2225,3 +2225,14 @@ a.libCard:hover {
   display: flex;
   justify-content: center;
 }
+
+/* Paying by hand: what has arrived so far when it is not yet the right coin or the full amount. */
+.arrivedLine {
+  margin-top: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--wash-amber);
+  color: var(--ink);
+  font-weight: 700;
+  font-size: 14px;
+}

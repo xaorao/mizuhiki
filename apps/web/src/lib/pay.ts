@@ -547,6 +547,26 @@ export async function payWithMizuhiki(args: {
   }
 }
 
+/** The Cosmos SDK's code for a transfer larger than the account holds. */
+const INSUFFICIENT_FUNDS = 5;
+/** QoreX's own fee for a payment: 400,000 gas at its price came to 0.04-0.06 QOR on testnet; 0.1 leaves room. */
+const QOREX_FEE_ROOM = 100_000n;
+
+/** Why a QoreX account cannot make this payment, in plain words, or null when it can. */
+export async function qorexRoom(address: string, p: PreparedPayment): Promise<string | null> {
+  const qor = await balanceOf(address, DENOMS.QOR.denom).catch(() => null);
+  const held = p.denom.denom === DENOMS.QOR.denom ? qor : await balanceOf(address, p.denom.denom).catch(() => null);
+  if (qor === null || held === null) return null; // Unknown: QoreX and the chain still refuse what cannot be paid.
+  const needQor = QOREX_FEE_ROOM + (p.denom.denom === DENOMS.QOR.denom ? p.units : 0n);
+  if (p.denom.denom !== DENOMS.QOR.denom && held < p.units)
+    return `Your QoreX account holds ${fromBaseUnits(held, p.denom.decimals)} ${p.token}, less than the ${p.total} ${p.token} to pay. Nothing was sent.`;
+  if (qor < needQor)
+    return p.denom.denom === DENOMS.QOR.denom
+      ? `Your QoreX account holds ${fromBaseUnits(qor, 6)} QOR. This payment needs ${p.total} QOR plus about 0.1 QOR for the network fee. Nothing was sent.`
+      : `Your QoreX account needs about 0.1 test QOR for the network fee and holds ${fromBaseUnits(qor, 6)} QOR. Nothing was sent.`;
+  return null;
+}
+
 export async function payWithQorex(args: {
   owner: string;
   ownerName: string;
@@ -559,6 +579,10 @@ export async function payWithQorex(args: {
   try {
     await q.enable(NETWORK.chainId);
     const key = await q.getKey(NETWORK.chainId);
+    // QoreX lets a person approve more than they hold, and the chain then refuses it and keeps the fee. Check the
+    // balance first, so nothing is sent that cannot succeed.
+    const room = await qorexRoom(key.bech32Address, args.p);
+    if (room) throw new PayFailure(room, "no");
     const msg = msgSend(key.bech32Address, args.owner, args.p.denom.denom, args.p.units);
     args.onStage("signing");
     const r = await q.signAndBroadcast({
@@ -570,7 +594,9 @@ export async function payWithQorex(args: {
     args.onStage("submitted", r.txHash);
     if (r.code !== 0)
       throw new PayFailure(
-        "The payment reached the network but failed. Only the network fee was spent.",
+        r.code === INSUFFICIENT_FUNDS
+          ? "QoreChain refused the payment: the QoreX account did not hold enough. Only the network fee was spent."
+          : "The payment reached the network but failed. Only the network fee was spent.",
         "yes",
         r.txHash,
       );
@@ -655,14 +681,41 @@ export async function startManual(args: { owner: string; ownerName: string; p: P
   }
 }
 
-export async function findPayment(
-  owner: string,
-  ref: string,
-): Promise<{ txHash: string; from: string; height: string; denom: string; amount: string } | null> {
-  const r = await api.get<{
-    payments: { txHash: string; from: string; height: string; denom: string; amount: string }[];
-  }>(`/pay/${owner}/${ref}`);
-  return r.payments[0] ?? null;
+export interface SeenPayment {
+  txHash: string;
+  from: string;
+  height: string;
+  denom: string;
+  amount: string;
+}
+
+/** Every payment QoreChain has carried to `owner` with this reference (newest first, as the indexer read them). */
+export async function findPayments(owner: string, ref: string): Promise<SeenPayment[]> {
+  return (await api.get<{ payments: SeenPayment[] }>(`/pay/${owner}/${ref}`)).payments;
+}
+
+/** What a person paying by hand has sent so far, judged from the chain, never from the reference alone. */
+export type ManualState =
+  | { s: "none" }
+  | { s: "paid"; last: SeenPayment; received: bigint }
+  | { s: "short"; received: bigint; missing: bigint }
+  | { s: "wrong"; denoms: string[] };
+
+/**
+ * Only payments that arrived after the person started waiting count (`before` holds the transactions already seen
+ * then, so an earlier part-payment or another try on the same reference is not counted twice). They must be in the
+ * coin asked for and add up to at least the amount; anything else is said as it is, so the payer and the owner are
+ * never told different stories.
+ */
+export function judgeManual(seen: SeenPayment[], before: ReadonlySet<string>, p: PreparedPayment): ManualState {
+  const fresh = seen.filter((x) => !before.has(x.txHash));
+  if (!fresh.length) return { s: "none" };
+  const right = fresh.filter((x) => x.denom === p.denom.denom);
+  const received = right.reduce((n, x) => n + BigInt(x.amount), 0n);
+  if (!right.length) return { s: "wrong", denoms: [...new Set(fresh.map((x) => x.denom))] };
+  if (received < p.units) return { s: "short", received, missing: p.units - received };
+  const last = right.reduce((a, b) => (BigInt(b.height) > BigInt(a.height) ? b : a));
+  return { s: "paid", last, received };
 }
 
 export { fromBase64Url };

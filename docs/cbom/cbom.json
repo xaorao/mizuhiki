@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:43fb509a-3e84-55cb-9e4d-0b89a46e06c7",
+  "serialNumber": "urn:uuid:854a5cae-df18-575c-a756-9075589ef76a",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-01T07:19:07Z",
@@ -5957,7 +5957,7 @@
           },
           {
             "location": "apps/web/src/shop/buyer/OrderPage.tsx",
-            "line": 43,
+            "line": 44,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           },

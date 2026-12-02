@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/require-await -- test doubles of an async wallet API answer without awaiting */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { SwapPlan } from "@mizuhiki/chain";
-import { PayFailure, PriceMoved, extProvider, notWorse, type PayReview } from "@/lib/pay";
+import { PayFailure, PriceMoved, extProvider, judgeManual, notWorse, type PayReview } from "@/lib/pay";
 
 const plan = (maxIn: bigint, over: Partial<SwapPlan> = {}): SwapPlan => ({
   poolId: 2n,
@@ -86,5 +86,43 @@ describe("Keplr and Leap are offered only where the extension is", () => {
     expect(extProvider("keplr")).toBeUndefined();
     vi.stubGlobal("window", undefined);
     expect(extProvider("keplr")).toBeUndefined();
+  });
+});
+
+describe("judging a payment sent by hand", () => {
+  const FUSD_DENOM = "erc20:0x97143B771D34ddb9130b807b135Ae675A5a963CA";
+  const p = {
+    ref: "abc",
+    memo: "mzk:pay:abc",
+    denom: { denom: FUSD_DENOM, symbol: "fUSD", decimals: 6, label: "test dollars" },
+    units: 20_000n,
+    amount: "0.02",
+    tip: "0",
+    total: "0.02",
+    token: "fUSD",
+    note: null,
+  } as unknown as Parameters<typeof judgeManual>[2];
+  const pay = (txHash: string, amount: string, denom = FUSD_DENOM, height = "10") => ({
+    txHash,
+    from: "qor1payer",
+    height,
+    denom,
+    amount,
+  });
+
+  it("is paid only by the right coin adding up to the amount, and says what arrived when it is more", () => {
+    expect(judgeManual([pay("a", "20000")], new Set(), p)).toMatchObject({ s: "paid", received: 20_000n });
+    expect(judgeManual([pay("a", "30000")], new Set(), p)).toMatchObject({ s: "paid", received: 30_000n });
+    expect(judgeManual([pay("b", "5000", FUSD_DENOM, "12"), pay("a", "15000")], new Set(), p)).toMatchObject({
+      s: "paid",
+      last: { txHash: "b" },
+    });
+  });
+
+  it("is not paid by the wrong coin, too little, or a payment that was there before waiting began", () => {
+    expect(judgeManual([pay("a", "20000", "uqor")], new Set(), p)).toEqual({ s: "wrong", denoms: ["uqor"] });
+    expect(judgeManual([pay("a", "5000")], new Set(), p)).toEqual({ s: "short", received: 5_000n, missing: 15_000n });
+    expect(judgeManual([pay("old", "20000")], new Set(["old"]), p)).toEqual({ s: "none" });
+    expect(judgeManual([], new Set(), p)).toEqual({ s: "none" });
   });
 });

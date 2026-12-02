@@ -39,7 +39,8 @@ import {
   type FileFacts,
   type ProductDef,
 } from "@mizuhiki/core";
-import { explorerTx } from "@mizuhiki/chain";
+import { denomByBase, denomBySymbol, explorerTx, fromBaseUnits } from "@mizuhiki/chain";
+import { findPayments } from "@/lib/pay";
 import type { SealKeyPair } from "@qorechain/qoreseal";
 import { useAccount } from "@/account/AccountProvider";
 import { api, ApiFailure } from "@/lib/api";
@@ -365,7 +366,50 @@ function Track({
   );
 }
 
+/**
+ * What has reached the seller with this order's memo so far, while it is not yet enough: the wrong coin, or too
+ * little. The order itself only turns paid once the full amount in its token arrives.
+ */
+function useArrived(o: OrderView, amount: bigint, memo: string): string | null {
+  const [said, setSaid] = useState<string | null>(null);
+  useEffect(() => {
+    const ref = memo.replace(/^mzk:ord:/, "");
+    const want = denomBySymbol(o.token);
+    if (!want || ref === memo) return;
+    let stop = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show = (units: bigint, base: string) => {
+      const d = denomByBase(base);
+      return d ? `${fromBaseUnits(units, d.decimals)} ${d.symbol}` : `${units.toString()} ${base}`;
+    };
+    const look = async () => {
+      const seen = await findPayments(o.payTo, ref).catch(() => null);
+      if (stop) return;
+      if (seen?.length) {
+        const right = seen.filter((x) => x.denom === want.denom).reduce((n, x) => n + BigInt(x.amount), 0n);
+        const wrong = [...new Set(seen.filter((x) => x.denom !== want.denom).map((x) => x.denom))];
+        if (right > 0n && right < amount)
+          setSaid(
+            `${show(right, want.denom)} has arrived. Send the other ${show(amount - right, want.denom)} with the same memo to finish.`,
+          );
+        else if (right === 0n && wrong.length)
+          setSaid(
+            `A payment with this memo arrived in ${wrong.map((d) => denomByBase(d)?.symbol ?? d).join(" and ")}, but this order is in ${o.token}. It does not count. Ask the seller to send it back, and send ${formatAmount(amount, o.token)}.`,
+          );
+      }
+      timer = setTimeout(() => void look(), 4000);
+    };
+    void look();
+    return () => {
+      stop = true;
+      clearTimeout(timer);
+    };
+  }, [o.payTo, o.token, amount, memo]);
+  return said;
+}
+
 function ManualBox({ o, amount, memo, open }: { o: OrderView; amount: bigint; memo: string; open: boolean }) {
+  const arrived = useArrived(o, amount, memo);
   return (
     <details className={s.manual} open={open}>
       <summary>
@@ -398,6 +442,11 @@ function ManualBox({ o, amount, memo, open }: { o: OrderView; amount: bigint; me
       <p className={s.waitLine} aria-live="polite">
         <span className={s.spin} aria-hidden="true" /> Watching QoreChain for {memo}…
       </p>
+      {arrived ? (
+        <p className={s.arrivedLine} role="status">
+          {arrived}
+        </p>
+      ) : null}
     </details>
   );
 }
