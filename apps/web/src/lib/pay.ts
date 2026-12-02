@@ -35,6 +35,7 @@ import {
   getTx,
   msgSend,
   planSwapPay,
+  pqKeyOnChain,
   resolveOwner,
   sendTx,
   sendViaWallet,
@@ -278,6 +279,9 @@ export function asFailure(e: unknown): PayFailure {
       "QoreX still has an earlier request from this page. Open QoreX and answer it first (reject it if you did not mean it), then pay again. This attempt sent nothing.",
       "no",
     );
+  // QoreX's own text for a locked wallet (its error table: "wallet locked" is "QoreX: wallet is locked").
+  if (/wallet is locked/i.test(msg))
+    return new PayFailure("QoreX is locked. Open QoreX and unlock it, then pay again. No money moved.", "no");
   if (/reject|denied|cancel/i.test(msg)) return new PayFailure("You cancelled in the wallet. No money moved.", "no");
   return new PayFailure(msg.startsWith("QoreX") ? msg : PAY_UNKNOWN_TEXT, "unknown");
 }
@@ -551,20 +555,44 @@ export async function payWithMizuhiki(args: {
 const INSUFFICIENT_FUNDS = 5;
 /** QoreX's own fee for a payment: 400,000 gas at its price came to 0.04-0.06 QOR on testnet; 0.1 leaves room. */
 const QOREX_FEE_ROOM = 100_000n;
+/**
+ * The first payment from a QoreX account is preceded by a transaction of QoreX's own that registers the account's
+ * post-quantum key (the QoreX wallet's source: "the first hybrid transaction of an account is preceded by its key
+ * registration"). It is paid from the account like any transaction; 0.09 QOR was charged for it on testnet.
+ */
+const QOREX_REGISTRATION_ROOM = 100_000n;
+
+/**
+ * Why a QoreX account cannot make this payment, in plain words, or null when it can. `registered` is whether its
+ * post-quantum key is already on QoreChain: when it is not, QoreX registers it first and that costs a fee too.
+ * A balance that is unknown (null) is never a reason to refuse: QoreX and the chain still refuse what cannot be paid.
+ */
+export function qorexShortfall(
+  have: { qor: bigint | null; held: bigint | null; registered: boolean | null },
+  p: Pick<PreparedPayment, "denom" | "token" | "total" | "units">,
+): string | null {
+  const { qor, held } = have;
+  if (qor === null || held === null) return null;
+  const registering = have.registered === false;
+  const fees = QOREX_FEE_ROOM + (registering ? QOREX_REGISTRATION_ROOM : 0n);
+  const needQor = fees + (p.denom.denom === DENOMS.QOR.denom ? p.units : 0n);
+  if (p.denom.denom !== DENOMS.QOR.denom && held < p.units)
+    return `Your QoreX account holds ${fromBaseUnits(held, p.denom.decimals)} ${p.token}, less than the ${p.total} ${p.token} to pay. Nothing was sent.`;
+  if (qor >= needQor) return null;
+  const feeWords = registering
+    ? `about ${fromBaseUnits(fees, 6)} QOR for the network fees (this account's first payment also pays QoreX's one-time key registration)`
+    : `about ${fromBaseUnits(fees, 6)} QOR for the network fee`;
+  return p.denom.denom === DENOMS.QOR.denom
+    ? `Your QoreX account holds ${fromBaseUnits(qor, 6)} QOR. This payment needs ${p.total} QOR plus ${feeWords}. Nothing was sent.`
+    : `Your QoreX account needs ${feeWords} and holds ${fromBaseUnits(qor, 6)} QOR. Nothing was sent.`;
+}
 
 /** Why a QoreX account cannot make this payment, in plain words, or null when it can. */
 export async function qorexRoom(address: string, p: PreparedPayment): Promise<string | null> {
   const qor = await balanceOf(address, DENOMS.QOR.denom).catch(() => null);
   const held = p.denom.denom === DENOMS.QOR.denom ? qor : await balanceOf(address, p.denom.denom).catch(() => null);
-  if (qor === null || held === null) return null; // Unknown: QoreX and the chain still refuse what cannot be paid.
-  const needQor = QOREX_FEE_ROOM + (p.denom.denom === DENOMS.QOR.denom ? p.units : 0n);
-  if (p.denom.denom !== DENOMS.QOR.denom && held < p.units)
-    return `Your QoreX account holds ${fromBaseUnits(held, p.denom.decimals)} ${p.token}, less than the ${p.total} ${p.token} to pay. Nothing was sent.`;
-  if (qor < needQor)
-    return p.denom.denom === DENOMS.QOR.denom
-      ? `Your QoreX account holds ${fromBaseUnits(qor, 6)} QOR. This payment needs ${p.total} QOR plus about 0.1 QOR for the network fee. Nothing was sent.`
-      : `Your QoreX account needs about 0.1 test QOR for the network fee and holds ${fromBaseUnits(qor, 6)} QOR. Nothing was sent.`;
-  return null;
+  const key = await pqKeyOnChain(address).catch(() => null);
+  return qorexShortfall({ qor, held, registered: key ? key.registered : null }, p);
 }
 
 export async function payWithQorex(args: {

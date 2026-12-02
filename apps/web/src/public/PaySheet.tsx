@@ -73,6 +73,8 @@ type Phase = "amount" | "method" | "review" | "sending" | "waiting" | "done" | "
 const TIPS = [0, 10, 15, 20] as const;
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", ".", "0", "back"] as const;
 
+/** How long the page waits for QoreX before it says what to do. */
+const QOREX_SLOW_MS = 6000;
 const PASS_FIELD = "pay-device-passphrase";
 
 export function PaySheet({
@@ -143,6 +145,9 @@ export function PaySheet({
   const [ext, setExt] = useState<ExtWalletId | null>(null);
   const [link, setLink] = useState<ExtLink | null>(null);
   const waitTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // Waiting for QoreX with no answer: a locked or closed QoreX says nothing to the page, so after a few seconds the
+  // sheet says what to do.
+  const [qorexSlow, setQorexSlow] = useState(false);
 
   useEffect(() => {
     if (initialAmount !== undefined) setAmount(initialAmount);
@@ -164,6 +169,14 @@ export function PaySheet({
     return () => clearTimeout(t);
   }, [open]);
   useEffect(() => () => clearTimeout(waitTimer.current), []);
+  useEffect(() => {
+    if (phase !== "sending" || method !== "qorex") return;
+    const t = setTimeout(() => setQorexSlow(true), QOREX_SLOW_MS);
+    return () => {
+      clearTimeout(t);
+      setQorexSlow(false);
+    };
+  }, [phase, method]);
 
   const self = acct.account?.owner.address === owner.address;
   const mzkReady = acct.status === "unlocked" && !!acct.account && !self;
@@ -186,6 +199,7 @@ export function PaySheet({
     setFailure(null);
     setError(null);
     guard.clear();
+    setWantMzk(null);
     if (initialAmount === undefined) setAmount("");
   };
 
@@ -284,7 +298,9 @@ export function PaySheet({
       const idx = order.findIndex((o) => o.k === k);
       setSteps(order.map((o, i) => ({ label: o.label, state: i < idx ? "done" : i === idx ? "running" : "waiting" })));
     };
-    setSteps(order.map((o) => ({ label: o.label, state: "waiting" })));
+    // The first step is under way from the start: until the wallet answers, the sheet says what it is waiting for, not
+    // the name of the last step.
+    mark("signing");
     setPhase("sending");
     try {
       const common = { owner: owner.address, ownerName: owner.name, p: prepared, onStage: (st: PayStage) => mark(st) };
@@ -365,7 +381,7 @@ export function PaySheet({
       await acct.unlock(pass);
       setPass("");
     } catch (e) {
-      setWantMzk(null);
+      // The wallet the person chose stays chosen: a wrong passphrase, then the right one, carries on to its review.
       setUnlockErr(failureText(e, "That passphrase did not unlock this device."));
     } finally {
       setUnlocking(false);
@@ -388,6 +404,9 @@ export function PaySheet({
   }, [wantMzk, mzkReady, phase]);
 
   const sending = phase === "sending";
+  // A review that found a problem has nothing more to work out: the problem shown under the figures is the whole
+  // answer, so no "Working it out…" is left spinning beside it.
+  const noFeeToShow = !!review?.problem && review.fee === null;
   const total = totals?.total ?? "0";
   const title =
     invoice && (phase === "method" || phase === "sending")
@@ -516,7 +535,11 @@ export function PaySheet({
           <div role="radiogroup" aria-label="Pay with" className={s.stack}>
             <ChoiceCard
               selected={false}
-              onSelect={() => hasQorex && void toReview("qorex")}
+              onSelect={() => {
+                if (!hasQorex) return;
+                setWantMzk(null);
+                void toReview("qorex");
+              }}
               title="Pay with QoreX"
               detail={
                 hasQorex
@@ -571,6 +594,7 @@ export function PaySheet({
                 key={id}
                 selected={ext === id}
                 onSelect={() => {
+                  setWantMzk(null);
                   setExt(id);
                   if (link?.id === id) void toReview(id, link);
                 }}
@@ -584,7 +608,10 @@ export function PaySheet({
             ))}
             <ChoiceCard
               selected={false}
-              onSelect={() => void toReview("manual")}
+              onSelect={() => {
+                setWantMzk(null);
+                void toReview("manual");
+              }}
               title="Copy address and memo"
               detail="Pay from any QoreChain wallet. This page waits for the payment."
               icon={<Icon name="copy" />}
@@ -625,7 +652,14 @@ export function PaySheet({
           ) : null}
           {error ? <Oops title="Not yet">{error}</Oops> : null}
           {invoice ? null : (
-            <Button variant="line" icon="back" onClick={() => setPhase("amount")}>
+            <Button
+              variant="line"
+              icon="back"
+              onClick={() => {
+                setWantMzk(null);
+                setPhase("amount");
+              }}
+            >
               Back
             </Button>
           )}
@@ -670,18 +704,30 @@ export function PaySheet({
                   </div>
                 ))
               : null}
-            <div>
-              <dt>Network fee</dt>
-              <dd>
-                {method === "mizuhiki" || method === "swap" || method === "keplr" || method === "leap"
-                  ? review?.fee !== null && review?.fee !== undefined
-                    ? `${fromBaseUnits(review.fee, 6)} QOR`
-                    : "Working it out…"
-                  : method === "qorex"
-                    ? "QoreX shows it before you approve"
-                    : "Your wallet shows it"}
-              </dd>
-            </div>
+            {noFeeToShow ? null : (
+              <div>
+                <dt>Network fee</dt>
+                <dd>
+                  {method === "mizuhiki" || method === "swap" || method === "keplr" || method === "leap" ? (
+                    review?.fee !== null && review?.fee !== undefined ? (
+                      `${fromBaseUnits(review.fee, 6)} QOR`
+                    ) : (
+                      "Working it out…"
+                    )
+                  ) : method === "qorex" ? (
+                    <>
+                      QoreX sets it and shows it when you approve
+                      <small>
+                        The first payment from a QoreX account may also send QoreX&apos;s one-time key registration,
+                        which costs a small network fee of its own.
+                      </small>
+                    </>
+                  ) : (
+                    "Your wallet shows it"
+                  )}
+                </dd>
+              </div>
+            )}
             <div>
               <dt>To</dt>
               <dd>
@@ -758,6 +804,18 @@ export function PaySheet({
         <SealMoment
           steps={steps}
           progress={steps.filter((x) => x.state === "done").length / Math.max(1, steps.length)}
+          note={
+            method !== "qorex" ? undefined : qorexSlow && !steps.some((x) => x.state === "done") ? (
+              <span role="status">
+                Still waiting for QoreX. If it is locked, open QoreX and unlock it, then approve the payment there. If
+                nothing happens, reload this page and pay again.
+              </span>
+            ) : (
+              <>
+                <span lang="ja">ちょっと待ってね</span> · QoreX is answering
+              </>
+            )
+          }
         />
       ) : null}
 

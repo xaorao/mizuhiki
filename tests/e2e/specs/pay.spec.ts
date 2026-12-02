@@ -219,7 +219,7 @@ test("pay: QoreX (wallet mock, real signing) pays QOR; a rejection moves nothing
   await sheet.getByRole("button", { name: /Continue · 0\.25 QOR/ }).click();
   await sheet.getByRole("radio", { name: /Pay with QoreX/ }).click();
   const review = p.getByRole("dialog", { name: "Review" });
-  await expect(review.getByText("QoreX shows it before you approve")).toBeVisible();
+  await expect(review.getByText("QoreX sets it and shows it when you approve")).toBeVisible();
 
   // Rejected in the wallet: no money moved.
   await p.evaluate(() => (window as unknown as { __qorexMock: { rejectNext(): void } }).__qorexMock.rejectNext());

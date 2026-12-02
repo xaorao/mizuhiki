@@ -485,12 +485,27 @@
   place-items: center;
   flex: none;
 }
-/* Touch: the round copy button keeps its look and takes a 44px hit area around it. */
+/* Touch: the button is a full 44px target. The round button you see stays 32px, drawn inside it, and the extra
+   room is taken back with a negative margin so the line it sits in does not grow. */
 @media (pointer: coarse), (max-width: 640px) {
-  .copy button::after {
+  .copy button {
+    width: 44px;
+    height: 44px;
+    margin: -6px;
+    border: 0;
+    background: transparent;
+    border-radius: 0;
+  }
+  .copy button::before {
     content: "";
     position: absolute;
-    inset: -8px;
+    inset: 6px;
+    border: 2px solid var(--ink);
+    background: var(--white);
+    border-radius: 50%;
+  }
+  .copy button > svg {
+    position: relative;
   }
 }
 @media (prefers-reduced-motion: reduce) {
