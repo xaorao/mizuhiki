@@ -68,6 +68,7 @@ import {
 } from "./engine";
 import { PHASE_CHIP, countdown, when, type Live } from "./CapsulesHome";
 import { useCapsuleEvents } from "./useCapsuleEvents";
+import { wordsFor, type FoundWords } from "./safetyView";
 import p from "@/passes/passes.module.css";
 import s from "./capsules.module.css";
 import { failureText } from "@/lib/failure";
@@ -899,20 +900,24 @@ function Guardians({
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
-  const [words, setWords] = useState<string | null>(null);
+  // The words come with the guardian they were worked out for, and only that guardian's words are ever shown: the
+  // sheet is the same one for every guardian, so a bare "words" value would still hold the previous guardian's six
+  // words for the first moments of the next check.
+  const [found, setFound] = useState<FoundWords | null>(null);
+  const words = wordsFor(found, checking);
   const list = (row?.guardians ?? []).filter((g) => g.status !== "removed");
   const live = list.filter((g) => g.status !== "declined");
   const confirmedN = live.filter((g) => g.status === "confirmed").length;
 
   useEffect(() => {
     if (!checking) return;
-    setWords(null);
     const life = { alive: true };
     safetyWords(checking)
-      .then((w) => life.alive && setWords(w))
-      .catch(() => life.alive && setWords(""));
+      .then((w) => life.alive && setFound({ guardian: checking, words: w }))
+      .catch(() => life.alive && setFound({ guardian: checking, words: "" }));
     return () => {
       life.alive = false;
+      setFound(null);
     };
   }, [checking]);
 

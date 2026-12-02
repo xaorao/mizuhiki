@@ -536,6 +536,7 @@ function ContactsPanel({
       <AddContactSheet open={adding} onClose={() => setAdding(false)} tokened={tokened} onAdded={reload} />
       {checking ? (
         <CheckWordsSheet
+          key={checking.contact}
           c={checking}
           label={label}
           tokened={tokened}
