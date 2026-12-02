@@ -82,7 +82,11 @@ export function AddSheet({
         >
           <Icon name="link" />
           <span>
-            <b>Add a link to {displayHost(pasted).replace(/^www\./, "")}</b>
+            <b>
+              {pasted.protocol === "mailto:"
+                ? `Add an email link to ${displayUrl(pasted)}`
+                : `Add a link to ${displayHost(pasted).replace(/^www\./, "")}`}
+            </b>
             <small>{displayUrl(pasted)}</small>
           </span>
           <Icon name="plus" />

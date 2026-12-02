@@ -9,7 +9,7 @@ import { useState, type PointerEvent as ReactPointerEvent } from "react";
 import { Button, Icon, IconButton, Switch, Tabs, TextArea, TextField, ToggleRow } from "@mizuhiki/ui";
 import { TOKENS, type Block } from "@mizuhiki/core";
 import { BLOCK_LOOK } from "@/page/PageView";
-import { blockProblem } from "./blocks";
+import { blockProblem, linkProblem } from "./blocks";
 import s from "./editor.module.css";
 
 export interface BlockCardProps {
@@ -196,10 +196,11 @@ function Settings({ b, onChange }: { b: Block; onChange: (patch: Partial<Block>,
       return (
         <TextField
           label="Link"
+          hint="A web address (https://…) or an email link (mailto:you@example.com)."
           value={b.url}
           onChange={(e) => onChange({ url: e.target.value }, `url:${b.id}`)}
           inputMode="url"
-          error={blockProblem(b)?.includes("link") ? blockProblem(b) : undefined}
+          error={linkProblem(b.url)}
         />
       );
     case "text":

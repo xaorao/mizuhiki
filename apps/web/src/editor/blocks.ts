@@ -113,20 +113,45 @@ export const CATALOG: CatalogItem[] = [
 /** A block is publishable when its required fields are complete. */
 export function blockProblem(b: Block): string | undefined {
   if (!b.title.trim()) return "Add a title";
-  if (b.type === "link") {
-    try {
-      const u = new URL(b.url);
-      if (!["http:", "https:", "mailto:"].includes(u.protocol) || u.hostname === "")
-        return "Add the full link, starting with https://";
-    } catch {
-      return "Add the full link, starting with https://";
-    }
-  }
+  if (b.type === "link") return linkProblem(b.url);
   if (b.type === "text" && !b.body.trim()) return "Write the text";
   if (b.type === "pay" && b.tokens.length === 0) return "Pick at least one token";
   // A room from the first contract release: that room no longer exists, so its button cannot go on the page.
   if (b.type === "room" && !ROOM_ID_RE.test(b.roomId)) return "This room no longer exists. Remove this block";
   return undefined;
+}
+
+const EMAIL_RE = /^[^\s@,;:<>()[\]"]+@[^\s@,;:<>()[\]"]+\.[^\s@,;:<>()[\]".]+$/;
+
+/** The addresses an email link writes to: "mailto:a@x.org,b@y.org?subject=Hi" holds two. */
+function mailtoAddresses(u: URL): string[] {
+  let to = u.pathname;
+  try {
+    to = decodeURIComponent(to);
+  } catch {
+    return [];
+  }
+  return to.split(",").map((a) => a.trim());
+}
+
+/** What a Link block's address still needs: a web address (http or https) or an email link (mailto:). */
+export function linkProblem(url: string): string | undefined {
+  const text = url.trim();
+  if (EMAIL_RE.test(text)) return "For an email address, start it with mailto:";
+  let u: URL;
+  try {
+    u = new URL(text);
+  } catch {
+    return "Add the full link, starting with https://";
+  }
+  if (u.protocol === "mailto:") {
+    const to = mailtoAddresses(u);
+    return to.length > 0 && to.every((a) => EMAIL_RE.test(a))
+      ? undefined
+      : "Add the email address after mailto:, like mailto:you@example.com";
+  }
+  if ((u.protocol === "https:" || u.protocol === "http:") && u.hostname !== "") return undefined;
+  return "Add the full link, starting with https://";
 }
 
 export const mapBlocks = (d: Draft, fn: (bs: Block[]) => Block[]): Draft => ({
@@ -153,6 +178,9 @@ export function moveBlock(d: Draft, id: string, to: number): Draft {
 export function linkFromPaste(text: string): URL | undefined {
   const t = text.trim();
   if (!t || /\s/.test(t)) return undefined;
+  // An email address, typed bare or as mailto:, is an email link (never https://name@host, a login to that host).
+  const mail = EMAIL_RE.test(t) ? `mailto:${t}` : /^mailto:/i.test(t) ? t : undefined;
+  if (mail) return linkProblem(mail) ? undefined : new URL(mail);
   for (const candidate of [t, `https://${t}`]) {
     try {
       const u = new URL(candidate);
@@ -169,6 +197,7 @@ export const displayHost = (u: URL): string => hostToUnicode(u.hostname);
 
 /** The whole link as people write it, for showing only: Unicode host, and the path's own characters where it decodes. */
 export function displayUrl(u: URL): string {
+  if (u.protocol === "mailto:") return mailtoAddresses(u).join(", ");
   const rest = u.pathname + u.search + u.hash;
   let shown = rest;
   try {
@@ -181,6 +210,7 @@ export function displayUrl(u: URL): string {
 
 /** A readable button title from a URL: "www.youtube.com" becomes "Youtube", "日本語.example" becomes "日本語". */
 export function titleFromUrl(u: URL): string {
+  if (u.protocol === "mailto:") return "Email me";
   const host = displayHost(u).replace(/^www\./, "");
   const label = host.split(".")[0] || host;
   // A label that would not decode stays in its ASCII form; capitalising it would print "Xn--…".

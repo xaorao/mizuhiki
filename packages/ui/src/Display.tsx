@@ -40,8 +40,13 @@ export function Row({
     </>
   );
   const cls = [s.row, feature ? s.feature : ""].join(" ");
+  // An email link hands over to the mail app; a new tab for it would only open blank.
   if (href)
-    return (
+    return /^mailto:/i.test(href) ? (
+      <a className={cls} href={href} onPointerDown={ripple}>
+        {body}
+      </a>
+    ) : (
       <a className={cls} href={href} onPointerDown={ripple} target="_blank" rel="noopener noreferrer">
         {body}
       </a>
