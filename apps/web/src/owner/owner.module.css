@@ -41,11 +41,29 @@
   margin-inline: -14px;
   padding: 12px 14px 24px;
   margin-top: -12px;
-  scrollbar-width: thin;
   mask-image: linear-gradient(to bottom, transparent, #000 12px, #000 calc(100% - 24px), transparent);
 }
 .list > * {
   flex-shrink: 0;
+}
+/* A scrollbar you can see: when the window is short the sections scroll, and a bar that only shows while scrolling
+   hid that Capsules, Spare key and Settings were there at all. */
+.list::-webkit-scrollbar {
+  width: 10px;
+}
+.list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.list::-webkit-scrollbar-thumb {
+  background: var(--ink-subtle);
+  border: 2px solid var(--sakura-soft);
+  border-radius: 6px;
+}
+@supports not selector(::-webkit-scrollbar) {
+  .list {
+    scrollbar-width: thin;
+    scrollbar-color: var(--ink-subtle) transparent;
+  }
 }
 /* Room above the checklist card for Musubi, who sits on its top edge. */
 .foot {
@@ -147,6 +165,39 @@
 .lockBtn {
   margin-top: 10px;
   align-self: center;
+}
+/* A window of laptop height (900 and under) has to hold all fourteen sections, the checklist card and Lock: tighter
+   spacing, so they all show without scrolling. Shorter than that, the list scrolls inside itself (see .list). */
+@media (min-width: 861px) and (max-height: 960px) {
+  .nav {
+    padding-top: 12px;
+    padding-bottom: 12px;
+  }
+  .brand {
+    padding-bottom: 6px;
+  }
+  .list {
+    padding-bottom: 12px;
+  }
+  .group h4 {
+    margin: 6px 12px 0;
+  }
+  .navItem {
+    padding-block: 4px;
+  }
+  .foot {
+    padding-top: 34px;
+  }
+  .check {
+    padding-top: 38px;
+    padding-bottom: 12px;
+  }
+  .checkMm {
+    top: -26px;
+  }
+  .lockBtn {
+    margin-top: 6px;
+  }
 }
 .content {
   min-width: 0;
