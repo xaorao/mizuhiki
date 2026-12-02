@@ -23,6 +23,7 @@ test("shop product editor: no sideways scroll on a phone, on every tab, and when
   await gotoUnlocked(p, "/app/shop/new");
   await p.getByLabel("Name").fill(title);
   await p.getByRole("radio", { name: /Digital file/ }).click();
+  await p.getByRole("group", { name: "Token" }).getByRole("button", { name: "QOR" }).click();
   await p.getByLabel("Price").fill("0.02");
   await p.getByRole("button", { name: "Next: Customise" }).click();
   await p.waitForURL(/\/app\/shop\/pr[0-9a-f]+/, { timeout: 60_000 });

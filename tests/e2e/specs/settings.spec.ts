@@ -105,7 +105,7 @@ test("settings: names on chain, security behind re-auth, notifications, a defaul
   expect(mine.used).toBe(used);
   await expect(win.getByRole("link", { name: new RegExp(mine.relay.address.slice(0, 10)) })).toHaveAttribute(
     "href",
-    new RegExp(`/address/${mine.relay.address}$`),
+    new RegExp(`/address/${mine.relay.address}\\?network=testnet$`),
   );
   await expect(win.getByText("No access window is open on your account, and none is needed.")).toBeVisible();
   await win.screenshot({ path: info.outputPath("02-onchain-actions.png") });
@@ -269,7 +269,9 @@ test("settings: export packs large files in a same-origin worker, allowed by the
   expect(entry).toBeDefined();
   expect(Buffer.from(zip[entry ?? ""] ?? new Uint8Array()).equals(big.buffer)).toBe(true);
   expect(csp).toEqual([]);
-  expect(workers.some((u) => u.startsWith("http://localhost:3000/"))).toBe(true);
+  expect(workers.some((u) => u.startsWith(`${new URL(process.env.WEB_URL ?? "http://localhost:3000").origin}/`))).toBe(
+    true,
+  );
   await octx.close();
 });
 

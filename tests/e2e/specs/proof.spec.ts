@@ -74,7 +74,7 @@ test("proof: anchor a document, certificate from chain, match and no match, anch
     ),
   ).toBeVisible();
   const tx = p.getByRole("link", { name: /^0x[0-9a-f]{16}/ });
-  await expect(tx).toHaveAttribute("href", /\/tx\/0x[0-9a-f]{64}$/);
+  await expect(tx).toHaveAttribute("href", /\/tx\/0x[0-9a-f]{64}\?network=testnet$/);
   // no content anywhere on the page
   expect(await p.content()).not.toContain("Signed services agreement");
   expect(await p.content()).not.toContain("Kinari x Leaf");

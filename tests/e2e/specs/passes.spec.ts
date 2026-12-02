@@ -176,7 +176,7 @@ test("passes: invite, accept, safety words, confirm, a visitor's message sealed 
   await o.waitForURL(/\/app\/passes\/pass_/);
   const passId = o.url().split("/").pop() ?? "";
   await expect(o.getByRole("heading", { name: `Waiting for @${HOLDER} to accept` })).toBeVisible();
-  await expect(o.getByRole("banner").getByText("Invited", { exact: true })).toBeVisible();
+  await expect(o.getByRole("main").getByText("Invited", { exact: true }).first()).toBeVisible();
   // Source of truth: the signed invite on the API, nothing sealed yet
   const invited = await call<PassRow>(`/passes/${passId}`, { token: ownerToken });
   expect(invited).toMatchObject({ status: "invited", keyEnvelope: null });

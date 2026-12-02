@@ -96,8 +96,7 @@ test("owner builds, publishes and shares a form; a respondent answers through th
   await o.getByRole("tab", { name: "Share" }).click();
   await expect(o.getByText("Your form is published and ready to be shared.")).toBeVisible();
   const link =
-    (await o.locator("body").innerText()).match(/http:\/\/localhost:3000\/@mzk-e2e-editor\/f\/form-[a-z0-9]+/)?.[0] ??
-    "";
+    (await o.locator("body").innerText()).match(/https?:\/\/[^\s]+\/@mzk-e2e-editor\/f\/form-[a-z0-9]+/)?.[0] ?? "";
   expect(link).not.toBe("");
   await o.getByRole("button", { name: "Add to my page" }).click();
   await expect(o.getByText(/on your page|is on your page|Added/i).first()).toBeVisible({ timeout: 60_000 });
@@ -267,7 +266,7 @@ test("settings: an added reader opens answers with their own key; closing the fo
   await expect(o.getByText("Published", { exact: true })).toBeVisible({ timeout: 60_000 });
   await o.getByRole("tab", { name: "Share" }).click();
   const link =
-    (await o.locator("body").innerText()).match(/http:\/\/localhost:3000\/@mzk-e2e-editor\/f\/[a-z0-9-]+/)?.[0] ?? "";
+    (await o.locator("body").innerText()).match(/https?:\/\/[^\s]+\/@mzk-e2e-editor\/f\/[a-z0-9-]+/)?.[0] ?? "";
 
   // a respondent sees both readers named, and answers
   const r = await (await browser.newContext()).newPage();

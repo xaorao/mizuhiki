@@ -3,7 +3,7 @@
  * New product (Gumroad's /products/new): three fields, Name, a type card and
  * Price, then "Next: Customise" makes the sealed working copy and opens the editor.
  */
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ButtonLink, ChoiceCard, Icon, Kicker, Oops, Segmented, TextField } from "@mizuhiki/ui";
 import { KIND_INFO, PRODUCT_KINDS, TOKENS, parseAmount, type ProductKind, type ShopToken } from "@mizuhiki/core";
@@ -35,10 +35,19 @@ export function NewProduct() {
         ? "Payments on QoreChain need an amount above zero."
         : null;
 
+  /** The page's name arrives in the first moments after the owner app opens; wait for it rather than say "not set up". */
+  const known = useRef({ loading: owner.loading, name });
+  known.current = { loading: owner.loading, name };
+
   const next = async () => {
     setTried(true);
     if (titleErr || kindErr || priceErr || !kind || amount === null) return;
-    if (!name) {
+    if (known.current.loading) {
+      setBusy(true);
+      for (let i = 0; i < 100 && known.current.loading; i++) await new Promise((r) => setTimeout(r, 100));
+      setBusy(false);
+    }
+    if (!known.current.name) {
       setErr(
         "Your page is not set up yet, so a product has nowhere to live. Finish setting up your page first. Nothing was saved.",
       );
@@ -47,7 +56,14 @@ export function NewProduct() {
     setBusy(true);
     setErr(null);
     try {
-      const d = newDraft({ owner: owner.account.owner.address, name, kind, title: title.trim(), token, amount });
+      const d = newDraft({
+        owner: owner.account.owner.address,
+        name: known.current.name,
+        kind,
+        title: title.trim(),
+        token,
+        amount,
+      });
       await saveDraft(withToken(owner.account, await owner.token()), d);
       router.push(`/app/shop/${d.def.id}`);
     } catch (e) {
