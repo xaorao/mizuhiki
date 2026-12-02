@@ -10,7 +10,7 @@
 import { test, expect } from "./fixtures";
 import type { Page, Route } from "@playwright/test";
 import { personaPhrase } from "@mizuhiki/testnet";
-import { ensureOwner, restoreInBrowser } from "./owner";
+import { API, ensureOwner, restoreInBrowser } from "./owner";
 import { DENOMS, balanceOf } from "@mizuhiki/chain";
 
 test.use({ actionTimeout: 90_000, navigationTimeout: 90_000 });
@@ -30,13 +30,23 @@ const LIES: Lie[] = [
   { name: "more due now", change: (o) => (o.dueNow = "999999999"), says: /different amount now than this page showed/ },
 ];
 
+/** The newest open-edition "Field recordings" product the shop spec published for this seller (none is an error). */
+async function productSlug(): Promise<string> {
+  const r = (await (await fetch(`${API}/shop/${NAME}`)).json()) as {
+    products: {
+      record: { body: { slug: string; title: string; kind: string; limits: { maxSales: number | null } } };
+    }[];
+  };
+  const p = r.products
+    .map((x) => x.record.body)
+    .find((b) => b.kind === "file" && b.title.startsWith("Field recordings") && b.limits.maxSales === null);
+  if (!p) throw new Error(`@${NAME} has no published "Field recordings" product: run specs/shop.spec.ts once first`);
+  return p.slug;
+}
+
 async function toCheckout(page: Page): Promise<void> {
-  await page.goto(`/@${NAME}`);
-  await page
-    .getByRole("link", { name: /Field recordings/ })
-    .first()
-    .click();
-  await page.waitForURL(new RegExp(`/@${NAME}/p/`));
+  // Straight to the product: the profile's buttons change with every run of the shop spec.
+  await page.goto(`/@${NAME}/p/${await productSlug()}`);
   await page
     .getByRole("button", { name: /I want this/ })
     .first()
