@@ -32,7 +32,7 @@ before you switch to its **Fallback** without apologising: say what the fallback
 ML-KEM-1024, to a key their browser reads from QoreChain. Our server only ever holds ciphertext."
 **You see:** `One link for everything private.`
 **Cutoff:** 10 s
-**Fallback:** `/tour` shows `Every feature, screen by screen`. Or play the 1:42 video: <https://youtu.be/qeyVT2j-dvs>.
+**Fallback:** `/tour` shows `Every feature, screen by screen`. Or play the 2:20 video: <https://youtu.be/g_Q2JJYXF8E>.
 
 ### Beat 2 · 0:15-1:10 · Send Aria something sealed
 
