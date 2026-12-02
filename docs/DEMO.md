@@ -68,7 +68,7 @@ which the contract checks itself. Below: the Q-Day Drill, a thief holding only t
 **You see:** `Proof on QoreChain`, `Verified in your browser`, `Our contracts`, `A stolen classical key cannot act`
 **Cutoff:** 20 s
 **Fallback:** In a terminal, `pnpm verify` re-checks every public claim from outside with no wallet. Or `/tour` shows
-`Read it from QoreChain yourself` (section 10).
+`Read it from QoreChain yourself` (section 14).
 
 ### Beat 5 · 2:15-2:50 · Be the thief
 

@@ -11,13 +11,31 @@ import { SiteFooter } from "@/site/SiteFooter";
 import s from "./tour.module.css";
 
 import pagePhone from "./shots/page-phone.webp";
+import pageFoot from "./shots/page-foot.webp";
+import pageContrast from "./shots/page-contrast.webp";
 import message1 from "./shots/message-1-write.webp";
 import message2 from "./shots/message-2-who.webp";
 import message3 from "./shots/message-3-sealed.webp";
 import message4 from "./shots/message-4-opened.webp";
+import knot1 from "./shots/knot-1-receipt.webp";
+import knot2 from "./shots/knot-2-opened.webp";
+import knot3 from "./shots/knot-3-key.webp";
+import replies1 from "./shots/replies-1-who.webp";
+import replies2 from "./shots/replies-2-link.webp";
+import replies3 from "./shots/replies-3-reply.webp";
+import replies4 from "./shots/replies-4-status.webp";
+import embed1 from "./shots/embed-1-button.webp";
+import embed2 from "./shots/embed-2-compose.webp";
+import embed3 from "./shots/embed-3-receipt.webp";
+import cli1 from "./shots/cli-1-send.webp";
 import pay1 from "./shots/pay-1-amount.webp";
-import pay2 from "./shots/pay-2-review.webp";
-import pay3 from "./shots/pay-3-paid.webp";
+import pay2 from "./shots/pay-2-methods.webp";
+import pay3 from "./shots/pay-3-review.webp";
+import pay4 from "./shots/pay-4-paid.webp";
+import qor1 from "./shots/qor-1-review.webp";
+import qor2 from "./shots/qor-2-paid.webp";
+import wallet1 from "./shots/wallet-1-methods.webp";
+import wallet2 from "./shots/wallet-2-setup.webp";
 import shop1 from "./shots/shop-1-tab.webp";
 import shop2 from "./shots/shop-2-product.webp";
 import shop3 from "./shots/shop-3-checkout.webp";
@@ -58,6 +76,15 @@ import chain3 from "./shots/chain-6-controls.webp";
 import chain4 from "./shots/chain-2-keys.webp";
 import chain5 from "./shots/chain-3-signatures.webp";
 import chain6 from "./shots/chain-4-drill.webp";
+import judgeTop from "./shots/judge-top.webp";
+import judge1 from "./shots/judge-1-send.webp";
+import judge2 from "./shots/judge-2-lie.webp";
+import judge3 from "./shots/judge-3-thief.webp";
+import judge4 from "./shots/judge-4-byte.webp";
+import judge4b from "./shots/judge-4-every-byte.webp";
+import judge5 from "./shots/judge-5-room.webp";
+import judge5b from "./shots/judge-5-record.webp";
+import judge6 from "./shots/judge-6-criteria.webp";
 
 interface Shot {
   img: StaticImageData;
@@ -91,6 +118,18 @@ const CHAPTERS: Chapter[] = [
         title: "Aria's page",
         text: "Payments, a private file drop, invoices, a shop and a client intake form, each marked as sealed to her. Most clients open it on a phone.",
       },
+      {
+        img: pageFoot,
+        size: "phone",
+        title: "The foot of the page",
+        text: "The knot of @aria's signing key, drawn by the visitor's browser from what QoreChain holds, and a switch that turns on the high-contrast theme without an account.",
+      },
+      {
+        img: pageContrast,
+        size: "phone",
+        title: "High contrast",
+        text: "The same page with the switch on. It is a setting of this device, so nobody needs an account to read the page in black on white.",
+      },
     ],
   },
   {
@@ -109,18 +148,108 @@ const CHAPTERS: Chapter[] = [
         img: message2,
         size: "dialog",
         title: "Stay anonymous, or not",
-        text: "The sender chooses what Aria sees. Their contact line is sealed with the message.",
+        text: "The sender chooses what Aria sees. Their contact line is sealed with the message, and a private link for her answer can be left on or turned off.",
       },
       {
         img: message3,
         size: "dialog",
         title: "A seal receipt",
-        text: "What was sealed, for whom, the block at which both QoreChain nodes agreed on her keys, and that nothing readable went on chain. The fingerprint proves it later.",
+        text: "What was sealed, for whom, the block at which both QoreChain nodes agreed on her keys, and that nothing readable went on chain. The fingerprint proves it later, and a knot is drawn from it.",
       },
       {
         img: message4,
         title: "Aria opens it on her device",
         text: "The server only ever held ciphertext. The file can be proved to have existed, without revealing it.",
+      },
+    ],
+  },
+  {
+    id: "knot",
+    jp: "むすび",
+    title: "The same knot on every screen",
+    lead: "Every sealed item has a fingerprint, and a knot is drawn from it. The same bytes draw the same knot wherever they are shown, so two people can see at a glance that they hold the same item.",
+    shots: [
+      {
+        img: knot1,
+        size: "half",
+        title: "On the sender's receipt",
+        text: "Drawn in the sender's browser from the envelope's SHA-256, with the digits it came from beneath.",
+      },
+      {
+        img: knot2,
+        size: "half",
+        title: "On Aria's copy",
+        text: "The same knot and the same digits in her inbox, in a separate browser, when she opens the item. Change one byte and the knot is a different one.",
+      },
+      {
+        img: knot3,
+        size: "half",
+        title: "On a page's foot",
+        text: "The knot of @aria's ML-DSA-87 signing key, drawn by the visitor's browser from what QoreChain holds. The proof page prints the same digits.",
+      },
+    ],
+  },
+  {
+    id: "replies",
+    jp: "へんじ",
+    title: "Answer someone who sent anonymously",
+    lead: "A sender with no account can still get an answer. They keep a private link that shows the message arrived and carries the key to Aria's reply. The server holds the sealed reply and cannot read it.",
+    shots: [
+      {
+        img: replies1,
+        size: "dialog",
+        title: "Anonymous, with a way back",
+        text: "Anonymous is the default, and with it a private reply link. The sender can turn the link off and leave nothing behind.",
+      },
+      {
+        img: replies2,
+        size: "dialog",
+        title: "Their private link",
+        text: "Its key is in the link, on the sender's device. Our server can tell when the link is checked, not who they are or what it says.",
+      },
+      {
+        img: replies3,
+        size: "dialog",
+        title: "Aria answers from her inbox",
+        text: "The reply is sealed to a key only the sender holds, and to Aria, and signed with her post-quantum key.",
+      },
+      {
+        img: replies4,
+        size: "phone",
+        title: "The sender's status page",
+        text: "Delivered, and the reply opened on their own phone with the key in the link. It reads Verified once QoreChain confirms that the account holding @aria signed it.",
+      },
+    ],
+  },
+  {
+    id: "anywhere",
+    jp: "どこでも",
+    title: "Seal to @aria from any website, or the command line",
+    lead: "Nobody needs the app to reach someone with a Mizuhiki page. One script tag puts a button on any website, and a command does the same from a terminal. Both make the same QoreChain checks the app makes, and refuse with the reason if one fails.",
+    shots: [
+      {
+        img: embed1,
+        size: "half",
+        title: "A plain web page",
+        text: "A page written for this tour and served from its own address, under a strict content policy: nothing loads except its own files, Mizuhiki's script and Mizuhiki's frame. One line of HTML adds the button.",
+      },
+      {
+        img: embed2,
+        size: "half",
+        title: "Written in a frame from Mizuhiki",
+        text: "What is typed and attached stays in the frame, out of the website's reach. The checks and the sealing run there, on the visitor's device.",
+      },
+      {
+        img: embed3,
+        size: "half",
+        title: "The same receipt",
+        text: "Keys checked on both QoreChain nodes, nothing readable on chain, and a knot to compare with the one Aria sees.",
+      },
+      {
+        img: cli1,
+        size: "half",
+        title: "The command line",
+        text: "The real output of check and send against the live API, and the refusal for a name with no page. The terminal window is drawn for this tour; the lines in it are what the command printed.",
       },
     ],
   },
@@ -139,18 +268,60 @@ const CHAPTERS: Chapter[] = [
       {
         img: pay2,
         size: "dialog",
+        title: "How to pay",
+        text: "The wallet on this device, test QOR swapped into the dollars due, or any QoreChain wallet by address and memo. Keplr and Leap join the list when the browser has them.",
+      },
+      {
+        img: pay3,
+        size: "dialog",
         title: "Review before signing",
         text: "The network fee, the full address and a reference that ties the payment to its sealed note.",
       },
       {
-        img: pay3,
+        img: pay4,
         size: "dialog",
         title: "Paid, on chain",
         text: "The receipt carries the block and the transaction, signed with the client's ML-DSA-87 key.",
         proof: {
           label: "Payment on the explorer",
-          href: explorerTx("984ED32D8B64E07A17909EB20BF248346B3652C04857BD1416452FC55D33CE86"),
+          href: explorerTx("29AE468709F1EC27B30E1F399AC857C50269C8D6484C95E66647DC9DE4E452ED"),
         },
+      },
+    ],
+  },
+  {
+    id: "qor",
+    jp: "りょうがえ",
+    title: "Pay with only QOR, or from Keplr or Leap",
+    lead: "A payer who holds test QOR and no dollars can still pay a dollar amount. The wallet swaps the QOR into exactly what is due and pays, in one signed transaction, and the whole payment stops with nothing sent if the price moves past the limit shown first.",
+    shots: [
+      {
+        img: qor1,
+        size: "dialog",
+        title: "Rate, limit and fee before signing",
+        text: "Aria receives exactly the 5 fUSD. The review shows the rate with the pool's fee, what it should cost, the most it can cost, and the network fee.",
+      },
+      {
+        img: qor2,
+        size: "dialog",
+        title: "Paid, with the swap shown",
+        text: "The receipt names what the pool took for the dollars. The swap and the payment are one transaction on QoreChain.",
+        proof: {
+          label: "Swap and payment on the explorer",
+          href: explorerTx("8F1B028240F9DCF28C51742387FF2FE718667BED990B6920DDF682DEFB12E6F2"),
+        },
+      },
+      {
+        img: wallet1,
+        size: "dialog",
+        title: "Keplr and Leap in the list",
+        text: "They appear when the browser has them, and pay the same way if the account holds no dollars. Shown with a test stand-in for the two extensions, which cannot be driven in a test browser; the sheet is Mizuhiki's own.",
+      },
+      {
+        img: wallet2,
+        size: "dialog",
+        title: "One-time setup",
+        text: "QoreChain wants two signatures on every transaction. The extension makes one; the page makes the other from a recovery code only the account's owner keeps, then the extension approves one small transaction that registers it.",
       },
     ],
   },
@@ -177,7 +348,7 @@ const CHAPTERS: Chapter[] = [
         text: "Each step shows its own transaction. The buyer can close the page; it lands in their library.",
         proof: {
           label: "Order payment on the explorer",
-          href: explorerTx("2BA8CC21BBFB3DB14519ED5A5EBAEB04D96B8A21DD5707F52F99C127D35032DE"),
+          href: explorerTx("465F38B01F13735F4E33D732F0DA63AA323548E2895FF44F1F19AF11DB1606EC"),
         },
       },
       {
@@ -219,7 +390,7 @@ const CHAPTERS: Chapter[] = [
         text: "108 fUSD, with the invoice reference in the payment memo. Aria's list updates by itself once the payment is on QoreChain.",
         proof: {
           label: "Invoice payment on the explorer",
-          href: explorerTx("50D900198D6876D9929718D5997324271446BD6D634AD7A987ADA9F4F6044D93"),
+          href: explorerTx("30A50E49DE6A2DB18E90C5C8BD6417CCC39E2C3DEAE27E9756251656CCB4EF78"),
         },
       },
     ],
@@ -316,10 +487,10 @@ const CHAPTERS: Chapter[] = [
       {
         img: signup4,
         title: "On chain, step by step",
-        text: "Each step is a real transaction on testnet; finished steps are never repeated. Here the test QOR has arrived and her ML-DSA-87 signing key is registered.",
+        text: "Each step is a real transaction on testnet; finished steps are never repeated. Here the 0.3 test QOR for the setup fees has arrived, and registering her post-quantum signing key is next.",
         proof: {
-          label: "Signing-key registration on the explorer",
-          href: explorerTx("64ED05D3B3F127A19E6F96ADF2B1B13CFA18FF5E130B89E38CB136F4B99FACA2"),
+          label: "Starter test QOR on the explorer",
+          href: explorerTx("4F41523067F7CBD90B44ECD5D48626E255CD32998F57BA79E3BE78A891FFB165"),
         },
       },
       { img: signup5, title: "Her page is live", text: "Under a minute of on-chain setup." },
@@ -385,6 +556,60 @@ const CHAPTERS: Chapter[] = [
       },
     ],
   },
+  {
+    id: "judge",
+    jp: "しらべる",
+    title: "Check it yourself, with no account",
+    lead: "The /judge page lets anyone try to break the claims from their own browser, with no wallet and no account. Each part says where it runs: in the browser, as a live QoreChain call, or both.",
+    shots: [
+      {
+        img: judgeTop,
+        title: "Six parts, one page",
+        text: "A jump bar goes to each part, and each part says what it will do before it does it.",
+      },
+      {
+        img: judge1,
+        title: "1. Send Aria a message and look at what our server got",
+        text: "A real sealed message to Aria, then the bytes our server kept of it, fetched again on their own: no trace of the text, it looks like noise, and a stranger's key does not open it.",
+      },
+      {
+        img: judge2,
+        title: "2. Make our server lie",
+        text: "Our server is made to serve another card, swap a key, edit her page and name a stranger as owner. The visitor's own checks, run against both QoreChain nodes, refuse each lie, and nothing is uploaded.",
+      },
+      {
+        img: judge3,
+        title: "3. Be the thief",
+        text: "A stolen key we published signs transactions from the browser. QoreChain refuses each with its own error, none reaches a block, and the balances before and after are the same.",
+      },
+      {
+        img: judge4,
+        title: "4. Change one byte",
+        text: "One byte of a sealed message changed: both readers refuse it with QoreSeal's own error. A key that is not a reader and five replays are refused too.",
+      },
+      {
+        img: judge4b,
+        size: "half",
+        title: "Every byte, in turn",
+        text: "Every one-byte change of the sealed item is tried, and not one opens.",
+      },
+      {
+        img: judge5,
+        title: "5. Remove a member",
+        text: "Three throwaway accounts made in the browser: a room is started, a member is removed, and the next message does not open for them, each refusal with QoreSeal's own error.",
+      },
+      {
+        img: judge5b,
+        title: "The same, as it happened on testnet",
+        text: "The recorded run, read back from both QoreChain nodes: the room's record on chain matches the file, eight checks out of eight.",
+      },
+      {
+        img: judge6,
+        title: "6. The five criteria",
+        text: "Each of the jury's five criteria with where to check it and its honest limit.",
+      },
+    ],
+  },
 ];
 
 const SHOT_COUNT = CHAPTERS.reduce((n, c) => n + c.shots.length, 0);
@@ -414,7 +639,9 @@ export function Tour() {
           </p>
           <p className={s.lead}>
             Every screen was captured from the running product on the QoreChain test network by a script in the
-            repository. Nothing is mocked: the payments settled on chain, and each links to its transaction.
+            repository. Nothing is mocked: the payments settled on chain, and each links to its transaction. Where a
+            screen stands in for something that is not Mizuhiki's own (a website's page, a wallet extension, a terminal
+            window), its caption says so.
           </p>
           <LockLine>Testnet: no real money is involved.</LockLine>
         </div>
