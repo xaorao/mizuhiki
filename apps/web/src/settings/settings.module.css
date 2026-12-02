@@ -201,3 +201,12 @@
     min-height: var(--tap);
   }
 }
+
+/* The step a name claim is on, in full words; the button beside it keeps a short label so the dialog never widens. */
+.claimStatus {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-muted);
+  overflow-wrap: anywhere;
+}

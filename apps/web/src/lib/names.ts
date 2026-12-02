@@ -54,3 +54,29 @@ async function freeSuggestions(name: string): Promise<string[]> {
 /** "1:45" for a countdown in seconds. */
 export const timeLeft = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(Math.max(0, Math.round(seconds % 60))).padStart(2, "0")}`;
+
+export type ClaimStage = "commit" | "wait" | "claim" | "confirm";
+
+/**
+ * The words for each step of claiming a name: a short button label that fits any dialog, and a status line that
+ * names the exact name and the step it is on.
+ */
+export function claimStageText(
+  stage: ClaimStage,
+  name: string,
+  secondsLeft?: number,
+): { button: string; status: string } {
+  switch (stage) {
+    case "commit":
+      return { button: "Reserving", status: `Reserving @${name} on QoreChain (step 1 of 2)…` };
+    case "wait":
+      return {
+        button: secondsLeft ? `Holding · ${timeLeft(secondsLeft)}` : "Holding",
+        status: `Holding @${name} for you, so nobody can take it first${secondsLeft ? ` (${timeLeft(secondsLeft)} left)` : ""}.`,
+      };
+    case "claim":
+      return { button: "Claiming", status: `Claiming @${name} on QoreChain (step 2 of 2)…` };
+    case "confirm":
+      return { button: "Confirming", status: `@${name} is claimed. Waiting for this page to show it…` };
+  }
+}

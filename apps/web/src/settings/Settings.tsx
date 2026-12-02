@@ -73,7 +73,7 @@ import {
 import p from "@/passes/passes.module.css";
 import s from "./settings.module.css";
 import { failureText } from "@/lib/failure";
-import { nameAvailability, timeLeft } from "@/lib/names";
+import { claimStageText, nameAvailability, type ClaimStage } from "@/lib/names";
 
 const SECTIONS = [
   { id: "profile", label: "Profile" },
@@ -320,7 +320,9 @@ function ClaimSheet({
   const toast = useToast();
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
-  const [stage, setStage] = useState<string | null>(null);
+  // The step a claim is on: a short label on the button, the full sentence in the status line above it.
+  const [stage, setStage] = useState<{ stage: ClaimStage; name: string; left?: number | undefined } | null>(null);
+  const stageText = stage ? claimStageText(stage.stage, stage.name, stage.left) : null;
   useEffect(() => {
     if (open) {
       setName("");
@@ -335,17 +337,9 @@ function ClaimSheet({
     try {
       const { available } = await nameAvailability(n);
       if (!available) return setErr(`@${n} is taken. Try another.`);
-      setStage("Reserving it on QoreChain");
-      await claimSecondName(owner.account, n, (st, _tx, left) =>
-        setStage(
-          st === "commit"
-            ? "Reserving it on QoreChain"
-            : st === "wait"
-              ? `Holding it for you, so nobody can take it first${left ? ` (${timeLeft(left)})` : ""}`
-              : "Claiming it",
-        ),
-      );
-      setStage("Confirming");
+      setStage({ stage: "commit", name: n });
+      await claimSecondName(owner.account, n, (st, _tx, left) => setStage({ stage: st, name: n, left }));
+      setStage({ stage: "confirm", name: n });
       await waitForNames(await tokened(), (r) => r.names.some((x) => x.name === n));
       toast.show(`@${n} is yours.`);
       onClose();
@@ -375,12 +369,17 @@ function ClaimSheet({
           spellCheck={false}
           hint="3 to 30 letters, numbers, dots, dashes or underscores."
         />
+        {stageText ? (
+          <p className={s.claimStatus} role="status">
+            {stageText.status}
+          </p>
+        ) : null}
         <div className={p.actions}>
           <Button variant="quiet" type="button" onClick={onClose} disabled={stage !== null}>
             Cancel
           </Button>
           <Button variant="cord" icon="check" type="submit" busy={stage !== null}>
-            {stage ?? "Claim it"}
+            {stageText?.button ?? "Claim it"}
           </Button>
         </div>
         <LockLine>
