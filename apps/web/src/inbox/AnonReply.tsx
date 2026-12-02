@@ -22,6 +22,7 @@ import type { Account } from "@/account/AccountProvider";
 import { ownReplies, sendAnonymousReply } from "@/replies/model";
 import { SEND_STEP_LABEL, type SendStep } from "@/lib/send";
 import { failureText } from "@/lib/failure";
+import { clipAtWord } from "@/lib/clipText";
 import { when } from "./Inbox";
 import s from "./inbox.module.css";
 
@@ -143,7 +144,7 @@ export function AnonReplySheet({
             They left a private link instead of an account. Your reply is sealed to a key only they hold, and they read
             it on that link.
           </p>
-          {quote ? <blockquote className={s.quote}>{quote.slice(0, 280)}</blockquote> : null}
+          {quote ? <blockquote className={s.quote}>{clipAtWord(quote, 280)}</blockquote> : null}
           <TextArea
             label="Your reply"
             value={text}

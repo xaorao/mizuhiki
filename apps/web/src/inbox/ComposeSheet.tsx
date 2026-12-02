@@ -27,6 +27,7 @@ import type { SenderCheck } from "./useInbox";
 import s from "./inbox.module.css";
 import { ownerOfName } from "@mizuhiki/chain";
 import { failureText } from "@/lib/failure";
+import { clipAtWord } from "@/lib/clipText";
 
 export type ComposeMode = { kind: "reply"; to: string; toLabel: string } | { kind: "forward" };
 
@@ -105,7 +106,7 @@ export function ComposeSheet({
           mode.kind === "reply"
             ? {
                 ...(row.envelope ? { inReplyTo: row.envelope } : {}),
-                ...(opened?.text ? { quote: opened.text.slice(0, 280) } : {}),
+                ...(opened?.text ? { quote: clipAtWord(opened.text, 280) } : {}),
               }
             : {
                 forwardedBy: account.owner.address,
@@ -169,7 +170,7 @@ export function ComposeSheet({
             <Readers readers={[{ label: mode.toLabel }, { label: "you" }]} />
           )}
           {original.opened?.text && mode.kind !== "forward" ? (
-            <blockquote className={s.quote}>{original.opened.text.slice(0, 280)}</blockquote>
+            <blockquote className={s.quote}>{clipAtWord(original.opened.text, 280)}</blockquote>
           ) : null}
           <TextArea
             label={mode.kind === "forward" ? "Add a note (optional)" : "Your reply"}

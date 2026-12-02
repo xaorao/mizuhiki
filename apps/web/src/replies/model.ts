@@ -33,6 +33,7 @@ import {
 import { isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
 import type { Account } from "@/account/AccountProvider";
 import { api } from "@/lib/api";
+import { clipAtWord } from "@/lib/clipText";
 import { SITE_URL } from "@/lib/site";
 
 /** What a status link is for, in the words the visitor reads on their receipt and on the status page. */
@@ -165,7 +166,7 @@ export async function sendAnonymousReply(args: {
         sentAt,
         from: args.account.owner.address,
         inReplyTo: args.original.envelope,
-        ...(args.original.text ? { quote: args.original.text.slice(0, 280) } : {}),
+        ...(args.original.text ? { quote: clipAtWord(args.original.text, 280) } : {}),
       }),
     ),
     anonymous: true,
