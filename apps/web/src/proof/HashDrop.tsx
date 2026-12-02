@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Icon } from "@mizuhiki/ui";
 import { sha256File } from "@mizuhiki/core";
+import { EMPTY_FILE_TEXT } from "./proof";
 import s from "./proof.module.css";
 
 export interface Hashed {
@@ -26,6 +27,11 @@ export function HashDrop({
 
   const take = async (f: File | undefined) => {
     if (!f) return;
+    // An empty file's fingerprint is the same for every empty file: refuse it before hashing.
+    if (f.size === 0) {
+      setError(EMPTY_FILE_TEXT);
+      return;
+    }
     setError(null);
     setProgress(0);
     try {
@@ -72,7 +78,11 @@ export function HashDrop({
       <p id="hashdrop-note" className={s.dropNote}>
         <Icon name="lock" size={13} /> The file stays on this device. Only its fingerprint (SHA-256) is used.
       </p>
-      {error ? <p className={s.err}>{error}</p> : null}
+      {error ? (
+        <p className={s.err} role="alert">
+          {error}
+        </p>
+      ) : null}
       <input
         ref={input}
         type="file"

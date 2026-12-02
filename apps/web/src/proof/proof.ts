@@ -40,6 +40,12 @@ export const PROVE_STEP_LABEL: Record<ProveStep, string> = {
 
 export const certificatePath = (hash: string): string => `/proof/${hash}`;
 
+/** SHA-256 of zero bytes: every empty file has this fingerprint, so anchoring it proves nothing. */
+export const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
+export const EMPTY_FILE_TEXT = "This file is empty (0 bytes), so there is nothing to prove. Nothing left your device.";
+export const isEmptyTarget = (t: { hash: string; file: { size: number } }): boolean =>
+  t.file.size === 0 || t.hash.toLowerCase() === EMPTY_SHA256;
+
 /** File the private label, sealed to the owner only, through the drop service. */
 async function fileLabel(account: Account, label: ProofLabel): Promise<void> {
   const sealed = sealItem({
@@ -76,6 +82,7 @@ export async function prove(args: {
   note: string;
   onStep: (s: ProveStep) => void;
 }): Promise<{ record: AnchorRecord; txHash: string | null; fresh: boolean; othersEarlier: number }> {
+  if (isEmptyTarget(args)) throw new Error(EMPTY_FILE_TEXT);
   const r = await anchorDocument(args.account.owner, args.hash, args.kind, (s) => args.onStep(s));
   if (r.fresh) {
     args.onStep("label");

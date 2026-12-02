@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Button, ButtonLink, Hanko, Oops, Segmented, SealMoment, Sheet, TextField, type SealStep } from "@mizuhiki/ui";
 import { ChainError, type AnchorKind, type AnchorRecord } from "@mizuhiki/chain";
 import type { Account } from "@/account/AccountProvider";
-import { PROVE_STEP_LABEL, certificatePath, prove, type ProveStep } from "./proof";
+import { EMPTY_FILE_TEXT, PROVE_STEP_LABEL, certificatePath, isEmptyTarget, prove, type ProveStep } from "./proof";
 import type { Hashed } from "./HashDrop";
 import s from "./proof.module.css";
 import { failureText } from "@/lib/failure";
@@ -79,7 +79,19 @@ export function ProveSheet({
       title="Prove it existed"
       dismissable={phase !== "working"}
     >
-      {phase === "ready" ? (
+      {phase === "ready" && isEmptyTarget(target) ? (
+        <Oops
+          title="Nothing to anchor"
+          action={
+            <Button variant="line" size="sm" onClick={onClose}>
+              Close
+            </Button>
+          }
+        >
+          {EMPTY_FILE_TEXT}
+        </Oops>
+      ) : null}
+      {phase === "ready" && !isEmptyTarget(target) ? (
         <div className={s.prove}>
           <p className={s.muted}>
             The fingerprint of <b>{target.file.name}</b> goes on QoreChain with your post-quantum key. The file itself
