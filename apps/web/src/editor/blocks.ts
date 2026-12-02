@@ -1,6 +1,6 @@
 /** Block catalogue for the Add sheet, and pure edits on the draft's block list. */
 import { newId, ROOM_ID_RE, type Block, type BlockType } from "@mizuhiki/core";
-import type { IconName } from "@mizuhiki/ui";
+import { firstGrapheme, type IconName } from "@mizuhiki/ui";
 import { hostToUnicode } from "@/lib/punycode";
 import type { Draft } from "./state";
 
@@ -199,7 +199,7 @@ export function linkFromPaste(text: string): URL | undefined {
   return undefined;
 }
 
-/** The host as people write it: "www.日本語.example", never its xn-- form. */
+/** The host as people write it: "www.bücher.example", never its xn-- form. */
 export const displayHost = (u: URL): string => hostToUnicode(u.hostname);
 
 /** The whole link as people write it, for showing only: Unicode host, and the path's own characters where it decodes. */
@@ -215,13 +215,13 @@ export function displayUrl(u: URL): string {
   return `${u.protocol}//${displayHost(u)}${u.port ? `:${u.port}` : ""}${shown === "/" ? "" : shown}`;
 }
 
-/** A readable button title from a URL: "www.youtube.com" becomes "Youtube", "日本語.example" becomes "日本語". */
+/** A readable button title from a URL: "www.youtube.com" becomes "Youtube", "bücher.example" becomes "Bücher". */
 export function titleFromUrl(u: URL): string {
   if (u.protocol === "mailto:") return "Email me";
   const host = displayHost(u).replace(/^www\./, "");
   const label = host.split(".")[0] || host;
   // A label that would not decode stays in its ASCII form; capitalising it would print "Xn--…".
   if (/^xn--/i.test(label)) return host;
-  const [first = "", ...rest] = [...label];
-  return first.toLocaleUpperCase() + rest.join("");
+  const first = firstGrapheme(label);
+  return first.toLocaleUpperCase() + label.slice(first.length);
 }

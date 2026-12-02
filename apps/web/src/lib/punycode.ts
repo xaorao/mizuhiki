@@ -1,6 +1,6 @@
 /**
- * Internationalised host names for display. URL() hands back the ASCII form ("xn--wgv71a119e.example"); people
- * typed and expect "日本語.example". Decoding follows RFC 3492 (Bootstring with the Punycode parameters), as the
+ * Internationalised host names for display. URL() hands back the ASCII form ("xn--bcher-kva.example"); people
+ * typed and expect "bücher.example", or the same in Japanese. Decoding follows RFC 3492 (Bootstring with the Punycode parameters), as the
  * punycode.js decoder does. Only for showing a host: links keep the ASCII form the browser itself uses.
  */
 const BASE = 36;
@@ -63,7 +63,7 @@ export function decodePunycode(input: string): string | undefined {
   return String.fromCodePoint(...out);
 }
 
-/** "xn--wgv71a119e.example" becomes "日本語.example"; a label that does not decode is kept as it was. */
+/** "xn--bcher-kva.example" becomes "bücher.example"; a label that does not decode is kept as it was. */
 export function hostToUnicode(host: string): string {
   return host
     .split(".")

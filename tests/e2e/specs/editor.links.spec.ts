@@ -78,7 +78,9 @@ test("email link: typed as mailto:, switched on, published, and the public page 
   if (!visitor) throw new Error("no browser");
   const v = await visitor.newPage();
   const errors: string[] = [];
-  v.on("console", (m) => void (m.type() === "error" && errors.push(m.text())));
+  v.on("console", (m) => {
+    if (m.type() === "error") errors.push(m.text());
+  });
   v.on("pageerror", (e) => errors.push(e.message));
   await v.goto(`/@${NAME}`);
   const a = v.getByRole("link", { name: /Write to me/ });

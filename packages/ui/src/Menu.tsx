@@ -7,7 +7,16 @@
  * moves on; a tap outside closes. Items are taken out of the Tab order (tabIndex -1), as the pattern asks. When there
  * is no room below the button (a fixed tab bar, the end of the page), the menu opens upwards.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from "react";
 
 const ITEMS = '[role="menuitem"]:not(:disabled),[role="menuitemcheckbox"]:not(:disabled)';
 /** Room kept free at the bottom of the screen: the phone tab bar and the Preview button sit there. */

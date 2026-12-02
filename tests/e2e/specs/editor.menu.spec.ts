@@ -9,7 +9,7 @@ import { ensureOwner, restoreInBrowser } from "./owner";
 import { evidence } from "./evidence";
 
 test.use({ actionTimeout: 60_000 });
-const focused = (p: Page) => p.evaluate(() => document.activeElement?.textContent?.trim() ?? "");
+const focused = (p: Page) => p.evaluate(() => document.activeElement?.textContent.trim() ?? "");
 
 test("block menu by keyboard: focus moves into it, arrows, Home, End, Escape and Tab", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "keyboard; the phone case is below");
