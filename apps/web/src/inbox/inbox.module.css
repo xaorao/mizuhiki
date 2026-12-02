@@ -79,6 +79,15 @@
 .filters > * {
   flex: none;
 }
+/* With a mouse a sideways scroll is hard to find and to use: the chips wrap instead, so none is ever cut off. */
+@media (hover: hover) and (pointer: fine) {
+  .filters {
+    flex-wrap: wrap;
+    overflow-x: visible;
+    padding-right: 0;
+    mask-image: none;
+  }
+}
 .filters button {
   border: 2px solid var(--ink);
   background: var(--white);
