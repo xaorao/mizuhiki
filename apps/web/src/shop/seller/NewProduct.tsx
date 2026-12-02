@@ -42,9 +42,10 @@ export function NewProduct() {
   const next = async () => {
     setTried(true);
     if (titleErr || kindErr || priceErr || !kind || amount === null) return;
-    if (known.current.loading) {
+    const stillLoading = () => known.current.loading; // read again on every turn: the ref follows each render
+    if (stillLoading()) {
       setBusy(true);
-      for (let i = 0; i < 100 && known.current.loading; i++) await new Promise((r) => setTimeout(r, 100));
+      for (let i = 0; i < 100 && stillLoading(); i++) await new Promise((r) => setTimeout(r, 100));
       setBusy(false);
     }
     if (!known.current.name) {
