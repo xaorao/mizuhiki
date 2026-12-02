@@ -154,9 +154,11 @@ export function planSentences(
         ? `If a guardian asks for it, ${who} will be able to open what you chose for them ${span(p.waitSeconds)} later, unless you say no first.`
         : `If you don't check in for ${span(p.quietSeconds)}, ${who} will be able to open what you chose for them.`;
   const guard =
-    p.guardians.length === 1
-      ? `${p.guardians[0] ?? ""} holds the key pieces and hands them over at that time.`
-      : `${list(p.guardians)} each hold a key piece; any ${p.threshold} of them hand it over at that time.`;
+    p.guardians.length === 0
+      ? "Your guardians hold the key pieces and hand them over at that time."
+      : p.guardians.length === 1
+        ? `${p.guardians[0] ?? ""} holds the key pieces and hands them over at that time.`
+        : `${list(p.guardians)} each hold a key piece; any ${p.threshold} of them hand it over at that time.`;
   const access = `They can collect it for ${span(p.accessSeconds)} after it opens.${p.deleteAfter ? " Then the sealed copies are deleted." : ""}`;
   const out = [when, guard, access];
   if (p.mode === "if-quiet")

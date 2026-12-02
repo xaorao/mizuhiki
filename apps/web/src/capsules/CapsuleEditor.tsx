@@ -59,6 +59,7 @@ import {
   trustedGuardianSet,
   phaseOf,
   reject,
+  releaseTimeProblem,
   removeGuardian,
   saveDraft,
   type ArmStep,
@@ -463,7 +464,7 @@ function Stepper({
     !!draft.label.trim() &&
     draft.recipients.length > 0 &&
     draft.recipients.every((r) => r.message.trim() || r.files.length);
-  const whenDone = draft.mode !== "at-time" || (!!draft.releaseAt && Date.parse(draft.releaseAt) > Date.now());
+  const whenDone = armed || draft.mode !== "at-time" || !releaseTimeProblem(draft.releaseAt);
   const guardDone = confirmed.length > 0 && guardians.length === confirmed.length;
   const steps = [
     {
@@ -802,6 +803,7 @@ function When({
               change((d) => ({ ...d, releaseAt: e.target.value ? new Date(e.target.value).toISOString() : null }))
             }
             hint="In your time zone. QoreChain's clock decides the moment."
+            error={!armed && draft.releaseAt ? (releaseTimeProblem(draft.releaseAt) ?? undefined) : undefined}
           />
         ) : draft.mode === "after-wait" ? (
           <>
@@ -1132,7 +1134,8 @@ function ConfirmPlan({
         accessSeconds: prior?.body.accessSeconds ?? draft.accessSeconds,
         threshold: Math.min(draft.threshold, Math.max(1, confirmed.length)),
         deleteAfter: draft.deleteAfter,
-        guardians: confirmed.length ? confirmed.map(label) : ["Your guardians"],
+        // No confirmed guardian yet: the plan speaks of them as a group ("Your guardians hold…").
+        guardians: confirmed.map(label),
         recipients: draft.recipients.length
           ? draft.recipients.map((r) => (r.name ? `@${r.name}` : "your recipient"))
           : ["your recipients"],

@@ -82,4 +82,11 @@ describe("capsule plans", () => {
     expect(durationText(365 * 86400)).toBe("1 year");
     expect(durationText(3600)).toBe("1 hour");
   });
+
+  it("speaks of guardians as a group, in agreeing words, before any is confirmed", () => {
+    const none = planSentences({ ...base, guardians: [], recipients: ["@hana"], threshold: 1 });
+    expect(none[1]).toBe("Your guardians hold the key pieces and hand them over at that time.");
+    const one = planSentences({ ...base, guardians: ["@kenji"], recipients: ["@hana"], threshold: 1 });
+    expect(one[1]).toBe("@kenji holds the key pieces and hands them over at that time.");
+  });
 });

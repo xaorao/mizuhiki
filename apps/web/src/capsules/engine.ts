@@ -405,6 +405,18 @@ export const declineGuarding = (a: Tokened, id: string) => api.post(`/capsules/$
 // ---- arming ---------------------------------------------------------------------------------------
 
 /** What blocks arming, in plain words. */
+/**
+ * Why an opening time cannot be used, or null when it can: it must be at least five minutes ahead, so it is still in
+ * the future when the plan reaches QoreChain. Said in the When step as the time is picked, and again at Confirm.
+ */
+export function releaseTimeProblem(releaseAt: string | null, now = Date.now()): string | null {
+  const at = releaseAt ? Date.parse(releaseAt) : NaN;
+  if (Number.isNaN(at)) return "Choose a time at least five minutes from now.";
+  if (at <= now) return "That time has passed. Choose a time at least five minutes from now.";
+  if (at < now + 5 * 60_000) return "Choose a time at least five minutes from now.";
+  return null;
+}
+
 export function armProblems(d: CapsuleDraft, confirmed: string[], armed: boolean): string[] {
   const out: string[] = [];
   if (!d.label.trim()) out.push("Give the capsule a name its guardians and recipients will see.");
@@ -415,8 +427,8 @@ export function armProblems(d: CapsuleDraft, confirmed: string[], armed: boolean
   if (confirmed.length === 0) out.push("Add at least one guardian, and confirm them after they accept.");
   if (d.threshold < 1 || d.threshold > Math.max(1, confirmed.length))
     out.push("Choose how many guardians must hand over their pieces.");
-  if (!armed && d.mode === "at-time" && (!d.releaseAt || Date.parse(d.releaseAt) < Date.now() + 5 * 60_000))
-    out.push("Choose a time at least five minutes from now.");
+  const time = !armed && d.mode === "at-time" ? releaseTimeProblem(d.releaseAt) : null;
+  if (time) out.push(time);
   return [...new Set(out)];
 }
 
