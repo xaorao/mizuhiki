@@ -38,7 +38,9 @@ test("an unpublished form keeps its title in the list, and untouched choices can
   await expect(page.getByText("Draft saved, sealed")).toBeVisible({ timeout: 30_000 });
 
   await page.getByRole("button", { name: "Publish", exact: true }).click();
-  await expect(page.getByRole("alert").getByText("Question 1 has an empty choice. Type it, or remove it.")).toBeVisible();
+  await expect(
+    page.getByRole("alert").getByText("Question 1 has an empty choice. Type it, or remove it."),
+  ).toBeVisible();
   await page.screenshot({ path: info.outputPath("publish-refused.png") });
   const mine = async () =>
     (
