@@ -118,13 +118,17 @@ export interface InvoiceRecord {
 
 export const decimalsOf = (token: "fUSD" | "QOR"): number => denomBySymbol(token)?.decimals ?? 6;
 
-/** Line and invoice totals in exact base units. */
+/**
+ * Line and invoice totals in exact base units. `discountOver` marks a discount larger than the subtotal: such an
+ * invoice is refused at Send (the arithmetic is kept as it always was, so invoices already sent keep their totals).
+ */
 export function totals(doc: Pick<InvoiceDoc, "items" | "discount" | "other" | "token">): {
   lines: bigint[];
   subtotal: bigint;
   discount: bigint;
   other: bigint;
   total: bigint;
+  discountOver: boolean;
 } {
   const d = decimalsOf(doc.token);
   const lines = doc.items.map((it) => {
@@ -135,7 +139,7 @@ export function totals(doc: Pick<InvoiceDoc, "items" | "discount" | "other" | "t
   const discount = doc.discount && AMOUNT.test(doc.discount) ? toBaseUnits(doc.discount, d) : 0n;
   const other = doc.other && AMOUNT.test(doc.other) ? toBaseUnits(doc.other, d) : 0n;
   const total = subtotal - discount + other;
-  return { lines, subtotal, discount, other, total: total < 0n ? 0n : total };
+  return { lines, subtotal, discount, other, total: total < 0n ? 0n : total, discountOver: discount > subtotal };
 }
 
 export const money = (units: bigint, token: "fUSD" | "QOR"): string =>
@@ -259,7 +263,10 @@ export function sendProblems(doc: InvoiceDoc): string[] {
     if (!AMOUNT.test(it.price)) p.push(`Item ${i + 1} needs a price.`);
     if (!QTY.test(it.qty) || Number(it.qty) <= 0) p.push(`Item ${i + 1} needs a quantity above zero.`);
   });
-  if (totals(doc).total <= 0n) p.push("The total must be above zero.");
+  const t = totals(doc);
+  if (t.discountOver)
+    p.push(`The discount is more than the subtotal (${money(t.subtotal, doc.token)}). Lower it to send.`);
+  else if (t.total <= 0n) p.push("The total must be above zero.");
   if (doc.billTo.kind === "name" && !doc.billTo.address) p.push("Pick a Mizuhiki @name to bill, or send it as a link.");
   if (doc.billTo.kind === "address" && !/^qor1[02-9ac-hj-np-z]{38}$/.test(doc.billTo.address))
     p.push("That is not a QoreChain address.");

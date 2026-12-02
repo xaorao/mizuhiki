@@ -4,6 +4,7 @@ import {
   sendProblems,
   sendable,
   switchBillTo,
+  totals,
   type InvoiceDoc,
   type PrivateCopy,
 } from "../../src/invoices/model";
@@ -65,5 +66,26 @@ describe("bill to carries only what its kind says", () => {
       business: "",
       label: "Mika",
     });
+  });
+});
+
+describe("a discount larger than the subtotal", () => {
+  const priced = (discount: string, other = ""): InvoiceDoc => ({ ...doc({}), discount, other });
+  it("is marked and refused at Send with the subtotal named, not as a zero total", () => {
+    const t = totals(priced("999"));
+    expect(t.discountOver).toBe(true);
+    expect(sendProblems(priced("999"))).toEqual(["The discount is more than the subtotal (5 fUSD). Lower it to send."]);
+  });
+  it("is refused even when another amount would lift the total above zero", () => {
+    expect(sendProblems(priced("6", "10"))).toEqual([
+      "The discount is more than the subtotal (5 fUSD). Lower it to send.",
+    ]);
+  });
+  it("up to the whole subtotal is a discount, not a problem; the arithmetic of sent invoices is unchanged", () => {
+    expect(totals(priced("5")).discountOver).toBe(false);
+    expect(totals(priced("5")).total).toBe(0n);
+    expect(totals(priced("2", "1")).total).toBe(4_000000n);
+    expect(totals(priced("6", "10")).total).toBe(9_000000n);
+    expect(sendProblems(priced("2"))).toEqual([]);
   });
 });

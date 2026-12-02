@@ -208,8 +208,16 @@ export function InvoiceEditor({
         </span>
         <div className={s.edActions}>
           {/* The total stays in sight beside Send while the line items are edited further down. */}
-          <span className={s.edTotal} aria-label={`Total ${money(t.total, doc.token)}`}>
-            {money(t.total, doc.token)}
+          {/* A discount above the subtotal has no honest total: a dash, and the discount field says why. */}
+          <span
+            className={s.edTotal}
+            aria-label={
+              t.discountOver
+                ? "No total yet: the discount is more than the subtotal"
+                : `Total ${money(t.total, doc.token)}`
+            }
+          >
+            {t.discountOver ? "—" : money(t.total, doc.token)}
           </span>
           <Button variant="line" icon="eye" onClick={() => setPreview((p) => !p)} aria-pressed={preview}>
             {preview ? "Edit" : "Preview"}
@@ -467,6 +475,11 @@ export function InvoiceEditor({
                 }
                 onBlur={moneyGuard.clear}
                 notice={moneyGuard.noteFor("discount")}
+                error={
+                  t.discountOver
+                    ? `More than the subtotal (${money(t.subtotal, doc.token)}). Lower it to send.`
+                    : undefined
+                }
               />
               <TextField
                 label="Other amount"
@@ -504,7 +517,7 @@ export function InvoiceEditor({
                 ) : null}
                 <div className={s.sumTotal}>
                   <dt>Total</dt>
-                  <dd>{money(t.total, doc.token)}</dd>
+                  <dd>{t.discountOver ? "—" : money(t.total, doc.token)}</dd>
                 </div>
               </dl>
               <Chip icon="eye" tone="white">
