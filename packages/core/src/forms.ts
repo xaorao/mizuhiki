@@ -219,7 +219,8 @@ export function formProblems(def: FormDef): string[] {
   if (qs.length === 0) p.push("Add at least one question.");
   qs.forEach((q, i) => {
     if (!q.title.trim()) p.push(`Question ${i + 1} needs a title.`);
-    if ("choices" in q && q.choices.some((c) => !c.label.trim())) p.push(`Question ${i + 1} has an empty choice.`);
+    if ("choices" in q && q.choices.some((c) => !c.label.trim()))
+      p.push(`Question ${i + 1} has an empty choice. Type it, or remove it.`);
     if (q.kind === "checkboxes" && q.minPick !== undefined && q.maxPick !== undefined && q.minPick > q.maxPick)
       p.push(`Question ${i + 1}: the minimum choices is above the maximum.`);
   });

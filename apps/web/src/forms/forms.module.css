@@ -507,6 +507,12 @@ button.startCard {
   font: inherit;
   background: var(--white);
 }
+/* The same placeholder as every other field (packages/ui Field). */
+.choices input::placeholder {
+  color: var(--ink-subtle);
+  opacity: 0.7;
+  font-weight: 500;
+}
 .choices input:focus-visible {
   outline: none;
   box-shadow: 0 0 0 4px var(--sora);

@@ -149,6 +149,7 @@ export function BlockEditor({
                 <span className={s.choiceKey}>{String.fromCharCode(65 + i)}</span>
                 <input
                   value={c.label}
+                  placeholder={`Choice ${i + 1}`}
                   aria-label={`Choice ${i + 1}`}
                   maxLength={200}
                   onChange={(e) =>
@@ -187,7 +188,7 @@ export function BlockEditor({
                 className={s.addChoice}
                 onClick={() =>
                   setQ({
-                    choices: [...q.choices, { id: `c${newId(5)}`, label: `Choice ${q.choices.length + 1}` }],
+                    choices: [...q.choices, { id: `c${newId(5)}`, label: "" }],
                   })
                 }
               >

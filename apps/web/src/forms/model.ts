@@ -197,7 +197,9 @@ export const KINDS: KindInfo[] = [
 export function blankBlock(kind: KindInfo["kind"]): FormBlock {
   const id = `q${newId(6)}`;
   const common = { id, title: "", description: "", required: true, hidden: false, half: false };
-  const c = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `c${newId(5)}`, label: `Choice ${i + 1}` }));
+  // Empty until the owner types them: the editor shows "Choice 1" only as a placeholder, and an empty choice
+  // stops publishing, so an untouched example can never reach respondents as a real answer.
+  const c = (n: number) => Array.from({ length: n }, () => ({ id: `c${newId(5)}`, label: "" }));
   switch (kind) {
     case "page":
       return { id, kind: "page" };
