@@ -256,3 +256,18 @@
     height: var(--tap);
   }
 }
+
+/* Leaving with unsaved changes */
+.leave {
+  display: grid;
+  gap: 16px;
+}
+.leave p {
+  margin: 0;
+}
+.leaveActions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}

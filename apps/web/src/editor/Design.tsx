@@ -6,6 +6,7 @@
  * keeps text readable and says what it changed, with Undo.
  */
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   Button,
   ChoiceCard,
@@ -16,6 +17,7 @@ import {
   Oops,
   PhoneFrame,
   Segmented,
+  Sheet,
   Skeleton,
   StatusChip,
   TextArea,
@@ -38,6 +40,13 @@ import { failureText } from "@/lib/failure";
 
 type Look = Pick<Manifest, "theme" | "displayName" | "bio" | "avatar">;
 
+/**
+ * Unsaved design changes kept for this tab while the owner is on another screen (the browser's back button leaves
+ * without asking), per account, in memory only. `base` is the saved look they were made on: if that changed since
+ * (saved on another device, say), the kept changes are dropped rather than laid over it.
+ */
+const kept = new Map<string, { base: string; look: Look }>();
+
 const FONT_CARDS: { id: Theme["font"]; name: string; line: string }[] = [
   { id: "round", name: "Rounded", line: "Friendly and soft. Mizuhiki's own voice." },
   { id: "sans", name: "Clean", line: "Calm and exact. Good for clinics and firms." },
@@ -47,6 +56,8 @@ const FONT_CARDS: { id: Theme["font"]; name: string; line: string }[] = [
 export function Design() {
   const o = useOwner();
   const toast = useToast();
+  const router = useRouter();
+  const [leaving, setLeaving] = useState<string | null>(null);
   const d = o.draft;
   const [look, setLook] = useState<Look | null>(null);
   const hist = useRef<{ past: Look[]; future: Look[] }>({ past: [], future: [] });
@@ -56,15 +67,69 @@ export function Design() {
   const avatarInput = useRef<HTMLInputElement>(null);
   const wallInput = useRef<HTMLInputElement>(null);
 
+  const who = o.account.owner.address;
+  const announced = useRef(false);
   useEffect(() => {
-    if (d && !look)
-      setLook({
+    if (!d || look) return;
+    const base: Look = {
+      theme: d.manifest.theme,
+      displayName: d.manifest.displayName,
+      bio: d.manifest.bio,
+      avatar: d.manifest.avatar,
+    };
+    // Kept changes stay in the map until this screen is left again (see the leave effect below), so running this
+    // twice (React's development double run) finds them both times.
+    const k = kept.get(who);
+    const resume = k && k.base === JSON.stringify(base) ? k.look : null;
+    setLook(resume ?? base);
+    if (resume && !announced.current) {
+      announced.current = true;
+      toast.show("Your unsaved design changes are still here.");
+    }
+  }, [d, look, who, toast]);
+
+  const savedJson = d
+    ? JSON.stringify({
         theme: d.manifest.theme,
         displayName: d.manifest.displayName,
         bio: d.manifest.bio,
         avatar: d.manifest.avatar,
-      });
-  }, [d, look]);
+      })
+    : "";
+  const isUnsaved = !!look && !!d && savedJson !== JSON.stringify(look);
+  // Read by the leave handlers without re-subscribing them on every change.
+  const state = useRef({ isUnsaved, look, savedJson });
+  state.current = { isUnsaved, look, savedJson };
+  // Set once the owner chose Save and leave or Leave without saving.
+  const settled = useRef(false);
+
+  // Leaving with unsaved changes: a link inside the app asks first (Save and leave, Leave without saving, Stay);
+  // closing or reloading the tab gets the browser's own question; any other way out keeps the changes for this tab.
+  useEffect(() => {
+    const click = (e: MouseEvent) => {
+      if (!state.current.isUnsaved || settled.current || e.defaultPrevented || e.button !== 0) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      const a = (e.target as Element | null)?.closest("a[href]");
+      if (!(a instanceof HTMLAnchorElement) || a.target === "_blank" || a.hasAttribute("download")) return;
+      const to = new URL(a.href, location.href);
+      if (to.origin !== location.origin || to.pathname === location.pathname) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setLeaving(to.pathname + to.search + to.hash);
+    };
+    const unload = (e: BeforeUnloadEvent) => {
+      if (state.current.isUnsaved && !settled.current) e.preventDefault();
+    };
+    document.addEventListener("click", click, true);
+    addEventListener("beforeunload", unload);
+    return () => {
+      document.removeEventListener("click", click, true);
+      removeEventListener("beforeunload", unload);
+      const { isUnsaved: unsavedNow, look: l, savedJson: base } = state.current;
+      if (unsavedNow && l && !settled.current) kept.set(who, { base, look: l });
+      else if (l) kept.delete(who);
+    };
+  }, [who]);
 
   if (!d || !look)
     return (
@@ -129,6 +194,15 @@ export function Design() {
   const save = () => {
     o.edit((x) => markChecklist({ ...x, manifest: { ...x.manifest, ...look } }, "design", "done"));
     toast.show("Design saved. Publish when you are ready.");
+  };
+  const leave = (keep: boolean) => {
+    const to = leaving;
+    if (!to) return;
+    if (keep) save();
+    // Saved, or let go on purpose: nothing to keep for this tab, and no second question on the way out.
+    settled.current = true;
+    setLeaving(null);
+    router.push(to);
   };
   const upload = async (blob: Blob, kind: "avatar" | "wallpaper") => {
     setUploading(kind);
@@ -465,6 +539,22 @@ export function Design() {
           </Button>
         </section>
       </div>
+      <Sheet open={leaving !== null} onClose={() => setLeaving(null)} title="Save your design first?">
+        <div className={s.leave}>
+          <p>Your design changes are not saved yet. Save them, or leave them behind.</p>
+          <div className={s.leaveActions}>
+            <Button variant="quiet" onClick={() => setLeaving(null)}>
+              Stay
+            </Button>
+            <Button variant="line" onClick={() => leave(false)}>
+              Leave without saving
+            </Button>
+            <Button variant="cord" icon="check" onClick={() => leave(true)}>
+              Save and leave
+            </Button>
+          </div>
+        </div>
+      </Sheet>
       {/* The same preview as Blocks: wave field, label and the page's address. */}
       <aside className={e.preview} aria-label="Live preview">
         <p className={e.previewLabel}>
