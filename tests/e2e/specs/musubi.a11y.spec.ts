@@ -35,7 +35,11 @@ test("the sleepy Musubi on Open elsewhere and on an empty state is not in the ac
 
   // Every Musubi drawn on the owner's pages, sleepy ones on empty states included, is aria-hidden.
   for (const path of ["Proofs", "Inbox", "Forms"]) {
-    await page.getByRole("link", { name: path, exact: true }).first().click();
+    // The Inbox link carries its unread count in its name ("Inbox1"), so match the start of the name.
+    await page
+      .getByRole("link", { name: new RegExp(`^${path}`) })
+      .first()
+      .click();
     await expect(page.getByRole("heading", { name: path, level: 1 })).toBeVisible();
     const faces = page.locator("[data-face]");
     for (const f of await faces.all()) await expect(f).toHaveAttribute("aria-hidden", "true");
