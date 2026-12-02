@@ -15,6 +15,7 @@ import {
 import { zipSync, type Zippable } from "fflate";
 import type { Account } from "@/account/AccountProvider";
 import { api } from "@/lib/api";
+import { safeFileName } from "@/lib/fileName";
 import { openRow, type InboxRow, type Opened } from "@/inbox/model";
 import { openPrivate, type InvoiceRecord } from "@/invoices/model";
 import { listRooms, loadLines, readSummaries, withToken } from "@/rooms/engine";
@@ -130,7 +131,9 @@ export const testPush = (a: Tokened) => api.post<{ delivered: number }>("/owner/
 
 export type ExportStep = { label: string; done: number; total: number };
 
-const safe = (s: string) => s.replace(/[^A-Za-z0-9._ -]+/g, "_").slice(0, 80) || "file";
+/** A file or folder name inside the export zip: the person's own name, Unicode kept, only unsafe characters replaced. */
+export const exportEntryName = (s: string) => safeFileName(s, 80);
+const safe = exportEntryName;
 
 async function fileBytes(f: FileFacts): Promise<Uint8Array> {
   const parts = await decryptFile({ facts: f, fetchChunk: (h) => api.blob(h) });
