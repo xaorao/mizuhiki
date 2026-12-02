@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:854a5cae-df18-575c-a756-9075589ef76a",
+  "serialNumber": "urn:uuid:ceb67b39-ba6e-567b-a241-3eed9dc524a0",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-01T07:19:07Z",
@@ -552,19 +552,19 @@
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 164,
+            "line": 202,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "encrypts the inbox's local cache under a key derived from the owner's sealing seed"
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 177,
+            "line": 215,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "encrypts the inbox's local cache under a key derived from the owner's sealing seed"
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 188,
+            "line": 226,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "encrypts the inbox's local cache under a key derived from the owner's sealing seed"
           },
@@ -775,13 +775,13 @@
           },
           {
             "location": "apps/web/src/lib/passkey.ts",
-            "line": 32,
+            "line": 71,
             "symbol": "getRandomValues(",
             "additionalContext": "WebAuthn challenges"
           },
           {
             "location": "apps/web/src/lib/passkey.ts",
-            "line": 55,
+            "line": 104,
             "symbol": "getRandomValues(",
             "additionalContext": "WebAuthn challenges"
           },
@@ -793,13 +793,13 @@
           },
           {
             "location": "apps/web/src/invoices/InvoiceEditor.tsx",
-            "line": 345,
+            "line": 368,
             "symbol": "randomUUID(",
             "additionalContext": "identifiers of invoice line items (not a secret)"
           },
           {
             "location": "apps/web/src/invoices/model.ts",
-            "line": 212,
+            "line": 216,
             "symbol": "randomUUID(",
             "additionalContext": "identifiers of invoice line items (not a secret)"
           },
@@ -933,7 +933,7 @@
           },
           {
             "location": "apps/web/src/settings/engine.ts",
-            "line": 116,
+            "line": 117,
             "symbol": "pushManager.subscribe",
             "additionalContext": "the browser creates the push subscription's P-256 key pair and auth secret"
           }
@@ -1004,7 +1004,7 @@
           },
           {
             "location": "apps/web/src/lib/passkey.ts",
-            "line": 36,
+            "line": 75,
             "symbol": "alg: -7",
             "additionalContext": "offers ES256 as a passkey credential algorithm; Mizuhiki only uses the passkey's PRF output, not its signature"
           }
@@ -1682,7 +1682,7 @@
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 162,
+            "line": 200,
             "symbol": "name: \"HKDF\"",
             "additionalContext": "the inbox cache key from the owner's sealing seed"
           },
@@ -2425,7 +2425,7 @@
           },
           {
             "location": "services/api/src/routes/pages.ts",
-            "line": 56,
+            "line": 97,
             "symbol": "verifyRecipientCard(",
             "additionalContext": "a recipient card is checked against the ML-DSA-87 key registered on chain before anything is sealed to it"
           },
@@ -2743,13 +2743,13 @@
           },
           {
             "location": "apps/web/src/capsules/engine.ts",
-            "line": 465,
+            "line": 477,
             "symbol": "sealKeysFromSeed(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
           {
             "location": "apps/web/src/capsules/engine.ts",
-            "line": 789,
+            "line": 801,
             "symbol": "sealKeysFromSeed(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
@@ -2803,7 +2803,7 @@
           },
           {
             "location": "apps/web/src/passes/model.ts",
-            "line": 120,
+            "line": 124,
             "symbol": "deriveSealKeys(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
@@ -3212,7 +3212,7 @@
           },
           {
             "location": "apps/web/src/lib/passkey.ts",
-            "line": 37,
+            "line": 76,
             "symbol": "alg: -257",
             "additionalContext": "offers RS256 as a passkey credential algorithm for authenticators that lack ES256"
           }
@@ -3436,7 +3436,7 @@
           },
           {
             "location": "services/api/src/routes/inbox.ts",
-            "line": 332,
+            "line": 380,
             "symbol": "createHash(\"sha256\")",
             "additionalContext": "a session token is stored and looked up as its SHA-256, so the database never holds a usable token"
           },
@@ -3478,7 +3478,7 @@
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 162,
+            "line": 200,
             "symbol": "hash: \"SHA-256\"",
             "additionalContext": "the hash parameter of HKDF, PBKDF2 and HMAC through Web Crypto"
           },
@@ -4861,25 +4861,31 @@
           },
           {
             "location": "apps/web/src/lib/passkey.ts",
-            "line": 30,
-            "symbol": "navigator.credentials",
-            "additionalContext": "WebAuthn create and get with the PRF extension; the authenticator's PRF is HMAC-SHA-256 inside the authenticator"
-          },
-          {
-            "location": "apps/web/src/lib/passkey.ts",
-            "line": 44,
+            "line": 40,
             "symbol": "PublicKeyCredential",
             "additionalContext": "WebAuthn create and get with the PRF extension; the authenticator's PRF is HMAC-SHA-256 inside the authenticator"
           },
           {
             "location": "apps/web/src/lib/passkey.ts",
-            "line": 53,
+            "line": 69,
             "symbol": "navigator.credentials",
             "additionalContext": "WebAuthn create and get with the PRF extension; the authenticator's PRF is HMAC-SHA-256 inside the authenticator"
           },
           {
             "location": "apps/web/src/lib/passkey.ts",
-            "line": 63,
+            "line": 83,
+            "symbol": "PublicKeyCredential",
+            "additionalContext": "WebAuthn create and get with the PRF extension; the authenticator's PRF is HMAC-SHA-256 inside the authenticator"
+          },
+          {
+            "location": "apps/web/src/lib/passkey.ts",
+            "line": 102,
+            "symbol": "navigator.credentials",
+            "additionalContext": "WebAuthn create and get with the PRF extension; the authenticator's PRF is HMAC-SHA-256 inside the authenticator"
+          },
+          {
+            "location": "apps/web/src/lib/passkey.ts",
+            "line": 112,
             "symbol": "PublicKeyCredential",
             "additionalContext": "WebAuthn create and get with the PRF extension; the authenticator's PRF is HMAC-SHA-256 inside the authenticator"
           }
@@ -5873,7 +5879,7 @@
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 8,
+            "line": 18,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           },
@@ -7401,7 +7407,7 @@
           },
           {
             "location": "services/api/src/routes/inbox.ts",
-            "line": 332,
+            "line": 380,
             "symbol": "createHash(",
             "additionalContext": "a node:crypto call"
           },
@@ -7532,25 +7538,37 @@
           },
           {
             "location": "apps/web/src/lib/passkey.ts",
-            "line": 30,
-            "symbol": "navigator.credentials",
-            "additionalContext": "a WebAuthn call"
-          },
-          {
-            "location": "apps/web/src/lib/passkey.ts",
-            "line": 44,
+            "line": 40,
             "symbol": "PublicKeyCredential",
             "additionalContext": "a WebAuthn call"
           },
           {
             "location": "apps/web/src/lib/passkey.ts",
-            "line": 53,
+            "line": 69,
             "symbol": "navigator.credentials",
             "additionalContext": "a WebAuthn call"
           },
           {
             "location": "apps/web/src/lib/passkey.ts",
-            "line": 63,
+            "line": 83,
+            "symbol": "PublicKeyCredential",
+            "additionalContext": "a WebAuthn call"
+          },
+          {
+            "location": "apps/web/src/lib/passkey.ts",
+            "line": 86,
+            "symbol": "getClientExtensionResults",
+            "additionalContext": "a WebAuthn call"
+          },
+          {
+            "location": "apps/web/src/lib/passkey.ts",
+            "line": 102,
+            "symbol": "navigator.credentials",
+            "additionalContext": "a WebAuthn call"
+          },
+          {
+            "location": "apps/web/src/lib/passkey.ts",
+            "line": 112,
             "symbol": "PublicKeyCredential",
             "additionalContext": "a WebAuthn call"
           }
@@ -7573,25 +7591,25 @@
         "occurrences": [
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 160,
+            "line": 198,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 161,
+            "line": 199,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 177,
+            "line": 215,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/inbox/model.ts",
-            "line": 188,
+            "line": 226,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
