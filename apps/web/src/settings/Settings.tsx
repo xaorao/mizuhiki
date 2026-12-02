@@ -24,14 +24,7 @@ import {
   useToast,
 } from "@mizuhiki/ui";
 import { DENOMS, explorerAddress, fromBaseUnits } from "@mizuhiki/chain";
-import {
-  nameProblem,
-  normalizeNameInput,
-  passphraseProblem,
-  unlockWithPassphrase,
-  OPEN_END,
-  PERIOD_KINDS,
-} from "@mizuhiki/core";
+import { nameProblem, passphraseProblem, unlockWithPassphrase, OPEN_END, PERIOD_KINDS } from "@mizuhiki/core";
 import { useAccount } from "@/account/AccountProvider";
 import { useOwner } from "@/owner/OwnerProvider";
 import { api } from "@/lib/api";
@@ -73,7 +66,7 @@ import {
 import p from "@/passes/passes.module.css";
 import s from "./settings.module.css";
 import { failureText } from "@/lib/failure";
-import { claimStageText, nameAvailability, type ClaimStage } from "@/lib/names";
+import { claimStageText, nameAvailability, typedName, type Availability, type ClaimStage } from "@/lib/names";
 
 const SECTIONS = [
   { id: "profile", label: "Profile" },
@@ -318,7 +311,10 @@ function ClaimSheet({
 }) {
   const owner = useOwner();
   const toast = useToast();
+  // The field holds the exact name that would be claimed; `changed` says it differs from what was typed or pasted.
   const [name, setName] = useState("");
+  const [changed, setChanged] = useState(false);
+  const [check, setCheck] = useState<{ loading: boolean; result?: Availability; error?: string }>({ loading: false });
   const [err, setErr] = useState<string | null>(null);
   // The step a claim is on: a short label on the button, the full sentence in the status line above it.
   const [stage, setStage] = useState<{ stage: ClaimStage; name: string; left?: number | undefined } | null>(null);
@@ -326,17 +322,45 @@ function ClaimSheet({
   useEffect(() => {
     if (open) {
       setName("");
+      setChanged(false);
       setErr(null);
     }
   }, [open]);
+  const local = name ? nameProblem(name) : undefined;
+  // A string, so the check below runs when the name changes, not on every render.
+  const localProblem = local?.problem;
+  // Checked on QoreChain as it is typed (the sign-up check). An answer about a name the person has since changed is
+  // dropped, so it can never stand in for the name in the field.
+  useEffect(() => {
+    if (!name || localProblem) {
+      setCheck({ loading: false });
+      return;
+    }
+    let live = true;
+    setCheck({ loading: true });
+    const t = setTimeout(() => {
+      nameAvailability(name).then(
+        (result) => live && setCheck({ loading: false, result }),
+        (e: unknown) =>
+          live && setCheck({ loading: false, error: failureText(e, "Could not check that name right now.") }),
+      );
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [name, localProblem]);
+  const result = check.result?.name === name ? check.result : undefined;
+  const ok = !local && result?.available === true;
   const claim = async () => {
-    const n = normalizeNameInput(name);
-    const problem = nameProblem(n);
-    if (problem) return setErr(problem.message);
+    if (!ok || stage) return;
+    const n = name;
     setErr(null);
     try {
+      // Asked once more right before the transactions: someone may have taken it since the field was checked.
+      setStage({ stage: "check", name: n });
       const { available } = await nameAvailability(n);
-      if (!available) return setErr(`@${n} is taken. Try another.`);
+      if (!available) return setErr(`@${n} was just taken. Try another.`);
       setStage({ stage: "commit", name: n });
       await claimSecondName(owner.account, n, (st, _tx, left) => setStage({ stage: st, name: n, left }));
       setStage({ stage: "confirm", name: n });
@@ -363,12 +387,55 @@ function ClaimSheet({
           label="New name"
           prefix="@"
           value={name}
-          onChange={(e) => setName(e.target.value)}
-          error={err ?? undefined}
+          onChange={(e) => {
+            const t = typedName(e.target.value);
+            // Said while the person keeps typing or deleting from that name (the next keystroke no longer holds what
+            // was left out); a name typed or pasted afresh is judged on its own.
+            const editing = t.name !== "" && (t.name.startsWith(name) || name.startsWith(t.name));
+            setChanged((was) => t.changed || (was && editing));
+            setName(t.name);
+            setErr(null);
+          }}
+          disabled={stage !== null}
+          maxLength={30}
+          error={
+            err ??
+            (local
+              ? local.message
+              : result && !result.available
+                ? result.message
+                : check.loading
+                  ? undefined
+                  : check.error)
+          }
+          ok={ok && !err ? `@${name} is available` : undefined}
+          notice={
+            changed && name
+              ? `Shown as @${name}: names hold only lowercase letters, numbers, dots, dashes and underscores.`
+              : undefined
+          }
           autoComplete="off"
           spellCheck={false}
-          hint="3 to 30 letters, numbers, dots, dashes or underscores."
+          hint={check.loading ? "Checking QoreChain…" : "3 to 30 letters, numbers, dots, dashes or underscores."}
         />
+        {result && !result.available && result.suggestions?.length && !stage ? (
+          <div className={s.suggest}>
+            <span>Try:</span>
+            {result.suggestions.map((n) => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => {
+                  setName(n);
+                  setChanged(false);
+                  setErr(null);
+                }}
+              >
+                @{n}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {stageText ? (
           <p className={s.claimStatus} role="status">
             {stageText.status}
@@ -378,7 +445,7 @@ function ClaimSheet({
           <Button variant="quiet" type="button" onClick={onClose} disabled={stage !== null}>
             Cancel
           </Button>
-          <Button variant="cord" icon="check" type="submit" busy={stage !== null}>
+          <Button variant="cord" icon="check" type="submit" busy={stage !== null} disabled={!ok && stage === null}>
             {stageText?.button ?? "Claim it"}
           </Button>
         </div>

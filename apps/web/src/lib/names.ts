@@ -55,7 +55,16 @@ async function freeSuggestions(name: string): Promise<string[]> {
 export const timeLeft = (seconds: number): string =>
   `${Math.floor(seconds / 60)}:${String(Math.max(0, Math.round(seconds % 60))).padStart(2, "0")}`;
 
-export type ClaimStage = "commit" | "wait" | "claim" | "confirm";
+/**
+ * What a typed name becomes: the exact name that would be claimed, and whether that differs from what was typed
+ * (beyond a leading "@"), so the person is told rather than finding out after two transactions.
+ */
+export function typedName(raw: string): { name: string; changed: boolean } {
+  const name = normalizeNameInput(raw);
+  return { name, changed: raw.replace(/^@+/, "") !== name };
+}
+
+export type ClaimStage = "check" | "commit" | "wait" | "claim" | "confirm";
 
 /**
  * The words for each step of claiming a name: a short button label that fits any dialog, and a status line that
@@ -67,6 +76,8 @@ export function claimStageText(
   secondsLeft?: number,
 ): { button: string; status: string } {
   switch (stage) {
+    case "check":
+      return { button: "Checking", status: `Checking @${name} on QoreChain…` };
     case "commit":
       return { button: "Reserving", status: `Reserving @${name} on QoreChain (step 1 of 2)…` };
     case "wait":

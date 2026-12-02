@@ -61,9 +61,11 @@ test("settings: names on chain, security behind re-auth, notifications, a defaul
   await page.getByRole("button", { name: "Claim another name" }).click();
   const claim = page.getByRole("dialog", { name: "Claim another name" });
   await claim.getByLabel("New name").fill("x");
-  await claim.getByRole("button", { name: "Claim it" }).click();
+  // Checked as it is typed: a name that cannot be claimed is refused before anything can be sent.
   await expect(claim.getByRole("alert").or(claim.locator("[aria-invalid=true]")).first()).toBeVisible();
+  await expect(claim.getByRole("button", { name: "Claim it" })).toBeDisabled();
   await claim.getByLabel("New name").fill(second);
+  await expect(claim.getByText(`@${second} is available`)).toBeVisible({ timeout: 60_000 });
   await claim.getByRole("button", { name: "Claim it" }).click();
   await expect(page.getByText(`@${second} is yours.`)).toBeVisible({ timeout: 240_000 });
   expect((await resolveOnChain(second)).owner?.toLowerCase()).toBe(owner.evm.toLowerCase());
