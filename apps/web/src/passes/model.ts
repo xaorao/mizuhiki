@@ -89,12 +89,16 @@ export function expiryOf(lasts: Lasts, scope: { kind: string; until?: string }, 
 }
 
 /** Validate an @name or a QoreChain address before looking it up. */
-export function personProblem(input: string): string | null {
+/**
+ * Why `input` is not a person's @name or qor1 address, or null when it is. `missing` is what an empty field says, in
+ * the words of the surface asking (a pass, a recovery contact, a guardian…), so no surface borrows another's copy.
+ */
+export function personProblem(input: string, missing: string): string | null {
   const raw = input.trim();
-  if (!raw) return "Say who the pass is for.";
+  if (!raw) return missing;
   if (/^qor1/.test(raw))
     return /^qor1[02-9ac-hj-np-z]{38}$/.test(raw) ? null : "That address is not complete. Check it and try again.";
-  return /^@?[a-z0-9._-]{3,30}$/i.test(raw) ? null : "Use their @name or their qor1… address.";
+  return /^@?[a-z0-9._-]{3,30}$/i.test(raw) ? null : "Use an @name or a qor1… address.";
 }
 
 /** Live passes give the page its period keys; called by every page publish. */

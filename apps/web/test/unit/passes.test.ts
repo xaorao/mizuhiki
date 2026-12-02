@@ -67,10 +67,12 @@ describe("passes screen words", () => {
   });
 
   it("checks who before looking them up", () => {
-    expect(personProblem("")).toMatch(/Say who/);
-    expect(personProblem("@mila.cpa")).toBeNull();
-    expect(personProblem("qor1abc")).toMatch(/not complete/);
-    expect(personProblem("hi there")).toMatch(/@name/);
+    expect(personProblem("", "Say who the pass is for.")).toBe("Say who the pass is for.");
+    expect(personProblem("  ", "Say who your recovery contact is.")).toBe("Say who your recovery contact is.");
+    expect(personProblem("@mila.cpa", "x")).toBeNull();
+    expect(personProblem("qor1abc", "x")).toMatch(/not complete/);
+    // Said the same way whether the field asks for "their" @name or "your" @name.
+    expect(personProblem("hi there", "x")).toBe("Use an @name or a qor1… address.");
   });
 
   it("shows each side its own status words", () => {

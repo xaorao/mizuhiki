@@ -575,7 +575,7 @@ function WhatWho({
   const [up, setUp] = useState<{ name: string; p: number } | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const addRecipient = async () => {
-    const problem = personProblem(who);
+    const problem = personProblem(who, "Say who the capsule is for.");
     if (problem) return setErr(problem);
     setBusy(true);
     setErr(null);
@@ -924,7 +924,7 @@ function Guardians({
   }, [checking]);
 
   const invite = async () => {
-    const problem = personProblem(who);
+    const problem = personProblem(who, "Say who the guardian is.");
     if (problem) return setErr(problem);
     if (!draft.label.trim()) return setErr("Name the capsule first (step 1), so they know what they are guarding.");
     setBusy("invite");

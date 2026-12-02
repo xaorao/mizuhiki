@@ -588,7 +588,7 @@ function AddContactSheet({
     }
   }, [open]);
   const add = async () => {
-    const problem = personProblem(who);
+    const problem = personProblem(who, "Say who your recovery contact is.");
     if (problem) return setErr(problem);
     setBusy(true);
     setErr(null);

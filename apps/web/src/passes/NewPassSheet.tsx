@@ -161,7 +161,7 @@ export function NewPassSheet({
   const preview = scope ? boundaryText(scopeOf(scope, passKeyIndex(0)), expiresAt) : null;
 
   const checkPerson = async (): Promise<{ address: string; name: string | null } | null> => {
-    const problem = personProblem(who);
+    const problem = personProblem(who, "Say who the pass is for.");
     if (problem) {
       setWhoError(problem);
       return null;

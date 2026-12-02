@@ -29,7 +29,7 @@ export function OfflineReader() {
   const [open, setOpen] = useState<PassItem | null>(null);
 
   const read = async () => {
-    const problem = personProblem(who);
+    const problem = personProblem(who, "Type the @name or address of the page this key reads.");
     if (problem) return setErr(problem);
     setBusy(true);
     setErr(null);

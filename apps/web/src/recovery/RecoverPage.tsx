@@ -73,7 +73,7 @@ function Start({ onStarted }: { onStarted: (p: Pending) => void }) {
       className={p.form}
       onSubmit={(e) => {
         e.preventDefault();
-        const problem = personProblem(who);
+        const problem = personProblem(who, "Type your @name or address.");
         if (problem) return setErr(problem);
         setBusy(true);
         setErr(null);

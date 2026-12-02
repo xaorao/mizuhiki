@@ -910,7 +910,7 @@ function ReadersSection({ tokened }: { tokened: () => Promise<Tokened> }) {
     void load().catch(() => setList([]));
   }, [load]);
   const add = async () => {
-    const problem = personProblem(who);
+    const problem = personProblem(who, "Say who the reader is.");
     if (problem) return setErr(problem);
     setBusy(true);
     setErr(null);
