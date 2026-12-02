@@ -769,8 +769,14 @@
 .editor {
   padding: 16px 28px 72px;
   display: grid;
+  /* One column that never grows past the screen: a row of tabs wider than a phone scrolls inside itself, it does not
+     make the whole editor (its header, its panels) wider than the phone. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   max-width: 1320px;
+}
+.tabsRow {
+  min-width: 0;
 }
 .edTop {
   display: flex;
