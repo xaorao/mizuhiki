@@ -13,7 +13,7 @@ import {
   type Signed,
 } from "@mizuhiki/core";
 import type { Ctx } from "../server";
-import { cards, counters, drafts, envelopes, pages, payments, reports } from "@mizuhiki/db";
+import { blobs, cards, counters, drafts, envelopes, pages, payments, reports } from "@mizuhiki/db";
 import { SELF_KINDS } from "./drop";
 import { sessionAddress } from "../lib/auth";
 import { kemKeyOf, pqKeyOf, resolveName } from "../lib/chainreads";
@@ -26,6 +26,47 @@ export const pageRoutes =
   (ctx: Ctx): FastifyPluginCallback =>
   (app, _opts, done) => {
     const db = ctx.db;
+
+    /**
+     * Point the account's draft at a stored blob; its hold on the draft it replaces goes (other holders keep theirs).
+     * `base` is the draft the caller last read or saved (null: it saw none): given, the draft is replaced only if it
+     * still is that one, in one atomic write, and false is returned when another device saved since. Left out, the
+     * draft is replaced whatever it is (an older client).
+     */
+    const setDraft = async (address: string, blobHash: string, base?: string | null): Promise<boolean> => {
+      const [prev] = await db.select().from(drafts).where(eq(drafts.address, address));
+      if (base === undefined) {
+        await db
+          .insert(drafts)
+          .values({ address, blobHash })
+          .onConflictDoUpdate({ target: drafts.address, set: { blobHash, updatedAt: new Date() } });
+      } else {
+        const written =
+          base === null
+            ? await db
+                .insert(drafts)
+                .values({ address, blobHash })
+                .onConflictDoNothing()
+                .returning({ a: drafts.address })
+            : await db
+                .update(drafts)
+                .set({ blobHash, updatedAt: new Date() })
+                .where(and(eq(drafts.address, address), eq(drafts.blobHash, base)))
+                .returning({ a: drafts.address });
+        if (written.length === 0) return false;
+      }
+      await hold(db, [blobHash], address, "draft");
+      if (prev && prev.blobHash !== blobHash) await release(db, address, "draft", [prev.blobHash]);
+      return true;
+    };
+    const changed = (reply: Parameters<typeof fail>[0]) =>
+      fail(
+        reply,
+        409,
+        "DRAFT_CHANGED",
+        "This page was changed on another device. Nothing was overwritten.",
+        "nothing-stored",
+      );
 
     // Whether a name is free is answered in the browser, from the registry on both QoreChain nodes
     // (apps/web/src/lib/names.ts): a server that saw the names people are about to claim could reserve them first.
@@ -279,45 +320,41 @@ export const pageRoutes =
       const blobHash = body?.blobHash;
       if (!isHash(blobHash) || !(await ctx.blobs.has(blobHash)))
         return fail(reply, 400, "NO_BLOB", "Upload the sealed draft first.", "nothing-stored");
-      // `base` is the draft this device last read or saved (null: it saw none). Sent, it makes the save a compare-and-set:
-      // when another device saved since, nothing is overwritten and the caller is told. Left out, the save replaces the
-      // draft as it always did (an older client).
+      // `base`: see setDraft. Sent, the save is a compare-and-set; left out, it replaces the draft as it always did.
       const base = body?.base;
       if (base !== undefined && base !== null && !isHash(base))
         return fail(reply, 400, "BAD_BASE", "The draft this change was made on is not valid.", "nothing-stored");
-      const [prev] = await db.select().from(drafts).where(eq(drafts.address, address));
-      if (base === undefined) {
-        await db
-          .insert(drafts)
-          .values({ address, blobHash })
-          .onConflictDoUpdate({ target: drafts.address, set: { blobHash, updatedAt: new Date() } });
-      } else {
-        // Atomic: the row is written only if it still is the one the caller started from.
-        const written =
-          base === null
-            ? await db
-                .insert(drafts)
-                .values({ address, blobHash })
-                .onConflictDoNothing()
-                .returning({ a: drafts.address })
-            : await db
-                .update(drafts)
-                .set({ blobHash, updatedAt: new Date() })
-                .where(and(eq(drafts.address, address), eq(drafts.blobHash, base)))
-                .returning({ a: drafts.address });
-        if (written.length === 0)
-          return fail(
-            reply,
-            409,
-            "DRAFT_CHANGED",
-            "This page was changed on another device. Nothing was overwritten.",
-            "nothing-stored",
-          );
-      }
-      // This account keeps its current draft; its hold on the one it replaces goes (other holders keep theirs).
-      await hold(db, [blobHash], address, "draft");
-      if (prev && prev.blobHash !== blobHash) await release(db, address, "draft", [prev.blobHash]);
+      if (!(await setDraft(address, blobHash, base))) return changed(reply);
       return { ok: true };
+    });
+
+    /**
+     * The sealed draft and the pointer to it in one request: the editor's save, and the last save sent while the tab
+     * closes (a keepalive request, which cannot wait for a first answer before sending a second). Content-blind like
+     * /blobs: the bytes are sealed to the owner's own key in the browser. The header `x-draft-base` names the draft the
+     * device last read or saved ("none": it saw none); sent, the save is a compare-and-set (see setDraft).
+     */
+    app.put("/drafts/sealed", async (req, reply) => {
+      const address = await sessionAddress(db, req);
+      if (!address)
+        return fail(
+          reply,
+          401,
+          "SIGNED_OUT",
+          "Unlock Mizuhiki on this device first. Your draft is still on this device.",
+          "nothing-stored",
+        );
+      const sent = req.headers["x-draft-base"];
+      const base = sent === undefined ? undefined : sent === "none" ? null : typeof sent === "string" ? sent : "";
+      if (base !== undefined && base !== null && !isHash(base))
+        return fail(reply, 400, "BAD_BASE", "The draft this change was made on is not valid.", "nothing-stored");
+      const body = req.body;
+      if (!(body instanceof Buffer) || body.length === 0)
+        return fail(reply, 400, "EMPTY", "Nothing to store.", "nothing-stored");
+      const r = await ctx.blobs.put(new Uint8Array(body));
+      await db.insert(blobs).values({ hash: r.hash, size: r.size }).onConflictDoNothing();
+      if (!(await setDraft(address, r.hash, base))) return changed(reply);
+      return { ok: true, hash: r.hash };
     });
 
     /** Discard the sealed draft: the editor starts again from the published page. */

@@ -49,19 +49,34 @@ export function draftFromManifest(m: Manifest, pending: PendingBlock[] = []): Dr
   return { v: 1, manifest: m, pending, checklist: { done: [], skipped: [] }, savedAt: new Date().toISOString() };
 }
 
-/**
- * Save the sealed draft and return its hash. `base` is the draft this device last read or saved (null: it saw none):
- * sent, the server saves only if that is still the current draft, and refuses with DRAFT_CHANGED when another device
- * saved since. Left out, the save replaces the draft whatever it is.
- */
-export async function saveDraft(account: Account, token: string, d: Draft, base?: string | null): Promise<string> {
-  const sealed = sealItem({
+/** The draft sealed to the owner's own key (purpose mzk:draft): all the server ever stores of it. */
+export function sealDraft(account: Account, d: Draft): Uint8Array {
+  return sealItem({
     purpose: Purpose.draft,
     readers: [recipientOf(account.keys.seal)],
     plaintext: utf8(JSON.stringify(d)),
+  }).envelope;
+}
+
+/**
+ * Store the sealed draft and make it the account's draft, in one request, and return its hash. `base` is the draft
+ * this device last read or saved ("none": it saw none): the server saves only if that is still the current draft, and
+ * refuses with DRAFT_CHANGED when another device saved since. Left out, the save replaces the draft whatever it is.
+ * `keepalive` lets the request finish after the tab closes (the last save, sent from pagehide); sealing is
+ * synchronous, so that save is complete before the page goes.
+ */
+export async function saveDraft(
+  account: Account,
+  token: string,
+  d: Draft,
+  base?: string | null,
+  opts?: { keepalive?: boolean },
+): Promise<string> {
+  const { hash } = await api.put<{ hash: string }>("/drafts/sealed", sealDraft(account, d), {
+    token,
+    keepalive: opts?.keepalive,
+    ...(base === undefined ? {} : { headers: { "x-draft-base": base ?? "none" } }),
   });
-  const { hash } = await api.put<{ hash: string }>("/blobs", sealed.envelope);
-  await api.put("/drafts", base === undefined ? { blobHash: hash } : { blobHash: hash, base }, { token });
   return hash;
 }
 

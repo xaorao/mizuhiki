@@ -15,7 +15,7 @@ import { runMigrations } from "@mizuhiki/db";
 import { loadConfig } from "../../src/config";
 import { buildServer } from "../../src/server";
 
-const DB = "postgres://mizuhiki:mizuhiki-local-dev@127.0.0.1:5432/mizuhiki_test";
+const DB = process.env.TEST_DATABASE_URL ?? "postgres://mizuhiki:mizuhiki-local-dev@127.0.0.1:5432/mizuhiki_test";
 let app: FastifyInstance;
 let close: () => Promise<void>;
 let owner: ReadyPersona;

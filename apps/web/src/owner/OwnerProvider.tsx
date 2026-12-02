@@ -3,7 +3,8 @@
  * Everything the owner app shares: the published page, the sealed draft with
  * undo and redo, autosave, publish, and the content-blind stats. Edits apply
  * locally at once; the draft is sealed to the owner and saved 800 ms after the
- * last change; Publish signs the manifest and bumps its version.
+ * last change, and at once when the tab is hidden or closed; Publish signs the
+ * manifest and bumps its version.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { parseManifest, signRecord, type Manifest } from "@mizuhiki/core";
@@ -118,10 +119,18 @@ export function OwnerProvider({ account, children }: { account: Account; childre
   const saveTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const latest = useRef<Draft | null>(null);
   latest.current = draft;
+  // The draft object the server is known to hold (null: nothing confirmed yet), the saves queued behind each other,
+  // and the last session token, which the save sent while the tab closes needs at once (no time to ask for a new one).
+  const confirmed = useRef<Draft | null>(null);
+  const saves = useRef<Promise<unknown>>(Promise.resolve());
+  const lastToken = useRef<string | null>(null);
+  const sentOnHide = useRef<Draft | null>(null);
 
   const token = useCallback(async () => {
     try {
-      return await acct.token();
+      const t = await acct.token();
+      lastToken.current = t;
+      return t;
     } catch (e) {
       if (e instanceof ApiFailure && e.status === 401) acct.dropToken();
       throw e;
@@ -154,6 +163,7 @@ export function OwnerProvider({ account, children }: { account: Account; childre
         if (!life.alive) return;
         setPublished(pub);
         // What every later save is measured against: the draft read now (or, with none, the published page).
+        if (d) confirmed.current = d;
         if (d) synced.current = { hash: sd.hash, draft: d };
         else if (pub) synced.current = { hash: sd.hash, draft: draftFromManifest(pub) };
         if (d) setDraft(d);
@@ -177,14 +187,15 @@ export function OwnerProvider({ account, children }: { account: Account; childre
    * device's. When the other device saved since: if the two sets of changes do not touch the same thing they are
    * combined and saved; if they do, saving stops and the person is asked. Returns whether the draft was saved.
    */
-  const guardedSave = useCallback(
-    async (t: string, d: Draft): Promise<boolean> => {
-      if (conflictRef.current) return false;
+  const guardedSaveNow = useCallback(
+    async (t: string, d: Draft): Promise<Draft | null> => {
+      if (conflictRef.current) return null;
       const base = synced.current;
+      const stamp = (x: Draft): Draft => ({ ...x, savedAt: new Date().toISOString() });
       try {
-        const hash = await saveDraft(account, t, d, base ? base.hash : undefined);
+        const hash = await saveDraft(account, t, stamp(d), base ? base.hash : undefined);
         synced.current = { hash, draft: d };
-        return true;
+        return d;
       } catch (e) {
         if (!(e instanceof ApiFailure) || e.code !== "DRAFT_CHANGED" || !base) throw e;
       }
@@ -193,41 +204,114 @@ export function OwnerProvider({ account, children }: { account: Account; childre
       const mine = latest.current ?? d;
       if (!theirs.draft) {
         // The other device discarded its draft: nothing to combine with, this device's draft is the draft.
-        const hash = await saveDraft(account, t, mine, theirs.hash);
+        const hash = await saveDraft(account, t, stamp(mine), theirs.hash);
         synced.current = { hash, draft: mine };
-        return true;
+        return mine;
       }
       const { merged, conflicts } = mergeDrafts(base.draft, mine, theirs.draft);
       if (conflicts.length > 0) {
         setConflict({ things: conflicts, theirs: theirs.draft, theirsHash: theirs.hash, merged });
         setSave("conflict");
-        return false;
+        return null;
       }
       latest.current = merged;
       setDraft(merged);
       bump((x) => x + 1);
-      const hash = await saveDraft(account, t, merged, theirs.hash);
+      const hash = await saveDraft(account, t, stamp(merged), theirs.hash);
       synced.current = { hash, draft: merged };
       setMergeNotice(
         "Your page was changed on another device. Both sets of changes are now together here; nothing was lost.",
       );
-      return true;
+      return merged;
     },
     [account, setConflict],
   );
+  // One save at a time, in the order they were asked for: an older copy can never land after a newer one, and two
+  // saves never race each other's base. Resolves to the draft that is now stored, or null when saving is paused.
+  const guardedSave = useCallback(
+    (t: string, d: Draft): Promise<Draft | null> => {
+      const run = saves.current.catch(() => undefined).then(() => guardedSaveNow(t, d));
+      saves.current = run;
+      return run;
+    },
+    [guardedSaveNow],
+  );
+
+  const runSave = useCallback(() => {
+    const d = latest.current;
+    if (!d || conflictRef.current) return;
+    if (d === confirmed.current) {
+      setSave("saved");
+      return;
+    }
+    void token()
+      .then((t) => guardedSave(t, d))
+      .then((stored) => {
+        if (!stored) return;
+        confirmed.current = stored;
+        // Still "Saving…" while a newer change waits for its turn.
+        if (!conflictRef.current) setSave(latest.current === stored ? "saved" : "saving");
+      })
+      .catch((e: unknown) => setSave(e instanceof ApiFailure && e.code === "OFFLINE" ? "offline" : "error"));
+  }, [token, guardedSave]);
 
   const persist = useCallback(() => {
     clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      const d = latest.current;
-      if (!d || conflictRef.current) return;
-      setSave("saving");
-      void token()
-        .then((t) => guardedSave(t, { ...d, savedAt: new Date().toISOString() }))
-        .then((ok) => (conflictRef.current ? undefined : ok ? setSave("saved") : undefined))
-        .catch((e: unknown) => setSave(e instanceof ApiFailure && e.code === "OFFLINE" ? "offline" : "error"));
-    }, 800);
-  }, [token, guardedSave]);
+    // Honest at once: the change is not stored until the save below succeeds.
+    if (!conflictRef.current) setSave("saving");
+    saveTimer.current = setTimeout(runSave, 800);
+  }, [runSave]);
+
+  /**
+   * The tab is being hidden or closed with a change not yet stored: seal it now and send it as one keepalive
+   * request, which the browser finishes after the page is gone. Sealing is synchronous, so nothing waits on a
+   * promise the closing page would never resolve. Like every save it names the draft this device last read: if
+   * another device saved since, the server refuses rather than overwrite it.
+   */
+  const flush = useCallback(() => {
+    const d = latest.current;
+    const t = lastToken.current;
+    // pagehide and a hidden tab both arrive when a tab closes: one request is enough.
+    if (!d || !t || conflictRef.current || d === confirmed.current || d === sentOnHide.current) return;
+    sentOnHide.current = d;
+    clearTimeout(saveTimer.current);
+    const base = synced.current;
+    void saveDraft(account, t, { ...d, savedAt: new Date().toISOString() }, base ? base.hash : undefined, {
+      keepalive: true,
+    }).then(
+      (hash) => {
+        confirmed.current = d;
+        synced.current = { hash, draft: d };
+        if (latest.current === d) setSave("saved");
+      },
+      () => {
+        // Still on the page (the tab was only hidden, or another device saved first): the usual save tries again,
+        // and meets the other device's draft the usual way.
+        sentOnHide.current = null;
+        if (latest.current === d) saveTimer.current = setTimeout(runSave, 800);
+      },
+    );
+  }, [account, runSave]);
+
+  useEffect(() => {
+    const hidden = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [flush]);
+
+  // Closing the tab while a change cannot be stored (offline, or the save failed): ask before it is lost.
+  useEffect(() => {
+    if (save !== "offline" && save !== "error") return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    addEventListener("beforeunload", warn);
+    return () => removeEventListener("beforeunload", warn);
+  }, [save]);
 
   const resolveConflict = useCallback(
     async (keep: "newer" | "mine") => {
@@ -241,6 +325,7 @@ export function OwnerProvider({ account, children }: { account: Account; childre
         setDraft(c.theirs);
         bump((x) => x + 1);
         synced.current = { hash: c.theirsHash, draft: c.theirs };
+        confirmed.current = c.theirs;
         setConflict(null);
         setSave("saved");
         return;
@@ -249,6 +334,7 @@ export function OwnerProvider({ account, children }: { account: Account; childre
       const t = await token();
       const hash = await saveDraft(account, t, c.merged, c.theirsHash);
       synced.current = { hash, draft: c.merged };
+      confirmed.current = c.merged;
       latest.current = c.merged;
       setDraft(c.merged);
       bump((x) => x + 1);
@@ -377,7 +463,11 @@ export function OwnerProvider({ account, children }: { account: Account; childre
       };
       setDraft(next);
       latest.current = next;
-      if (await guardedSave(t, next)) setSave("saved");
+      const stored = await guardedSave(t, next);
+      if (stored) {
+        confirmed.current = stored;
+        setSave("saved");
+      }
     },
     [account, setPublished, livePeriodKeys, guardedSave],
   );
@@ -480,7 +570,11 @@ export function OwnerProvider({ account, children }: { account: Account; childre
             };
             setDraft(next);
             latest.current = next;
-            if (await guardedSave(t, next)) setSave("saved");
+            const stored = await guardedSave(t, next);
+            if (stored) {
+              confirmed.current = stored;
+              setSave("saved");
+            }
             return;
           } catch (e) {
             if (attempt > 0 || !(e instanceof ApiFailure) || e.code !== "STALE_VERSION") throw e;
@@ -534,7 +628,8 @@ export function OwnerProvider({ account, children }: { account: Account; childre
         };
         setDraft(next);
         latest.current = next;
-        await guardedSave(t, next);
+        const stored = await guardedSave(t, next);
+        if (stored) confirmed.current = stored;
       }
       return body.version;
     },

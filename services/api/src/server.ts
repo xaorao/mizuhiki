@@ -84,7 +84,7 @@ export async function buildServer(
   await app.register(cors, {
     origin: webOrigins(cfg),
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allowedHeaders: ["content-type", "authorization", "x-pow", "x-recovery-secret"],
+    allowedHeaders: ["content-type", "authorization", "x-pow", "x-recovery-secret", "x-draft-base"],
   });
   // Signed-in calls are counted per account, anonymous ones per IP address: people behind one network
   // (an office, a family's Wi-Fi) must not share one budget. Only a real, unexpired session counts as

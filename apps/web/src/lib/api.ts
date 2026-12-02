@@ -52,22 +52,40 @@ export interface ApiOpts {
   signal?: AbortSignal | undefined;
   /** Extra request headers (a recovery request's secret). */
   headers?: Record<string, string> | undefined;
+  /**
+   * Let the request finish after the tab closes (fetch keepalive). Browsers allow 64 KiB of such bodies in flight
+   * per page, so a larger body is sent as an ordinary request.
+   */
+  keepalive?: boolean | undefined;
 }
+
+/** Below the browsers' 64 KiB budget for keepalive bodies, with room for another small one. */
+export const KEEPALIVE_MAX_BYTES = 60_000;
 
 async function request<T>(method: string, path: string, body: unknown, o: ApiOpts, raw = false): Promise<T> {
   const headers: Record<string, string> = { ...(o.headers ?? {}) };
   if (o.token) headers.authorization = `Bearer ${o.token}`;
   let payload: BodyInit | undefined;
+  let size = 0;
   if (body instanceof Uint8Array) {
     headers["content-type"] = "application/octet-stream";
     payload = new Blob([body as Uint8Array<ArrayBuffer>]);
+    size = body.length;
   } else if (body !== undefined) {
     headers["content-type"] = "application/json";
     payload = JSON.stringify(body);
+    size = new TextEncoder().encode(payload).length;
   }
+  const keepalive = !!o.keepalive && size <= KEEPALIVE_MAX_BYTES;
   let res: Response;
   try {
-    res = await fetch(`${API_URL}${path}`, { method, headers, body: payload ?? null, signal: o.signal ?? null });
+    res = await fetch(`${API_URL}${path}`, {
+      method,
+      headers,
+      body: payload ?? null,
+      signal: o.signal ?? null,
+      ...(keepalive ? { keepalive } : {}),
+    });
   } catch (e) {
     if (o.signal?.aborted) throw e;
     // Only a device that is offline is told to check its connection; a server that did not answer is ours.
