@@ -619,6 +619,10 @@
   background: var(--ink);
   color: var(--white);
 }
+/* While searching or after a paste the categories rail is gone: the list takes the whole width. */
+.catalog:only-child {
+  grid-column: 1 / -1;
+}
 .catalog {
   list-style: none;
   margin: 0;
