@@ -211,7 +211,9 @@ export function useInbox(account: Account, token: () => Promise<string>, onChang
     void loadSent();
   }, [loadSent]);
   const sentFor = useCallback(
-    (row: InboxRow) => (row.envelope ? sent.filter((r) => r.ref === `re:${row.envelope ?? ""}`) : []),
+    (row: InboxRow) =>
+      // Replies to a private link are shown by that item's own thread (AnonThread), not twice.
+      row.envelope ? sent.filter((r) => r.ref === `re:${row.envelope ?? ""}` && r.kind !== "anonreply") : [],
     [sent],
   );
 

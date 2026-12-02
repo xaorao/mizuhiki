@@ -8,6 +8,7 @@ import type { FastifyPluginCallback } from "fastify";
 import { and, desc, eq, inArray, isNull, lt, notInArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
+  blobs,
   envelopes,
   names,
   payments,
@@ -45,6 +46,11 @@ export interface InboxRow {
   late?: boolean;
   /** This anonymous message came with a status link the owner can answer on; how many replies they sent so far. */
   reply?: { count: number };
+  /**
+   * Sent box only, kind "anonreply": a reply sealed to an anonymous sender's private link (ARCHITECTURE 8n). It opens
+   * with the status id inside the message it answers (`ref` is "re:<that message>"), so its kind and ref come along.
+   */
+  original?: { kind: string; ref: string | null } | null;
   /** A payment whose memo names a sealed note that has not arrived (or a note whose payment is not on chain yet). */
   noteMissing?: boolean;
   paymentMissing?: boolean;
@@ -107,6 +113,28 @@ export const inboxRoutes =
             .groupBy(replyStatus.envelope)
         : [];
       const replyOf = new Map(statuses.map((r) => [r.envelope, r.n]));
+      // Sent box: replies sealed to anonymous senders' private links. They are not envelopes in anyone's inbox, so
+      // they come from the reply tables; the message each answers (still the owner's) says how to open it.
+      const anonReplies =
+        box !== "sent"
+          ? []
+          : await db
+              .select({
+                hash: replyMessages.hash,
+                at: replyMessages.createdAt,
+                original: replyStatus.envelope,
+                until: replyStatus.expiresAt,
+                size: blobs.size,
+                kind: envelopes.kind,
+                ref: envelopes.ref,
+              })
+              .from(replyMessages)
+              .innerJoin(replyStatus, eq(replyStatus.idHash, replyMessages.idHash))
+              .leftJoin(blobs, eq(blobs.hash, replyMessages.hash))
+              .leftJoin(envelopes, and(eq(envelopes.hash, replyStatus.envelope), eq(envelopes.owner, owner)))
+              .where(and(eq(replyStatus.owner, owner), lt(replyMessages.createdAt, before)))
+              .orderBy(desc(replyMessages.createdAt))
+              .limit(q.data.limit);
       const pays =
         box !== "inbox"
           ? []
@@ -202,6 +230,26 @@ export const inboxRoutes =
               expiresAt: e.expiresAt?.toISOString() ?? null,
             };
           }),
+        ...anonReplies.map((r): InboxRow => ({
+          id: r.hash,
+          type: "envelope",
+          kind: "anonreply",
+          envelope: r.hash,
+          size: r.size ?? 0,
+          // Sealed to the sender's reply key and to the owner.
+          readers: 2,
+          at: r.at.toISOString(),
+          read: true,
+          archived: false,
+          ref: `re:${r.original}`,
+          sender: null,
+          // Its signature is the reply record the visitor checks on their link; nothing for this list to check.
+          senderSig: null,
+          to: null,
+          payment: null,
+          original: r.kind ? { kind: r.kind, ref: r.ref } : null,
+          expiresAt: r.until.toISOString(),
+        })),
         ...pays.map((p): InboxRow => {
           const note = notes.find((e) => e.hash === p.noteHash);
           return {

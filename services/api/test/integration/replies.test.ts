@@ -387,6 +387,42 @@ describe("the owner's reply", () => {
     expect((await app.inject({ url: `/owner/inbox/${d.sealed.hash}/replies` })).statusCode).toBe(401);
   });
 
+  it("is listed in the owner's Sent box with the message it answers, and nowhere else", async () => {
+    const d = await visitorDrop("Can you send the invoice again?");
+    const r = ownerReply(d, "Sent again, to your link.");
+    expect((await postReply(d.sealed.hash, r.body)).statusCode).toBe(200);
+    type Row = {
+      id: string;
+      kind: string;
+      envelope: string;
+      ref: string | null;
+      read: boolean;
+      to: unknown;
+      size: number;
+      original?: { kind: string; ref: string | null } | null;
+    };
+    const box = async (b: string, t = token) =>
+      (await app.inject({ url: `/owner/inbox?box=${b}`, headers: bearer(t) })).json<{ rows: Row[] }>().rows;
+    const row = (await box("sent")).find((x) => x.id === r.sealed.hash);
+    expect(row).toMatchObject({
+      kind: "anonreply",
+      envelope: r.sealed.hash,
+      ref: `re:${d.sealed.hash}`,
+      read: true,
+      to: null,
+      original: { kind: "message", ref: null },
+    });
+    expect(row?.size).toBeGreaterThan(0);
+    // The owner opens it on their device with the status id inside the message it answers.
+    const bytes = new Uint8Array((await app.inject({ url: `/blobs/${r.sealed.hash}` })).rawPayload);
+    expect(
+      JSON.parse(fromUtf8(openItem({ purpose: Purpose.reply(d.id), envelope: bytes, keys: owner.seal }))).text,
+    ).toBe("Sent again, to your link.");
+    // Not in the owner's inbox or archive, and not in anyone else's Sent box.
+    for (const b of ["inbox", "archived"]) expect((await box(b)).some((x) => x.id === r.sealed.hash)).toBe(false);
+    expect((await box("sent", otherToken)).some((x) => x.id === r.sealed.hash)).toBe(false);
+  });
+
   it("is refused without a session, for another account, for a message with no status, and for an unknown one", async () => {
     const d = await visitorDrop("a message to answer");
     const r = ownerReply(d, "hello");

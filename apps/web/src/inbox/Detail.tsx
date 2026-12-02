@@ -41,6 +41,7 @@ import s from "./inbox.module.css";
 
 /** Who can open this envelope: you, plus the other party when it was sealed to both (signed replies and forwards). */
 function readersOf(row: InboxRow, box: Box): { label: string }[] {
+  if (box === "sent" && row.kind === "anonreply") return [{ label: "the sender" }, { label: "you" }];
   if (box === "sent") return [{ label: "you" }, { label: row.to?.name ? `@${row.to.name}` : "them" }];
   // Signed messages and payment notes from Mizuhiki payers are sealed to the sender too.
   if (row.readers > 1 && row.sender)
@@ -69,6 +70,19 @@ function SenderPanel({
   opened: Opened | undefined;
   box: Box;
 }) {
+  if (box === "sent" && row.kind === "anonreply")
+    return (
+      <div className={[s.who, s.whoOk].join(" ")}>
+        <Icon name="send" size={18} />
+        <div>
+          <b>You replied to an anonymous sender, signed with your key.</b>
+          <span>
+            They read it on the private link they kept. It is sealed to them and to you, so it opens on any of your
+            devices.
+          </span>
+        </div>
+      </div>
+    );
   if (box === "sent")
     return (
       <div className={[s.who, s.whoOk].join(" ")}>

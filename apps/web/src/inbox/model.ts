@@ -4,7 +4,17 @@
  * key is derived from the owner's own sealing seed with HKDF, so the cached
  * plaintext is unreadable without the unlocked account.
  */
-import { Purpose, ab, fromUtf8, openItem, randomBytes, utf8, type AnswerValue, type FileFacts } from "@mizuhiki/core";
+import {
+  Purpose,
+  ab,
+  fromUtf8,
+  openItem,
+  randomBytes,
+  recipientOfAddress,
+  utf8,
+  type AnswerValue,
+  type FileFacts,
+} from "@mizuhiki/core";
 import type { SealKeyPair } from "@qorechain/qoreseal";
 import type { Account } from "@/account/AccountProvider";
 import { api } from "@/lib/api";
@@ -30,6 +40,8 @@ export interface InboxRow {
   senderSig: unknown;
   /** For sent items: who it went to. */
   to: { address: string; name: string | null } | null;
+  /** Sent box, kind "anonreply": the kind and ref of the message it answers, whose private link opens it. */
+  original?: { kind: string; ref: string | null } | null;
   payment: { txHash: string; denom: string; amount: string; memo: string } | null;
   expiresAt: string | null;
 }
@@ -105,13 +117,39 @@ export async function openRow(account: Account, row: InboxRow): Promise<Opened> 
 /** Open with any key the item was sealed to (the owner's, or a pass key). */
 export async function openRowWith(
   keys: SealKeyPair,
-  row: Pick<InboxRow, "kind" | "ref" | "envelope" | "at">,
+  row: Pick<InboxRow, "kind" | "ref" | "envelope" | "at" | "original">,
 ): Promise<Opened> {
   if (!row.envelope) throw new Error("This item has no sealed part.");
+  if (row.kind === "anonreply") return openAnonReply(keys, { ...row, envelope: row.envelope });
   const purpose = purposeFor(row);
   if (!purpose) throw new Error("This kind of item opens in its own section.");
   const bytes = await api.blob(row.envelope);
   return parseOpened(row, purpose, openItem({ purpose, envelope: bytes, keys }));
+}
+
+/**
+ * A reply you sealed to an anonymous sender's private link (ARCHITECTURE 8n). It is sealed to you too, under the
+ * status id that only the message it answers holds, so that message is opened first to read the id.
+ */
+async function openAnonReply(
+  keys: SealKeyPair,
+  row: Pick<InboxRow, "kind" | "ref" | "at" | "original"> & { envelope: string },
+): Promise<Opened> {
+  const answered = /^re:([0-9a-f]{64})$/.exec(row.ref ?? "")?.[1];
+  const gone = "The message this reply answers is no longer stored, so the reply cannot be opened here.";
+  if (!answered || !row.original) throw new Error(gone);
+  const first = await openRowWith(keys, {
+    kind: row.original.kind,
+    ref: row.original.ref,
+    envelope: answered,
+    at: row.at,
+  }).catch(() => {
+    throw new Error(gone);
+  });
+  const address = first.kind === "message" || first.kind === "form" ? first.replyTo : undefined;
+  if (address === undefined) throw new Error("The message this reply answers has no private link to open it with.");
+  const purpose = Purpose.reply(recipientOfAddress(address).id);
+  return parseOpened(row, purpose, openItem({ purpose, envelope: await api.blob(row.envelope), keys }));
 }
 
 /** Read an opened item's plaintext into its shape. */
@@ -203,6 +241,7 @@ export const TYPE_LABEL: Record<string, string> = {
   "invoice-payment": "Invoice",
   invoice: "Invoice",
   form: "Form answer",
+  anonreply: "Reply",
   order: "Order",
   request: "Room request",
   filedrop: "File request",

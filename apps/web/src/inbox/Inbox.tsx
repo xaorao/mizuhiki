@@ -20,6 +20,7 @@ type Filter = "all" | "unread" | "messages" | "files" | "payments";
 export const TYPE_TONE: Record<string, Tone> = {
   message: "sakura",
   reply: "sakura",
+  anonreply: "sakura",
   payment: "matcha",
   "invoice-payment": "sora",
   order: "matcha",
@@ -34,6 +35,7 @@ export function shortAddr(a: string): string {
 
 export function whoLabel(row: InboxRow, box: Box): string {
   if (box === "sent" && row.to) return `To ${row.to.name ? `@${row.to.name}` : shortAddr(row.to.address)}`;
+  if (box === "sent" && row.kind === "anonreply") return "To an anonymous sender";
   if (!row.sender) return "Anonymous";
   return row.sender.name ? `@${row.sender.name}` : shortAddr(row.sender.address);
 }
@@ -107,7 +109,7 @@ export function Inbox() {
       const o = r.envelope ? ib.opened[r.envelope] : undefined;
       if (filter === "unread" && r.read) return false;
       if (filter === "payments" && !r.payment) return false;
-      if (filter === "messages" && (r.payment || !["message", "reply"].includes(r.kind))) return false;
+      if (filter === "messages" && (r.payment || !["message", "reply", "anonreply"].includes(r.kind))) return false;
       if (filter === "files" && !hasFiles(o)) return false;
       if (!needle) return true;
       const hay =
