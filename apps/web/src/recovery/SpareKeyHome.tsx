@@ -73,6 +73,7 @@ import p from "@/passes/passes.module.css";
 import s from "./recovery.module.css";
 import { failureText } from "@/lib/failure";
 import { raisePageFloor } from "@mizuhiki/chain";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 type Tab = "mine" | "helping";
 const fmt = (iso: string) =>
@@ -159,16 +160,7 @@ export function SpareKeyHome() {
       />
       <div className={p.body} key={tab}>
         {error ? (
-          <Oops
-            title="Not loaded"
-            action={
-              <Button variant="line" icon="undo" onClick={() => void load()}>
-                Try again
-              </Button>
-            }
-          >
-            {error}
-          </Oops>
+          <LoadFailed onRetry={() => load()}>{error}</LoadFailed>
         ) : !mine || !helping ? (
           <Skeleton lines={5} />
         ) : tab === "mine" ? (
@@ -1129,7 +1121,7 @@ function HelpingView({
               ))}
             </ul>
           ) : (
-            <Oops title="Your key could not be read">Check your connection and reload.</Oops>
+            <Oops title="Your key could not be read">QoreChain could not be read just now. Reload to try again.</Oops>
           )}
         </section>
       ) : null}

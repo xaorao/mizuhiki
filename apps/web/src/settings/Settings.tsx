@@ -14,7 +14,6 @@ import {
   Chip,
   Kicker,
   LockLine,
-  Oops,
   Sheet,
   Skeleton,
   StatusChip,
@@ -67,6 +66,7 @@ import p from "@/passes/passes.module.css";
 import s from "./settings.module.css";
 import { failureText } from "@/lib/failure";
 import { claimStageText, nameAvailability, typedName, type Availability, type ClaimStage } from "@/lib/names";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 const SECTIONS = [
   { id: "profile", label: "Profile" },
@@ -148,16 +148,7 @@ function ProfileSection() {
           </div>
         </div>
       ) : owner.loadError ? (
-        <Oops
-          title="Not loaded"
-          action={
-            <Button variant="line" size="sm" icon="refresh" onClick={owner.reload}>
-              Try again
-            </Button>
-          }
-        >
-          {owner.loadError}
-        </Oops>
+        <LoadFailed onRetry={owner.reload}>{owner.loadError}</LoadFailed>
       ) : (
         <Skeleton lines={2} />
       )}
@@ -231,16 +222,7 @@ function NamesSection({ tokened }: { tokened: () => Promise<Tokened> }) {
     <Section id="names" title="Names">
       <p>Names are recorded on QoreChain and belong to your key. Your page uses one of them as its address.</p>
       {error ? (
-        <Oops
-          title="Not loaded"
-          action={
-            <Button variant="line" size="sm" icon="refresh" onClick={() => void load()}>
-              Try again
-            </Button>
-          }
-        >
-          {error}
-        </Oops>
+        <LoadFailed onRetry={() => load()}>{error}</LoadFailed>
       ) : !data ? (
         <Skeleton lines={2} />
       ) : (
@@ -715,8 +697,8 @@ function NotificationsSection({ tokened }: { tokened: () => Promise<Tokened> }) 
     saving.current = saving.current.then(async () => {
       try {
         await savePrefs(await tokened(), next);
-      } catch {
-        toast.show("Not saved. Check your connection.", { tone: "error" });
+      } catch (e) {
+        toast.show(`Not saved. ${failureText(e, "Try again in a moment.")}`, { tone: "error" });
         await load();
       }
     });
@@ -832,15 +814,17 @@ function NotificationsSection({ tokened }: { tokened: () => Promise<Tokened> }) 
 function RepliesSection({ tokened }: { tokened: () => Promise<Tokened> }) {
   const toast = useToast();
   const [on, setOn] = useState<boolean | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
+  const [failed, setFailed] = useState<string | null>(null);
+  const load = useCallback(() => {
+    setFailed(null);
     void tokened()
       .then((t) => getShowOpened(t.token))
       .then(
         (r) => setOn(r.showOpened),
-        () => setFailed(true),
+        (e: unknown) => setFailed(failureText(e, "The setting could not be read just now.")),
       );
   }, [tokened]);
+  useEffect(() => load(), [load]);
   const change = (next: boolean) => {
     const before = on;
     setOn(next);
@@ -849,9 +833,9 @@ function RepliesSection({ tokened }: { tokened: () => Promise<Tokened> }) {
       .then(
         () =>
           toast.show(next ? "Senders will see when you open their message." : "Senders will not see when you open."),
-        () => {
+        (e: unknown) => {
           setOn(before);
-          toast.show("Not saved. Check your connection.", { tone: "error" });
+          toast.show(`Not saved. ${failureText(e, "Try again in a moment.")}`, { tone: "error" });
         },
       );
   };
@@ -862,7 +846,7 @@ function RepliesSection({ tokened }: { tokened: () => Promise<Tokened> }) {
         there. They always see that their message arrived.
       </p>
       {failed ? (
-        <Oops title="Not loaded">The setting could not be read just now. Reload to try again.</Oops>
+        <LoadFailed onRetry={load}>{failed}</LoadFailed>
       ) : on === null ? (
         <Skeleton lines={2} />
       ) : (

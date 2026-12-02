@@ -86,7 +86,7 @@ function loadEmbed(): Promise<EmbedApi> {
     };
     el.onerror = () => {
       embedScript = null;
-      reject(new Error("The embed script could not be loaded. Check your connection."));
+      reject(new Error("The embed script could not be loaded just now. Try again in a moment."));
     };
     document.head.appendChild(el);
   });

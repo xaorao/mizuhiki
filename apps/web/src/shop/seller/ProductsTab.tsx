@@ -17,6 +17,7 @@ import { useProducts, type ProductRow } from "./useProducts";
 import { Confirm, RowMenu, Thumb } from "./bits";
 import s from "./seller.module.css";
 import { failureText } from "@/lib/failure";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 /** Products shown at first, and added each time "Show more" is pressed. */
 const PAGE = 25;
@@ -73,19 +74,7 @@ export function ProductsTab({ onCount }: { onCount?: (n: number | null) => void 
       () => toast.show("Copy is not allowed here. Open the product and copy the address.", { tone: "error" }),
     );
 
-  if (error)
-    return (
-      <Oops
-        title="Not loaded"
-        action={
-          <Button variant="line" icon="undo" onClick={() => void reload()}>
-            Try again
-          </Button>
-        }
-      >
-        {error}
-      </Oops>
-    );
+  if (error) return <LoadFailed onRetry={() => reload()}>{error}</LoadFailed>;
   if (!rows)
     return (
       <div className={s.tableWrap} aria-busy="true">

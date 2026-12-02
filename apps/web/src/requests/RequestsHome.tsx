@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, Chip, EmptyState, Icon, Kicker, Oops, Skeleton, StatusChip } from "@mizuhiki/ui";
+import { Button, Chip, EmptyState, Icon, Kicker, Skeleton, StatusChip } from "@mizuhiki/ui";
 import { requestState, type FileRequest } from "@mizuhiki/core";
 import { useOwner, useOwnerSession } from "@/owner/OwnerProvider";
 import { useRoomEvents } from "@/rooms/useRoom";
@@ -18,6 +18,7 @@ import { RequestSheet } from "./RequestSheet";
 import { ShareRequest } from "./ShareRequest";
 import s from "./requests.module.css";
 import { failureText } from "@/lib/failure";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 type Filter = "all" | "open" | "closed";
 const day = (iso: string) =>
@@ -87,16 +88,7 @@ export function RequestsHome() {
       </div>
 
       {error ? (
-        <Oops
-          title="Not loaded"
-          action={
-            <Button variant="line" icon="undo" onClick={() => void load()}>
-              Try again
-            </Button>
-          }
-        >
-          {error}
-        </Oops>
+        <LoadFailed onRetry={() => load()}>{error}</LoadFailed>
       ) : rows === null ? (
         <Skeleton lines={4} />
       ) : shown.length === 0 ? (

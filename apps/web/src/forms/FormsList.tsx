@@ -7,19 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Button,
-  Chip,
-  EmptyState,
-  Icon,
-  Oops,
-  Sheet,
-  Skeleton,
-  StatusChip,
-  TextArea,
-  useToast,
-  Kicker,
-} from "@mizuhiki/ui";
+import { Button, Chip, EmptyState, Icon, Sheet, Skeleton, StatusChip, TextArea, useToast, Kicker } from "@mizuhiki/ui";
 import { useAccount } from "@/account/AccountProvider";
 import { useOwner } from "@/owner/OwnerProvider";
 import { api, ApiFailure } from "@/lib/api";
@@ -27,6 +15,7 @@ import { TEMPLATES, draftTitles, fromTemplate, newForm, saveFormDraft, type Form
 import { draftFromDescription } from "./ai";
 import s from "./forms.module.css";
 import { failureText } from "@/lib/failure";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 export function FormsList() {
   const acct = useAccount();
@@ -92,9 +81,7 @@ export function FormsList() {
         ) : null}
       </header>
       {error ? (
-        <Oops title="Not loaded" action={<button onClick={() => void load()}>Try again</button>}>
-          {error}
-        </Oops>
+        <LoadFailed onRetry={() => load()}>{error}</LoadFailed>
       ) : rows === null ? (
         <Skeleton lines={4} />
       ) : rows.filter((r) => !r.archived).length === 0 ? (

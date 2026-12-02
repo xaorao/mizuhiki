@@ -25,6 +25,7 @@ import { useProducts } from "./useProducts";
 import { Confirm, RowMenu } from "./bits";
 import s from "./seller.module.css";
 import { failureText } from "@/lib/failure";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 export function DiscountsTab() {
   const { rows: products, tokened } = useProducts();
@@ -78,16 +79,7 @@ export function DiscountsTab() {
   return (
     <div className={s.stack}>
       {error ? (
-        <Oops
-          title="Not loaded"
-          action={
-            <Button variant="line" icon="undo" onClick={() => void load()}>
-              Try again
-            </Button>
-          }
-        >
-          {error}
-        </Oops>
+        <LoadFailed onRetry={() => load()}>{error}</LoadFailed>
       ) : list === null ? (
         <Skeleton lines={3} />
       ) : list.length === 0 ? (

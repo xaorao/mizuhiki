@@ -41,6 +41,7 @@ import {
 import { when } from "./bits";
 import s from "./seller.module.css";
 import { failureText } from "@/lib/failure";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 type Filter = "all" | "waiting" | "delivered" | "awaiting" | "refunded";
 
@@ -164,19 +165,7 @@ export function SalesTab({ onWaiting }: { onWaiting?: (n: number) => void }) {
     [orders, filter],
   );
 
-  if (error && !orders)
-    return (
-      <Oops
-        title="Not loaded"
-        action={
-          <Button variant="line" icon="undo" onClick={() => void load()}>
-            Try again
-          </Button>
-        }
-      >
-        {error}
-      </Oops>
-    );
+  if (error && !orders) return <LoadFailed onRetry={() => load()}>{error}</LoadFailed>;
   if (!orders)
     return (
       <div className={s.cards} aria-busy="true">

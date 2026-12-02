@@ -2,7 +2,7 @@
 /** The owner's proofs: anchor any document from this device, and every anchor you made, with its certificate. */
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { Chip, EmptyState, Icon, Oops, Panel, Skeleton, Kicker } from "@mizuhiki/ui";
+import { Chip, EmptyState, Icon, Panel, Skeleton, Kicker } from "@mizuhiki/ui";
 import { useAccount } from "@/account/AccountProvider";
 import { useOwner } from "@/owner/OwnerProvider";
 import { api } from "@/lib/api";
@@ -13,6 +13,7 @@ import type { AnchorRecord } from "@mizuhiki/chain";
 import { fmtBytes } from "@/public/MessageSheet";
 import s from "./proof.module.css";
 import { failureText } from "@/lib/failure";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 interface ProofRow {
   contentHash: string;
@@ -110,9 +111,7 @@ export function MyProofs() {
       </Panel>
       <Panel title="Your anchors">
         {error ? (
-          <Oops title="Not loaded" action={<button onClick={() => void load()}>Try again</button>}>
-            {error}
-          </Oops>
+          <LoadFailed onRetry={() => load()}>{error}</LoadFailed>
         ) : shown === null ? (
           <Skeleton lines={3} />
         ) : shown.length === 0 ? (

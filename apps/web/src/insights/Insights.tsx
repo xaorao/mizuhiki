@@ -7,7 +7,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Button, EmptyState, Kicker, LockLine, Oops, Segmented, Skeleton, StatTile, useToast } from "@mizuhiki/ui";
+import { Button, EmptyState, Kicker, LockLine, Segmented, Skeleton, StatTile, useToast } from "@mizuhiki/ui";
 import { kindsLine } from "@/lib/kinds";
 import { useOwner } from "@/owner/OwnerProvider";
 import { api } from "@/lib/api";
@@ -16,6 +16,7 @@ import { PaidTile } from "@/editor/MyPage";
 import p from "@/passes/passes.module.css";
 import s from "./insights.module.css";
 import { failureText } from "@/lib/failure";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 type Range = "7" | "28" | "all";
 interface Data {
@@ -127,16 +128,7 @@ export function Insights() {
       </header>
       <div className={p.body} key={range}>
         {error ? (
-          <Oops
-            title="Not loaded"
-            action={
-              <Button variant="line" icon="undo" onClick={() => void load()}>
-                Try again
-              </Button>
-            }
-          >
-            {error}
-          </Oops>
+          <LoadFailed onRetry={() => load()}>{error}</LoadFailed>
         ) : !data ? (
           <div className={s.tiles}>
             <Skeleton lines={3} />

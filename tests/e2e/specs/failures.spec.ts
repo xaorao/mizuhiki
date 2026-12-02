@@ -6,12 +6,14 @@
  * browser sees when the service is down.
  */
 import { test, expect } from "./fixtures";
-import { ensureOwner, restoreInBrowser } from "./owner";
+import { API, ensureOwner, restoreInBrowser } from "./owner";
 
 const NAME = "mzk-e2e-editor";
 const CHAIN = /qore\.host/;
-const API_WRITE = /127\.0\.0\.1:4000\/(drop|blobs)/;
-const API_ALL = /127\.0\.0\.1:4000/;
+// The API this run talks to, wherever it is served.
+const apiHost = new URL(API).host.replace(/[.]/g, "\\.");
+const API_WRITE = new RegExp(`${apiHost}/(drop|blobs)`);
+const API_ALL = new RegExp(apiHost);
 test.use({ allowFailedUrls: new RegExp(`${CHAIN.source}|${API_ALL.source}`) });
 
 test("QoreChain unreachable: the page says so and offers a retry, never a mismatch", async ({ page }, info) => {
@@ -37,9 +39,9 @@ test("our API refuses a send: honest message, text kept, Try again delivers", as
   await sheet.getByRole("button", { name: "Next" }).click();
   await page.route(API_WRITE, (r) => r.abort("connectionrefused"));
   await sheet.getByRole("button", { name: "Seal and send" }).click();
-  await expect(sheet.getByText("Mizuhiki could not be reached. Check your connection.")).toBeVisible({
-    timeout: 60_000,
-  });
+  // The device is online: the fault is named as Mizuhiki's server, never as the visitor's connection.
+  await expect(sheet.getByText(/Mizuhiki's server did not answer/)).toBeVisible({ timeout: 60_000 });
+  await expect(sheet.getByText(/check your connection/i)).toHaveCount(0);
   await expect(sheet.getByText(/sealed\./)).toHaveCount(0);
   await page.screenshot({ path: info.outputPath("api-down.png") });
   await page.unroute(API_WRITE);
@@ -59,7 +61,7 @@ test("offline mid-send: says offline, keeps the text, delivers once back online"
   await sheet.getByRole("button", { name: "Next" }).click();
   await ctx.setOffline(true);
   await sheet.getByRole("button", { name: "Seal and send" }).click();
-  await expect(sheet.getByText(/offline, or (Mizuhiki and )?QoreChain could not be reached/)).toBeVisible({
+  await expect(sheet.getByText("This device is offline. Check your connection, then try again.")).toBeVisible({
     timeout: 60_000,
   });
   await expect(sheet.getByText(/while sealing/)).toHaveCount(0);
@@ -99,9 +101,14 @@ test("our API down while the owner is in the app: every screen says so, offers T
       .getByRole("link", { name: new RegExp(`^${label}( \\d+)?$`) })
       .first()
       .click();
-    // An honest message with a way forward, never a skeleton that never ends.
-    await expect(page.getByText(/could not be reached/).first(), label).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByRole("button", { name: "Try again" }).first(), label).toBeVisible();
+    // An honest message with a way forward, never a skeleton that never ends: the server is named, the owner's
+    // connection (which is fine) is not blamed, and every Try again is the same styled button with its icon.
+    await expect(page.getByText(/did not answer|could not be reached/).first(), label).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByText(/check your connection/i).filter({ visible: true }), label).toHaveCount(0);
+    const retries = page.getByRole("button", { name: "Try again" }).filter({ visible: true });
+    await expect(retries.first(), label).toBeVisible();
+    for (const b of await retries.all()) await expect(b.locator("svg"), label).toHaveCount(1);
+    if (label === "Forms") await page.screenshot({ path: info.outputPath("owner-api-down-forms.png") });
   }
   await page.screenshot({ path: info.outputPath("owner-api-down-settings.png"), fullPage: true });
   // Back up: Try again on Settings loads the profile and the names.
@@ -117,5 +124,7 @@ test("our API down while the owner is in the app: every screen says so, offers T
     await page.waitForLoadState("networkidle");
   }
   await expect(page.getByText(`@${NAME}`).first()).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText(/could not be reached/).filter({ visible: true })).toHaveCount(0, { timeout: 60_000 });
+  await expect(page.getByText(/did not answer|could not be reached/).filter({ visible: true })).toHaveCount(0, {
+    timeout: 60_000,
+  });
 });

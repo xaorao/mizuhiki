@@ -55,6 +55,7 @@ import { usePassHooks } from "./usePassHooks";
 import { usePassEvents } from "./usePassEvents";
 import s from "./passes.module.css";
 import { failureText } from "@/lib/failure";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 const when = (iso: string) =>
   new Date(iso).toLocaleString("en-GB", {
@@ -102,16 +103,7 @@ export function PassDetail({ id }: { id: string }) {
     return (
       <div className={s.page}>
         <Back />
-        <Oops
-          title="Not loaded"
-          action={
-            <Button variant="line" icon="undo" onClick={() => void load()}>
-              Try again
-            </Button>
-          }
-        >
-          {error}
-        </Oops>
+        <LoadFailed onRetry={() => load()}>{error}</LoadFailed>
       </div>
     );
   if (!pass)
@@ -617,7 +609,7 @@ function HolderSide({ pass, from, onChanged }: { pass: PassView; from: string; o
             ))}
           </ul>
         ) : (
-          <Oops title="Your key could not be read">Check your connection and reload.</Oops>
+          <Oops title="Your key could not be read">QoreChain could not be read just now. Reload to try again.</Oops>
         )}
       </section>
     );

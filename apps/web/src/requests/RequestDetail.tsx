@@ -33,6 +33,7 @@ import { RequestSheet } from "./RequestSheet";
 import { ShareRequest } from "./ShareRequest";
 import s from "./requests.module.css";
 import { failureText } from "@/lib/failure";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 type Opened = { s: "opening" } | { s: "ok"; m: OpenedMessage } | { s: "failed"; why: string };
 const when = (iso: string) =>
@@ -131,16 +132,7 @@ export function RequestDetail({ id }: { id: string }) {
   if (error && !req)
     return (
       <div className={s.page}>
-        <Oops
-          title="Not loaded"
-          action={
-            <Button variant="line" icon="undo" onClick={() => void load()}>
-              Try again
-            </Button>
-          }
-        >
-          {error}
-        </Oops>
+        <LoadFailed onRetry={() => load()}>{error}</LoadFailed>
       </div>
     );
   if (!req || !uploads)

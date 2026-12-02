@@ -210,7 +210,7 @@ export function CapsuleEditor({ id: given }: { id: string | null }) {
               : save === "saved"
                 ? "Saved, sealed to you"
                 : save === "failed"
-                  ? "Not saved. Check your connection."
+                  ? "Not saved yet. Your next change saves it again."
                   : "Only you can read this working copy."}
           </p>
         </div>
@@ -1052,7 +1052,9 @@ function Guardians({
               ))}
             </ul>
           ) : (
-            <Oops title="Their key could not be read">Check your connection and try again.</Oops>
+            <Oops title="Their key could not be read">
+              QoreChain could not be read just now. Close this and try again.
+            </Oops>
           )}
           <div className={p.actions}>
             <Button variant="ghost" onClick={() => setChecking(null)}>

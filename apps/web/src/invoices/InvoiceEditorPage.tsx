@@ -8,6 +8,7 @@ import { useOwner } from "@/owner/OwnerProvider";
 import { useInvoices } from "./useInvoices";
 import { InvoiceEditor } from "./InvoiceEditor";
 import s from "./invoices.module.css";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 export function InvoiceEditorPage({ id }: { id: string }) {
   const acct = useAccount();
@@ -24,7 +25,7 @@ export function InvoiceEditorPage({ id }: { id: string }) {
   if (inv.error)
     return (
       <div className={s.listPage}>
-        <Oops title="Not loaded">{inv.error}</Oops>
+        <LoadFailed onRetry={() => inv.reload()}>{inv.error}</LoadFailed>
       </div>
     );
   if (inv.items === null || !m)

@@ -14,7 +14,6 @@ import {
   Chip,
   EmptyState,
   Icon,
-  Oops,
   Sheet,
   Skeleton,
   StatusChip,
@@ -46,6 +45,7 @@ import { ShareSheet } from "./ShareSheet";
 import { invoicePdf } from "@/lib/pdfs";
 import s from "./invoices.module.css";
 import { failureText } from "@/lib/failure";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 type Filter = "all" | "draft" | "due" | "overdue" | "paid" | "cancelled" | "archived";
 
@@ -185,9 +185,7 @@ export function InvoiceList() {
         </div>
       </div>
       {inv.error ? (
-        <Oops title="Not loaded" action={<button onClick={() => void inv.reload()}>Try again</button>}>
-          {inv.error}
-        </Oops>
+        <LoadFailed onRetry={() => inv.reload()}>{inv.error}</LoadFailed>
       ) : inv.items === null ? (
         <Skeleton lines={4} />
       ) : shown.length === 0 ? (

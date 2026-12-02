@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { BaseError, HttpRequestError, TimeoutError } from "viem";
 import { ChainError, READ_TIMEOUT_MS, isUnreachable, timedFetch } from "@mizuhiki/chain";
 import { MizuhikiError } from "@mizuhiki/core";
-import { ApiFailure } from "../../src/lib/api";
-import { OFFLINE_TEXT, failureText } from "../../src/lib/failure";
+import { ApiFailure, api } from "../../src/lib/api";
+import { OFFLINE_TEXT, UNREACHABLE_TEXT, failureText } from "../../src/lib/failure";
+import { SERVER_UNREACHABLE_TEXT } from "../../src/lib/networkWords";
 
 describe("isUnreachable: network trouble, not a wrong answer", () => {
   it("names connection failures from every browser and from viem", () => {
@@ -34,7 +35,11 @@ describe("failureText: words a person can act on", () => {
     expect(failureText(new Error("Name the capsule first."), "x")).toBe("Name the capsule first.");
   });
   it("names the network instead of blaming sealing or the input", () => {
-    expect(failureText(new TypeError("Failed to fetch"), "Something went wrong while sealing it.")).toBe(OFFLINE_TEXT);
+    // Online, yet nothing answered: said as theirs-or-ours, never as the person's connection.
+    expect(failureText(new TypeError("Failed to fetch"), "Something went wrong while sealing it.")).toBe(
+      UNREACHABLE_TEXT,
+    );
+    expect(UNREACHABLE_TEXT).not.toMatch(/check your connection/i);
     vi.stubGlobal("navigator", { onLine: false });
     expect(failureText(new Error("anything"), "fallback")).toBe(OFFLINE_TEXT);
     // Offline is the cause, even of an error that has its own words (both QoreChain nodes unreachable, say).
@@ -58,11 +63,23 @@ describe("failureText: words a person can act on", () => {
   });
 });
 
+describe("Mizuhiki's server not answering", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  it("is said as the server's fault while the device is online, and as offline only when it is", async () => {
+    vi.stubGlobal("fetch", () => Promise.reject(new TypeError("Failed to fetch")));
+    vi.stubGlobal("navigator", { onLine: true });
+    await expect(api.get("/owner/page")).rejects.toMatchObject({ code: "OFFLINE", message: SERVER_UNREACHABLE_TEXT });
+    expect(SERVER_UNREACHABLE_TEXT).not.toMatch(/check your connection/i);
+    vi.stubGlobal("navigator", { onLine: false });
+    await expect(api.get("/owner/page")).rejects.toMatchObject({ code: "OFFLINE", message: OFFLINE_TEXT });
+  });
+});
+
 describe("chain reads have a time limit", () => {
   afterEach(() => vi.unstubAllGlobals());
   it("a read that runs out of time counts as unreachable, not as a wrong answer", () => {
     expect(isUnreachable(new DOMException("The operation timed out.", "TimeoutError"))).toBe(true);
-    expect(failureText(new DOMException("The operation timed out.", "TimeoutError"), "x")).toBe(OFFLINE_TEXT);
+    expect(failureText(new DOMException("The operation timed out.", "TimeoutError"), "x")).toBe(UNREACHABLE_TEXT);
   });
   it("timedFetch always sends a limit, and still honours the caller's own cancel", async () => {
     let seen: AbortSignal | undefined;

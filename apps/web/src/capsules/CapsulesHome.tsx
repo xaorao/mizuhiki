@@ -52,6 +52,7 @@ import { useCapsuleEvents } from "./useCapsuleEvents";
 import p from "@/passes/passes.module.css";
 import s from "./capsules.module.css";
 import { failureText } from "@/lib/failure";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 type Tab = "mine" | "guard" | "for-me";
 export const PHASE_CHIP: Record<Phase | "draft", { status: Status; label: string }> = {
@@ -191,16 +192,7 @@ export function CapsulesHome() {
       />
       <div className={p.body} key={tab}>
         {error ? (
-          <Oops
-            title="Not loaded"
-            action={
-              <Button variant="line" icon="undo" onClick={() => void load()}>
-                Try again
-              </Button>
-            }
-          >
-            {error}
-          </Oops>
+          <LoadFailed onRetry={() => load()}>{error}</LoadFailed>
         ) : mine === null || guard === null || forMe === null ? (
           <Skeleton lines={4} />
         ) : tab === "mine" ? (
@@ -428,7 +420,7 @@ function GuardList({
               ))}
             </ul>
           ) : (
-            <Oops title="Your key could not be read">Check your connection and reload.</Oops>
+            <Oops title="Your key could not be read">QoreChain could not be read just now. Reload to try again.</Oops>
           )}
         </section>
       ) : null}

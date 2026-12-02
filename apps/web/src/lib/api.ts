@@ -4,6 +4,7 @@
  */
 import { configureFinishedCapsules, configureRelay } from "@mizuhiki/chain/hooks";
 import { MizuhikiError, sha256Hex } from "@mizuhiki/core";
+import { OFFLINE_TEXT, SERVER_UNREACHABLE_TEXT, deviceOffline } from "./networkWords";
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:4000";
 
@@ -69,7 +70,8 @@ async function request<T>(method: string, path: string, body: unknown, o: ApiOpt
     res = await fetch(`${API_URL}${path}`, { method, headers, body: payload ?? null, signal: o.signal ?? null });
   } catch (e) {
     if (o.signal?.aborted) throw e;
-    throw new ApiFailure(0, "OFFLINE", "Mizuhiki could not be reached. Check your connection.", "unknown");
+    // Only a device that is offline is told to check its connection; a server that did not answer is ours.
+    throw new ApiFailure(0, "OFFLINE", deviceOffline() ? OFFLINE_TEXT : SERVER_UNREACHABLE_TEXT, "unknown");
   }
   if (!res.ok) {
     const j = (await res.json().catch(() => ({}))) as {

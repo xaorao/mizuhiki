@@ -8,7 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { Avatar, Button, Chip, EmptyState, Icon, Kicker, Oops, Skeleton, StatusChip, Tabs } from "@mizuhiki/ui";
+import { Avatar, Button, Chip, EmptyState, Icon, Kicker, Skeleton, StatusChip, Tabs } from "@mizuhiki/ui";
 import { useOwnerSession } from "@/owner/OwnerProvider";
 import { nameOf } from "@/rooms/engine";
 import { heldPasses, ownedPasses, type PassView } from "./engine";
@@ -17,6 +17,7 @@ import { NewPassSheet } from "./NewPassSheet";
 import { usePassEvents } from "./usePassEvents";
 import s from "./passes.module.css";
 import { failureText } from "@/lib/failure";
+import { LoadFailed } from "@/lib/LoadFailed";
 
 type Tab = "given" | "mine";
 
@@ -88,16 +89,7 @@ export function PassesHome() {
       />
       <div className={s.body} key={tab}>
         {error ? (
-          <Oops
-            title="Not loaded"
-            action={
-              <Button variant="line" icon="undo" onClick={() => void load()}>
-                Try again
-              </Button>
-            }
-          >
-            {error}
-          </Oops>
+          <LoadFailed onRetry={() => load()}>{error}</LoadFailed>
         ) : list === null ? (
           <Skeleton lines={3} />
         ) : list.length === 0 ? (
