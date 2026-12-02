@@ -222,9 +222,11 @@ export function MyPage() {
                 ? "Changes saved"
                 : o.save === "offline"
                   ? "Offline · will save when you are back"
-                  : o.save === "error"
-                    ? "Not saved yet · retrying"
-                    : ""}
+                  : o.save === "conflict"
+                    ? "Saving paused · needs your choice"
+                    : o.save === "error"
+                      ? "Not saved yet · retrying"
+                      : ""}
           </span>
           <div className={s.topActions}>
             <IconButton icon="undo" label="Undo" size="sm" variant="line" onClick={o.undo} disabled={!o.canUndo} />

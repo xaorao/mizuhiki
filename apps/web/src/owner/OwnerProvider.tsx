@@ -9,14 +9,15 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { parseManifest, signRecord, type Manifest } from "@mizuhiki/core";
 import { useAccount, type Account } from "@/account/AccountProvider";
 import { api, ApiFailure } from "@/lib/api";
-import { draftFromManifest, differsFromPublished, loadDraft, publishable, saveDraft, type Draft } from "@/editor/state";
+import { draftFromManifest, differsFromPublished, publishable, readDraft, saveDraft, type Draft } from "@/editor/state";
+import { mergeDrafts } from "@/editor/mergeDraft";
 import { blockProblem } from "@/editor/blocks";
 import { ownedPasses, periodKeysOf } from "@/passes/engine";
 import type { OfflineKey } from "@/passes/model";
 import { forgetPassKeys } from "@/lib/passKeys";
 import { failureText } from "@/lib/failure";
 
-export type SaveState = "idle" | "saving" | "saved" | "offline" | "error";
+export type SaveState = "idle" | "saving" | "saved" | "offline" | "error" | "conflict";
 
 export interface Stats {
   views: { week: number; previousWeek: number };
@@ -41,6 +42,16 @@ interface OwnerCtx {
   canRedo: boolean;
   dirty: boolean;
   save: SaveState;
+  /**
+   * Another device saved this page's draft since this one last read it, in a way the two cannot be combined without a
+   * decision: what both changed. Saving is paused until the person chooses (resolveConflict).
+   */
+  conflict: { things: string[] } | null;
+  /** "newer": take the draft from the other device (this device's unsaved changes are dropped). "mine": keep this device's changes. */
+  resolveConflict: (keep: "newer" | "mine") => Promise<void>;
+  /** A plain note that this device's draft was combined with the other device's, to show once. */
+  mergeNotice: string | null;
+  dismissMergeNotice: () => void;
   publish: () => Promise<void>;
   /**
    * Put one block on the live page and nothing else. `change` is applied to the draft first (it adds, switches on or
@@ -84,6 +95,20 @@ export function OwnerProvider({ account, children }: { account: Account; childre
     setAttempt((n) => n + 1);
   }, []);
   const [save, setSave] = useState<SaveState>("idle");
+  // The draft as the server last had it for this device (its hash and content): what a save is measured against.
+  const synced = useRef<{ hash: string | null; draft: Draft } | null>(null);
+  const [conflict, setConflictState] = useState<{
+    things: string[];
+    theirs: Draft;
+    theirsHash: string | null;
+    merged: Draft;
+  } | null>(null);
+  const conflictRef = useRef<typeof conflict>(null);
+  const setConflict = useCallback((c: typeof conflict) => {
+    conflictRef.current = c;
+    setConflictState(c);
+  }, []);
+  const [mergeNotice, setMergeNotice] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [stats, setStats] = useState<Stats | null>(null);
   const past = useRef<Draft[]>([]);
@@ -124,9 +149,13 @@ export function OwnerProvider({ account, children }: { account: Account; childre
         const t = await tokenRef.current();
         const own = await api.get<{ page: { record: { body: Manifest } } | null }>("/owner/page", { token: t });
         const pub = own.page?.record.body ?? null;
-        const d = await loadDraft(account, t).catch(() => null);
+        const sd = await readDraft(account, t).catch(() => ({ hash: null, draft: null }));
+        const d = sd.draft;
         if (!life.alive) return;
         setPublished(pub);
+        // What every later save is measured against: the draft read now (or, with none, the published page).
+        if (d) synced.current = { hash: sd.hash, draft: d };
+        else if (pub) synced.current = { hash: sd.hash, draft: draftFromManifest(pub) };
         if (d) setDraft(d);
         else if (pub) setDraft(draftFromManifest(pub));
         else setLoadError("This account has no page yet. Finish sign-up first.");
@@ -143,18 +172,91 @@ export function OwnerProvider({ account, children }: { account: Account; childre
     // eslint-disable-next-line react-hooks/exhaustive-deps -- deliberately once per account; see above.
   }, [accountKey, setPublished, attempt]);
 
+  /**
+   * Save the draft. It is saved against the draft this device last read or saved, so a save never overwrites another
+   * device's. When the other device saved since: if the two sets of changes do not touch the same thing they are
+   * combined and saved; if they do, saving stops and the person is asked. Returns whether the draft was saved.
+   */
+  const guardedSave = useCallback(
+    async (t: string, d: Draft): Promise<boolean> => {
+      if (conflictRef.current) return false;
+      const base = synced.current;
+      try {
+        const hash = await saveDraft(account, t, d, base ? base.hash : undefined);
+        synced.current = { hash, draft: d };
+        return true;
+      } catch (e) {
+        if (!(e instanceof ApiFailure) || e.code !== "DRAFT_CHANGED" || !base) throw e;
+      }
+      const theirs = await readDraft(account, t);
+      // Whatever was edited while that was read is part of this device's draft now.
+      const mine = latest.current ?? d;
+      if (!theirs.draft) {
+        // The other device discarded its draft: nothing to combine with, this device's draft is the draft.
+        const hash = await saveDraft(account, t, mine, theirs.hash);
+        synced.current = { hash, draft: mine };
+        return true;
+      }
+      const { merged, conflicts } = mergeDrafts(base.draft, mine, theirs.draft);
+      if (conflicts.length > 0) {
+        setConflict({ things: conflicts, theirs: theirs.draft, theirsHash: theirs.hash, merged });
+        setSave("conflict");
+        return false;
+      }
+      latest.current = merged;
+      setDraft(merged);
+      bump((x) => x + 1);
+      const hash = await saveDraft(account, t, merged, theirs.hash);
+      synced.current = { hash, draft: merged };
+      setMergeNotice(
+        "Your page was changed on another device. Both sets of changes are now together here; nothing was lost.",
+      );
+      return true;
+    },
+    [account, setConflict],
+  );
+
   const persist = useCallback(() => {
     clearTimeout(saveTimer.current);
     saveTimer.current = setTimeout(() => {
       const d = latest.current;
-      if (!d) return;
+      if (!d || conflictRef.current) return;
       setSave("saving");
       void token()
-        .then((t) => saveDraft(account, t, { ...d, savedAt: new Date().toISOString() }))
-        .then(() => setSave("saved"))
+        .then((t) => guardedSave(t, { ...d, savedAt: new Date().toISOString() }))
+        .then((ok) => (conflictRef.current ? undefined : ok ? setSave("saved") : undefined))
         .catch((e: unknown) => setSave(e instanceof ApiFailure && e.code === "OFFLINE" ? "offline" : "error"));
     }, 800);
-  }, [account, token]);
+  }, [token, guardedSave]);
+
+  const resolveConflict = useCallback(
+    async (keep: "newer" | "mine") => {
+      const c = conflictRef.current;
+      if (!c) return;
+      if (keep === "newer") {
+        // The other device's draft replaces this one; undo history of the dropped changes goes with them.
+        past.current = [];
+        future.current = [];
+        latest.current = c.theirs;
+        setDraft(c.theirs);
+        bump((x) => x + 1);
+        synced.current = { hash: c.theirsHash, draft: c.theirs };
+        setConflict(null);
+        setSave("saved");
+        return;
+      }
+      // This device's changes, with whatever of the other device's merged cleanly; saved over its draft, knowingly.
+      const t = await token();
+      const hash = await saveDraft(account, t, c.merged, c.theirsHash);
+      synced.current = { hash, draft: c.merged };
+      latest.current = c.merged;
+      setDraft(c.merged);
+      bump((x) => x + 1);
+      setConflict(null);
+      setSave("saved");
+    },
+    [account, token, setConflict],
+  );
 
   // Retry a failed or offline save when the connection returns.
   useEffect(() => {
@@ -275,10 +377,9 @@ export function OwnerProvider({ account, children }: { account: Account; childre
       };
       setDraft(next);
       latest.current = next;
-      await saveDraft(account, t, next);
-      setSave("saved");
+      if (await guardedSave(t, next)) setSave("saved");
     },
-    [account, setPublished, livePeriodKeys],
+    [account, setPublished, livePeriodKeys, guardedSave],
   );
 
   /**
@@ -379,8 +480,7 @@ export function OwnerProvider({ account, children }: { account: Account; childre
             };
             setDraft(next);
             latest.current = next;
-            await saveDraft(account, t, next);
-            setSave("saved");
+            if (await guardedSave(t, next)) setSave("saved");
             return;
           } catch (e) {
             if (attempt > 0 || !(e instanceof ApiFailure) || e.code !== "STALE_VERSION") throw e;
@@ -394,7 +494,7 @@ export function OwnerProvider({ account, children }: { account: Account; childre
         setPublishing(false);
       }
     },
-    [account, token, edit, publishDraft, livePeriodKeys, setPublished],
+    [account, token, edit, publishDraft, livePeriodKeys, setPublished, guardedSave],
   );
 
   /** Re-sign the live page with the current pass keys only; unpublished page edits stay in the draft. */
@@ -434,11 +534,11 @@ export function OwnerProvider({ account, children }: { account: Account; childre
         };
         setDraft(next);
         latest.current = next;
-        await saveDraft(account, t, next);
+        await guardedSave(t, next);
       }
       return body.version;
     },
-    [account, token, setPublished, livePeriodKeys],
+    [account, token, setPublished, livePeriodKeys, guardedSave],
   );
 
   // Page publishes and pass-key publishes run one at a time, in order.
@@ -478,6 +578,10 @@ export function OwnerProvider({ account, children }: { account: Account; childre
       canRedo: future.current.length > 0,
       dirty: draft ? differsFromPublished(draft, published, blockProblem) : false,
       save,
+      conflict: conflict ? { things: conflict.things } : null,
+      resolveConflict,
+      mergeNotice,
+      dismissMergeNotice: () => setMergeNotice(null),
       publish,
       publishBlock,
       publishPassKeys,
@@ -499,6 +603,9 @@ export function OwnerProvider({ account, children }: { account: Account; childre
       undo,
       redo,
       save,
+      conflict,
+      resolveConflict,
+      mergeNotice,
       publish,
       publishBlock,
       publishPassKeys,

@@ -146,6 +146,7 @@ function Frame({ children }: { children: ReactNode }) {
       <main className={s.content}>
         <RecoveryAlarm />
         <CapsuleWatch />
+        <DraftSync />
         {!online ? (
           <div className={s.offline}>
             <OfflineBanner />
@@ -205,4 +206,70 @@ function Frame({ children }: { children: ReactNode }) {
       </Sheet>
     </div>
   );
+}
+
+/**
+ * Two devices, one page draft. When the other device's changes could not be combined with this one's, saving here
+ * is paused and the person chooses; when they were combined, the person is told once.
+ */
+function DraftSync() {
+  const o = useOwner();
+  const [busy, setBusy] = useState<"newer" | "mine" | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const choose = (keep: "newer" | "mine") => {
+    setBusy(keep);
+    setFailed(null);
+    o.resolveConflict(keep)
+      .catch(() => setFailed("That did not work. Nothing changed. Try again."))
+      .finally(() => setBusy(null));
+  };
+  if (o.conflict)
+    return (
+      <div className={s.sync} role="alert">
+        <Icon name="alert" size={20} />
+        <div className={s.syncText}>
+          <b>This page changed on another device.</b>
+          <p>
+            Both devices changed: {o.conflict.things.join("; ")}. Saving here is paused, so nothing is overwritten.
+            Changes that did not clash are already together.
+          </p>
+          {failed ? <p>{failed}</p> : null}
+        </div>
+        <div className={s.syncActions}>
+          <Button
+            size="sm"
+            variant="line"
+            busy={busy === "newer"}
+            disabled={busy !== null}
+            onClick={() => choose("newer")}
+          >
+            Load the newer draft
+          </Button>
+          <Button
+            size="sm"
+            variant="cord"
+            busy={busy === "mine"}
+            disabled={busy !== null}
+            onClick={() => choose("mine")}
+          >
+            Keep my changes
+          </Button>
+        </div>
+      </div>
+    );
+  if (o.mergeNotice)
+    return (
+      <div className={s.sync} role="status">
+        <Icon name="check" size={20} />
+        <div className={s.syncText}>
+          <p>{o.mergeNotice}</p>
+        </div>
+        <div className={s.syncActions}>
+          <Button size="sm" variant="line" onClick={o.dismissMergeNotice}>
+            Got it
+          </Button>
+        </div>
+      </div>
+    );
+  return null;
 }

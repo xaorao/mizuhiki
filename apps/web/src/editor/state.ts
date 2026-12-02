@@ -49,21 +49,33 @@ export function draftFromManifest(m: Manifest, pending: PendingBlock[] = []): Dr
   return { v: 1, manifest: m, pending, checklist: { done: [], skipped: [] }, savedAt: new Date().toISOString() };
 }
 
-export async function saveDraft(account: Account, token: string, d: Draft): Promise<void> {
+/**
+ * Save the sealed draft and return its hash. `base` is the draft this device last read or saved (null: it saw none):
+ * sent, the server saves only if that is still the current draft, and refuses with DRAFT_CHANGED when another device
+ * saved since. Left out, the save replaces the draft whatever it is.
+ */
+export async function saveDraft(account: Account, token: string, d: Draft, base?: string | null): Promise<string> {
   const sealed = sealItem({
     purpose: Purpose.draft,
     readers: [recipientOf(account.keys.seal)],
     plaintext: utf8(JSON.stringify(d)),
   });
   const { hash } = await api.put<{ hash: string }>("/blobs", sealed.envelope);
-  await api.put("/drafts", { blobHash: hash }, { token });
+  await api.put("/drafts", base === undefined ? { blobHash: hash } : { blobHash: hash, base }, { token });
+  return hash;
 }
 
-export async function loadDraft(account: Account, token: string): Promise<Draft | null> {
+/** The draft the server holds now: its hash (null when there is none) and, when it opens, the draft. */
+export interface ServerDraft {
+  hash: string | null;
+  draft: Draft | null;
+}
+
+export async function readDraft(account: Account, token: string): Promise<ServerDraft> {
   const { blobHash } = await api.get<{ blobHash: string | null }>("/drafts", { token });
-  if (!blobHash) return null;
+  if (!blobHash) return { hash: null, draft: null };
   const bytes = await api.blob(blobHash).catch(() => null);
-  if (!bytes) return null;
+  if (!bytes) return { hash: blobHash, draft: null };
   // The draft was sealed by this owner; it may hold blocks that are not finished yet,
   // so it is not held to the published-manifest schema (publishing is).
   const raw: unknown = JSON.parse(
@@ -71,8 +83,12 @@ export async function loadDraft(account: Account, token: string): Promise<Draft 
   );
   const d = raw as Partial<Draft> | null;
   if (d?.v !== 1 || !d.manifest || !Array.isArray(d.manifest.blocks) || !Array.isArray(d.pending) || !d.checklist)
-    return null;
-  return d as Draft;
+    return { hash: blobHash, draft: null };
+  return { hash: blobHash, draft: d as Draft };
+}
+
+export async function loadDraft(account: Account, token: string): Promise<Draft | null> {
+  return (await readDraft(account, token)).draft;
 }
 
 export function visibleBlocks(m: Manifest): Block[] {

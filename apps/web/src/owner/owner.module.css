@@ -206,6 +206,38 @@
 .offline {
   padding: 12px 24px 0;
 }
+/* The page draft changed on another device: what happened, and what to do about it. */
+.sync {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 12px 24px 0;
+  padding: 12px 16px;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--r-md);
+  background: var(--wash-amber);
+  box-shadow: var(--drop-sm);
+}
+.syncText {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.syncText p {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+}
+.syncActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+@media (max-width: 860px) {
+  .sync {
+    margin-inline: 16px;
+  }
+}
 .tabbar {
   display: none;
 }

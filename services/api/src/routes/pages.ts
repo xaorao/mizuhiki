@@ -275,14 +275,45 @@ export const pageRoutes =
           "Unlock Mizuhiki on this device first. Your draft is still on this device.",
           "nothing-stored",
         );
-      const blobHash = (req.body as { blobHash?: unknown } | undefined)?.blobHash;
+      const body = req.body as { blobHash?: unknown; base?: unknown } | undefined;
+      const blobHash = body?.blobHash;
       if (!isHash(blobHash) || !(await ctx.blobs.has(blobHash)))
         return fail(reply, 400, "NO_BLOB", "Upload the sealed draft first.", "nothing-stored");
+      // `base` is the draft this device last read or saved (null: it saw none). Sent, it makes the save a compare-and-set:
+      // when another device saved since, nothing is overwritten and the caller is told. Left out, the save replaces the
+      // draft as it always did (an older client).
+      const base = body?.base;
+      if (base !== undefined && base !== null && !isHash(base))
+        return fail(reply, 400, "BAD_BASE", "The draft this change was made on is not valid.", "nothing-stored");
       const [prev] = await db.select().from(drafts).where(eq(drafts.address, address));
-      await db
-        .insert(drafts)
-        .values({ address, blobHash })
-        .onConflictDoUpdate({ target: drafts.address, set: { blobHash, updatedAt: new Date() } });
+      if (base === undefined) {
+        await db
+          .insert(drafts)
+          .values({ address, blobHash })
+          .onConflictDoUpdate({ target: drafts.address, set: { blobHash, updatedAt: new Date() } });
+      } else {
+        // Atomic: the row is written only if it still is the one the caller started from.
+        const written =
+          base === null
+            ? await db
+                .insert(drafts)
+                .values({ address, blobHash })
+                .onConflictDoNothing()
+                .returning({ a: drafts.address })
+            : await db
+                .update(drafts)
+                .set({ blobHash, updatedAt: new Date() })
+                .where(and(eq(drafts.address, address), eq(drafts.blobHash, base)))
+                .returning({ a: drafts.address });
+        if (written.length === 0)
+          return fail(
+            reply,
+            409,
+            "DRAFT_CHANGED",
+            "This page was changed on another device. Nothing was overwritten.",
+            "nothing-stored",
+          );
+      }
       // This account keeps its current draft; its hold on the one it replaces goes (other holders keep theirs).
       await hold(db, [blobHash], address, "draft");
       if (prev && prev.blobHash !== blobHash) await release(db, address, "draft", [prev.blobHash]);
