@@ -6,6 +6,31 @@ import type { FileRequest, RequestState } from "@mizuhiki/core";
 
 const cityOf = (tz: string): string => (tz.split("/").pop() ?? tz).replace(/_/g, " ");
 
+/** The zone's own name in words, or null when this browser only has an abbreviation or an offset for it. */
+function zoneWords(tz: string, style: "shortGeneric" | "longGeneric", at: Date): string | null {
+  try {
+    const name = new Intl.DateTimeFormat("en-GB", { timeZone: tz, timeZoneName: style })
+      .formatToParts(at)
+      .find((p) => p.type === "timeZoneName")?.value;
+    // "CET" or "GMT+5:30" are not words a reader knows a place by.
+    if (!name || !/[a-z]/.test(name) || /^(GMT|UTC)/.test(name)) return null;
+    return name.replace(/ Time$/, "");
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * "India time", "Pacific time", "Central European time": the name Intl gives the
+ * zone, never the IANA city, which can be a retired one ("Asia/Calcutta"). A zone
+ * with no name in words falls back to its city.
+ */
+export function zonePlace(tz: string, at: Date = new Date()): string {
+  if (tz === "UTC") return "UTC";
+  const words = zoneWords(tz, "shortGeneric", at) ?? zoneWords(tz, "longGeneric", at) ?? cityOf(tz);
+  return `${words} time`;
+}
+
 function fmt(d: Date, timeZone: string, withDate: boolean): string {
   return d.toLocaleString("en-GB", {
     timeZone,
@@ -16,7 +41,7 @@ function fmt(d: Date, timeZone: string, withDate: boolean): string {
 }
 
 /**
- * "Due 20 November 2026, 17:00 Tokyo time (09:00 your time)". Dropbox states the
+ * "Due 20 November 2026, 17:00 Japan time (09:00 your time)". Dropbox states the
  * deadline in the requester's time zone; the uploader's own time is added when it differs.
  */
 /** A zone this browser knows, or UTC: the record's zone is the owner's word, so never trust it to be valid. */
@@ -37,7 +62,7 @@ export function deadlineText(r: Pick<FileRequest, "deadline" | "timeZone">, view
   const owner = knownZone(r.timeZone);
   const mine = knownZone(viewerZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone);
   // The place stays on one line ("Los Angeles time", not "Los / Angeles time").
-  const place = owner === "UTC" ? "UTC" : `${cityOf(owner)} time`.replace(/ /g, "\u00a0");
+  const place = zonePlace(owner, d).replace(/ /g, "\u00a0");
   const main = `Due ${fmt(d, owner, true)} ${place}`;
   if (mine === owner) return main;
   const dayIn = (tz: string) =>
