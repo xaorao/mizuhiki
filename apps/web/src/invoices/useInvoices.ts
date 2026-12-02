@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 import { copyInvoiceToPasses } from "@/passes/engine";
 import { sendSealed } from "@/lib/send";
 import {
+  billToOf,
   dueDate,
   invoiceLink,
   money,
@@ -115,11 +116,12 @@ export async function sendInvoice(
 /** Put the invoice (or a reminder) in a Mizuhiki payer's inbox, signed by the owner. */
 export async function notifyPayer(account: Account, copy: PrivateCopy, reminder: boolean): Promise<void> {
   const doc = copy.doc;
-  if (!doc.billTo.address || !copy.linkSeed) throw new Error("This invoice has no Mizuhiki payer to notify.");
+  const payer = billToOf(doc.billTo).address;
+  if (!payer || !copy.linkSeed) throw new Error("This invoice has no Mizuhiki payer to notify.");
   const due = dueDate(doc);
   const line = `${reminder ? "Reminder: " : ""}Invoice ${numberLabel(doc.number)} from ${doc.from.displayName}: ${money(totals(doc).total, doc.token)}${due ? `, due ${due.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : ""}.`;
   await sendSealed({
-    to: { address: doc.billTo.address, card: null },
+    to: { address: payer, card: null },
     kind: "invoice",
     ref: `inv:${doc.id}`,
     text: line,

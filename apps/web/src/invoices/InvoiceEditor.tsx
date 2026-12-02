@@ -19,6 +19,8 @@ import {
   money,
   numberLabel,
   sendProblems,
+  sendable,
+  switchBillTo,
   totals,
   type DuePreset,
   type InvoiceDoc,
@@ -141,12 +143,15 @@ export function InvoiceEditor({
       setSendQueued(true);
       return;
     }
-    const p = sendProblems(doc);
+    // Only what the chosen "bill to" kind says goes out, and the share window offers only that payer.
+    const out = sendable(copy);
+    const p = sendProblems(out.doc);
     setProblems(p);
     if (p.length) return;
     setSending(true);
     try {
-      const r = await sendInvoice(account, await token(), copy);
+      const r = await sendInvoice(account, await token(), out);
+      setCopy(out);
       setShared(r);
       dirty.current = false;
     } catch (e) {
@@ -237,7 +242,17 @@ export function InvoiceEditor({
                 label="Bill to"
                 stackOnPhone
                 value={doc.billTo.kind}
-                onChange={(kind) => setBillTo({ kind, ...(kind === "link" ? { address: "", name: "" } : {}) })}
+                onChange={(kind) => {
+                  if (kind === doc.billTo.kind) return;
+                  // A new kind starts clean: the payer looked up or typed under the old kind is dropped, and a
+                  // lookup still in flight for the old @name may no longer write.
+                  lookup.current += 1;
+                  setNameInput("");
+                  setNameState({ state: "idle" });
+                  dirty.current = true;
+                  setProblems([]);
+                  setCopy((c) => ({ ...c, doc: { ...c.doc, billTo: switchBillTo(c.doc.billTo, kind) } }));
+                }}
                 options={[
                   { value: "name", label: "A Mizuhiki @name" },
                   { value: "address", label: "An address" },

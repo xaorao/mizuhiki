@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 import { Button, CopyValue, Icon, Oops, Sheet, useToast } from "@mizuhiki/ui";
 import type { Account } from "@/account/AccountProvider";
-import { numberLabel, type PrivateCopy } from "./model";
+import { billToOf, numberLabel, type PrivateCopy } from "./model";
 import { notifyPayer } from "./useInvoices";
 import s from "./invoices.module.css";
 
@@ -25,6 +25,8 @@ export function ShareSheet({
   const [qr, setQr] = useState<string | null>(null);
   const [sent, setSent] = useState<"idle" | "busy" | "done" | "failed">("idle");
   const doc = copy.doc;
+  // An older draft may still hold a payer from a "bill to" kind it no longer uses: offer only the current one.
+  const payer = billToOf(doc.billTo);
   useEffect(() => {
     void QRCode.toDataURL(link, { margin: 1, width: 440, errorCorrectionLevel: "M" }).then(setQr, () => setQr(null));
   }, [link]);
@@ -59,7 +61,7 @@ export function ShareSheet({
           }
         />
         {qr ? <img className={s.qr} src={qr} alt={`QR code for invoice ${numberLabel(doc.number)}`} /> : null}
-        {doc.billTo.address && doc.billTo.kind !== "link" ? (
+        {payer.address ? (
           <>
             <Button
               variant="cord"
@@ -71,7 +73,7 @@ export function ShareSheet({
             >
               {sent === "done"
                 ? "Sent"
-                : `${reminder ? "Send a reminder to" : "Send to"} ${doc.billTo.name ? `@${doc.billTo.name}` : "their Mizuhiki inbox"}`}
+                : `${reminder ? "Send a reminder to" : "Send to"} ${payer.name ? `@${payer.name}` : "their Mizuhiki inbox"}`}
             </Button>
             {sent === "failed" ? (
               <Oops title="Not delivered">

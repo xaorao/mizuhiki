@@ -222,6 +222,34 @@ export function blankDoc(
 
 export const numberLabel = (n: string): string => `#${n.padStart(4, "0")}`;
 
+type BillTo = InvoiceDoc["billTo"];
+
+/**
+ * "Bill to" with only the fields its kind uses: the @name for a name, the payer's address for a name or an address,
+ * the label for a link. What another kind left behind is never sealed, shown or used to notify.
+ */
+export function billToOf(b: BillTo): BillTo {
+  return {
+    kind: b.kind,
+    name: b.kind === "name" ? b.name : "",
+    address: b.kind === "link" ? "" : b.address,
+    business: b.business,
+    label: b.kind === "link" ? b.label : "",
+  };
+}
+
+/** Switch "bill to" to another kind: the payer chosen under the old kind is dropped, the business name stays. */
+export function switchBillTo(b: BillTo, kind: BillTo["kind"]): BillTo {
+  if (kind === b.kind) return b;
+  return { kind, name: "", address: "", business: b.business, label: kind === "link" ? b.label : "" };
+}
+
+/** The invoice as it is sent: "bill to" cleaned to its kind. */
+export const sendable = (copy: PrivateCopy): PrivateCopy => ({
+  ...copy,
+  doc: { ...copy.doc, billTo: billToOf(copy.doc.billTo) },
+});
+
 /** Problems that stop Send, in plain words; empty when the invoice can go. */
 export function sendProblems(doc: InvoiceDoc): string[] {
   const p: string[] = [];
