@@ -208,6 +208,10 @@
 }
 /* The page draft changed on another device: what happened, and what to do about it. */
 .sync {
+  /* Stays in view while the person scrolls: a choice that pauses saving must not be off screen. */
+  position: sticky;
+  top: 8px;
+  z-index: 45;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
