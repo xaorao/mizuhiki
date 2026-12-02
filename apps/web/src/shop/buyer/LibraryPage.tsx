@@ -148,6 +148,10 @@ export function LibraryPage() {
     void load();
   }, [acct.status, load]);
 
+  // A locked account's purchases cannot be read yet, so "nothing bought" would be a guess: the unlock box in the list's
+  // header is the whole state until the account is unlocked.
+  const lockedAndEmpty = rows !== null && rows.length === 0 && acct.status === "locked";
+
   return (
     <div className={s.stage}>
       <Sakura count={4} />
@@ -202,7 +206,7 @@ export function LibraryPage() {
                   </div>
                 ))}
               </div>
-            ) : rows.length === 0 ? (
+            ) : lockedAndEmpty ? null : rows.length === 0 ? (
               <div className={s.card}>
                 <EmptyState title="You haven't bought anything… yet" face="sleepy" jp="まだないよ">
                   Once you do, it shows up here for this wallet, ready to open. Bought with a buyer key on another
