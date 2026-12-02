@@ -13,6 +13,10 @@ test("the sleepy Musubi on Open elsewhere and on an empty state is not in the ac
   page,
   context,
 }, info) => {
+  test.skip(
+    info.project.name !== "desktop",
+    "the accessibility tree is the same on a phone; the side bar is desktop only",
+  );
   test.setTimeout(240_000);
   const owner = await ensureOwner("e2e-editor", "mzk-e2e-editor");
   await restoreInBrowser(page, owner.phrase);
