@@ -405,14 +405,16 @@
 }
 .archive li {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
   padding: 8px 12px;
   border-radius: 16px;
   background: var(--kinari);
 }
+/* The title takes the row; on a phone the buttons move under it instead of squeezing it. */
 .archive li span {
-  flex: 1;
+  flex: 1 1 14rem;
   min-width: 0;
   font-family: var(--font-round);
   font-weight: 800;

@@ -26,7 +26,7 @@ test("a block archived while on comes back on, and the archive says so", async (
     .locator("li")
     .filter({ hasText: "Pay Kinari" })
     .filter({ has: page.getByRole("button", { name: "Restore" }) });
-  await row.scrollIntoViewIfNeeded();
+  await row.evaluate((el) => el.scrollIntoView({ block: "center" }));
   await evidence(page, info, "ed20-archive");
   await expect(row.getByText("Comes back switched on")).toBeVisible();
 
