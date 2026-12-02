@@ -509,9 +509,17 @@
 }
 .paidBox {
   display: flex;
-  gap: 10px;
+  gap: 4px 10px;
   align-items: center;
   flex-wrap: wrap;
+}
+/* A payment's transaction link: the hash and its link mark stay on one line, and the tap area is a full 44px. */
+.paidBox a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  white-space: nowrap;
 }
 .errTitle {
   font-size: 26px;

@@ -6,12 +6,14 @@
  * invoice here, then offers Pay with amount and reference locked. Paid comes
  * from the chain.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon, Musubi, Oops, Skeleton, StatusChip, Wordmark } from "@mizuhiki/ui";
 import { verifyRecord, type Block, type Signed } from "@mizuhiki/core";
 import { DENOMS, explorerTx, isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
 import { api, ApiFailure } from "@/lib/api";
+import { pollWhileVisible } from "@/lib/visiblePoll";
 import { PaySheet } from "@/public/PaySheet";
+import { followInvoice } from "./follow";
 import { InvoiceView } from "./InvoiceView";
 import { numberLabel, openWithLink, paidUnits, parseFragment, statusOf, totals, type InvoiceDoc } from "./model";
 import s from "./invoices.module.css";
@@ -26,6 +28,9 @@ interface Served {
   sentAt: string | null;
   payments: { txHash: string; from: string; denom: string; amount: string; at: string }[];
 }
+
+/** How often an open invoice page asks whether it was paid or cancelled; it asks only while the page is visible. */
+export const FOLLOW_MS = 8_000;
 
 type Load =
   { s: "loading" } | { s: "error"; title: string; detail: string } | { s: "ok"; served: Served; doc: InvoiceDoc };
@@ -117,6 +122,32 @@ export function InvoicePublic({ id }: { id: string }) {
     return { status, payments, total: totals(load.doc).total, paid: paidUnits(load.doc, payments) };
   }, [load, justPaid]);
 
+  // The page follows the invoice while it is open: a reader who left the link open sees "Paid" (and loses the Pay
+  // button) when QoreChain confirms the payment, not only after a reload. It stops once the invoice is paid or
+  // cancelled, and it waits while the pay sheet is open (the sheet reads the invoice again itself before it sends).
+  const following = load.s === "ok" && !paying && load.served.state !== "cancelled" && view?.status !== "paid";
+  const sheetWasOpen = useRef(false);
+  useEffect(() => {
+    if (!following) {
+      if (paying) sheetWasOpen.current = true;
+      return;
+    }
+    const comeBack = sheetWasOpen.current;
+    sheetWasOpen.current = false;
+    return pollWhileVisible(
+      async () => {
+        const fresh = await api.get<Served>(`/invoices/${id}`);
+        setLoad((cur) => {
+          if (cur.s !== "ok") return cur;
+          const next = followInvoice(cur.served, fresh);
+          return next ? { ...cur, served: next } : cur;
+        });
+      },
+      FOLLOW_MS,
+      { immediate: comeBack },
+    );
+  }, [following, paying, id]);
+
   return (
     <div className={s.payerStage}>
       <header className={s.payerBar}>
@@ -148,7 +179,7 @@ export function InvoicePublic({ id }: { id: string }) {
             {load.served.state === "cancelled" ? (
               <Oops title="This invoice was cancelled">The sender cancelled it. Do not pay it.</Oops>
             ) : view?.status === "paid" ? (
-              <div className={s.paidBox}>
+              <div className={s.paidBox} role="status">
                 <StatusChip status="ok">Paid on QoreChain</StatusChip>
                 {view.payments.map((p) => (
                   <a key={p.txHash} href={explorerTx(p.txHash)} target="_blank" rel="noreferrer" className={s.mono}>
