@@ -9,6 +9,7 @@ import { Button, ButtonLink, ChoiceCard, CopyValue, Icon, Sheet, ToggleRow, useT
 import { ApiFailure } from "@/lib/api";
 import { toCsv } from "./csv";
 import { xlsx } from "./xlsx";
+import { resultsFileBase } from "./exportName";
 import { resultsPdf } from "@/lib/pdfs";
 import type { Snapshot } from "./schema";
 import type { TableModel } from "./aggregate";
@@ -27,17 +28,6 @@ function save(bytes: Uint8Array | string, name: string, type: string): void {
   a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
-
-const fileBase = (title: string) => {
-  const slug =
-    title
-      .toLowerCase()
-      .normalize("NFKD")
-      .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
-      .replace(/^-+|-+$/g, "")
-      .slice(0, 48) || "form";
-  return `${slug}-responses-${new Date().toISOString().slice(0, 10)}`;
-};
 
 export function ExportSheet({
   open,
@@ -70,7 +60,7 @@ export function ExportSheet({
     setBusy(true);
     setFailure(null);
     try {
-      const base = fileBase(title);
+      const base = resultsFileBase(title);
       if (format === "pdf") {
         save(await resultsPdf(snapshot(filtered && onlyShown)), `${base}.pdf`, "application/pdf");
       } else {
