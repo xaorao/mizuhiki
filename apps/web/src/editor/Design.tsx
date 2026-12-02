@@ -201,6 +201,10 @@ export function Design() {
             <AvatarCrop
               file={file}
               onCancel={() => setFile(null)}
+              onPickAgain={() => {
+                setFile(null);
+                avatarInput.current?.click();
+              }}
               onDone={(b) => {
                 setFile(null);
                 void upload(b, "avatar");
@@ -235,19 +239,19 @@ export function Design() {
                   ) : null}
                 </div>
               </div>
-              <input
-                ref={avatarInput}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                hidden
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (f) setFile(f);
-                  e.target.value = "";
-                }}
-              />
             </div>
           )}
+          <input
+            ref={avatarInput}
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            hidden
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) setFile(f);
+              e.target.value = "";
+            }}
+          />
           <TextField
             label="Display name"
             value={look.displayName}

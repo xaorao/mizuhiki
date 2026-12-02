@@ -615,6 +615,10 @@ function ProfileStep({ draft, set, onNext }: { draft: Draft; set: (p: Partial<Dr
         <AvatarCrop
           file={file}
           onCancel={() => setFile(null)}
+          onPickAgain={() => {
+            setFile(null);
+            input.current?.click();
+          }}
           onDone={(b) => {
             pendingBlob.current = b;
             void idb.set("onboarding-avatar", b);
@@ -652,19 +656,19 @@ function ProfileStep({ draft, set, onNext }: { draft: Draft; set: (p: Partial<Dr
               </Button>
             ) : null}
           </div>
-          <input
-            ref={input}
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            hidden
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) setFile(f);
-              e.target.value = "";
-            }}
-          />
         </div>
       )}
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        hidden
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          if (f) setFile(f);
+          e.target.value = "";
+        }}
+      />
       <TextField
         label="Display name"
         value={draft.displayName}

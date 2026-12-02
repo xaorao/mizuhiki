@@ -525,6 +525,10 @@ function DesignPanel({ def, update, token }: TabProps) {
           <AvatarCrop
             file={logoFile}
             onCancel={() => setLogoFile(null)}
+            onPickAgain={() => {
+              setLogoFile(null);
+              logoInput.current?.click();
+            }}
             onDone={(b) => {
               setLogoFile(null);
               void upload(b, "logo");
