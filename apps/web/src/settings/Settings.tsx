@@ -453,6 +453,7 @@ function SecuritySection() {
   const [phrase, setPhrase] = useState<string | null>(null);
   const [forgetting, setForgetting] = useState(false);
   const hasPasskey = acct.vault?.wraps.some((w) => w.kind === "passkey") ?? false;
+  const [passkeyErr, setPasskeyErr] = useState<string | null>(null);
   const reset = () => {
     setMode(null);
     setCurrent("");
@@ -519,6 +520,12 @@ function SecuritySection() {
                 ? "This device can unlock with a passkey."
                 : "Unlock with your fingerprint or face instead of typing."}
             </small>
+            {/* Stays in the row (not a passing toast): why this device's passkey was not added. */}
+            {passkeyErr && !hasPasskey ? (
+              <small className={s.rowError} role="alert">
+                {passkeyErr}
+              </small>
+            ) : null}
           </span>
           {hasPasskey ? (
             <StatusChip status="ok">On</StatusChip>
@@ -529,10 +536,11 @@ function SecuritySection() {
               busy={busy && mode === null}
               onClick={() => {
                 setBusy(true);
+                setPasskeyErr(null);
                 void acct
                   .addPasskey("Mizuhiki")
                   .then(() => toast.show("Passkey added on this device."))
-                  .catch((e: unknown) => toast.show(failureText(e, "No passkey was added."), { tone: "error" }))
+                  .catch((e: unknown) => setPasskeyErr(failureText(e, "No passkey was added.")))
                   .finally(() => setBusy(false));
               }}
             >

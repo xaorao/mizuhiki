@@ -233,3 +233,9 @@
   box-shadow: 0 2px 0 var(--ink);
   cursor: pointer;
 }
+
+/* A row's own refusal, kept in place under its description. */
+.rowText .rowError {
+  color: var(--danger);
+  font-weight: 700;
+}
