@@ -2,9 +2,9 @@
 /**
  * "Add to my page": a "Join my room" button on the owner's public page that
  * carries the room's main invite link. Same pattern as a form's page button
- * (forms/ShareTab.tsx): edit the page draft, then publish it.
+ * (forms/ShareTab.tsx): edit the page draft, then publish that one button.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Button, Icon, Skeleton, useToast } from "@mizuhiki/ui";
 import { newId, type Block } from "@mizuhiki/core";
 import { useOwner } from "@/owner/OwnerProvider";
@@ -22,20 +22,8 @@ export const invitePath = (url: string): string | null => {
 export function AddToPage({ roomId, roomName, url }: { roomId: string; roomName: string; url: string | null }) {
   const o = useOwner();
   const toast = useToast();
-  const [queued, setQueued] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Publish after the edit has rendered, so the provider publishes the draft that holds it.
-  useEffect(() => {
-    if (!queued) return;
-    const done = queued;
-    setQueued(null);
-    o.publish().then(
-      () => toast.show(done),
-      (e: unknown) =>
-        setError(`${failureText(e, "Your page was not published.")} The button is saved in your page draft.`),
-    );
-  }, [queued, o, toast]);
 
   if (o.loading) return <Skeleton lines={2} />;
   const d = o.draft;
@@ -51,35 +39,48 @@ export function AddToPage({ roomId, roomName, url }: { roomId: string; roomName:
     o.published?.blocks.some(
       (b) => b.type === "room" && b.roomId === roomId && b.on && !b.archived && b.invite === path,
     ) ?? false;
-  const busy = o.publishing || queued !== null;
-  const run = (fn: Parameters<typeof o.edit>[0], message: string) => {
+  const busy = o.publishing || working;
+  // Puts this one button on the live page. Every other unpublished change stays in the draft, unpublished.
+  const run = (blockId: string, fn: Parameters<typeof o.edit>[0], message: string) => {
     setError(null);
-    o.edit(fn);
-    setQueued(message);
+    setWorking(true);
+    o.publishBlock(blockId, fn)
+      .then(
+        () => toast.show(message),
+        (e: unknown) =>
+          setError(`${failureText(e, "Your page was not published.")} The button is saved in your page draft.`),
+      )
+      .finally(() => setWorking(false));
   };
   const title = `Join ${roomName || "my room"}`.slice(0, 80);
 
-  const add = () =>
-    path &&
-    run((x) => {
-      const b: Block = {
-        id: newId(),
-        type: "room",
-        roomId,
-        invite: path,
-        title,
-        subtitle: "Ask to join · sealed to members",
-        on: true,
-        archived: false,
-      };
-      const i = x.pending.findIndex((p) => p.kind === "room");
-      const pending = i < 0 ? x.pending : x.pending.filter((_, j) => j !== i);
-      return markChecklist(
-        { ...x, pending, manifest: { ...x.manifest, blocks: [...x.manifest.blocks, b] } },
-        "block",
-        "done",
-      );
-    }, "Added to your page and published");
+  const add = () => {
+    if (!path) return;
+    const id = newId();
+    run(
+      id,
+      (x) => {
+        const b: Block = {
+          id,
+          type: "room",
+          roomId,
+          invite: path,
+          title,
+          subtitle: "Ask to join · sealed to members",
+          on: true,
+          archived: false,
+        };
+        const i = x.pending.findIndex((p) => p.kind === "room");
+        const pending = i < 0 ? x.pending : x.pending.filter((_, j) => j !== i);
+        return markChecklist(
+          { ...x, pending, manifest: { ...x.manifest, blocks: [...x.manifest.blocks, b] } },
+          "block",
+          "done",
+        );
+      },
+      "Added to your page and published",
+    );
+  };
 
   return (
     <div className={s.pageBlock}>
@@ -93,8 +94,8 @@ export function AddToPage({ roomId, roomName, url }: { roomId: string; roomName:
         ) : !block ? (
           <>
             <p className={s.muted}>
-              Adds a “{title}” button to your public page. Anyone who sees your page can ask to join; you still approve
-              each person.
+              Adds a “{title}” button to your public page and publishes just that button. Anyone who sees your page can
+              ask to join; you still approve each person.
             </p>
             <Button variant="cord" size="sm" icon="plus" busy={busy} onClick={add}>
               Add to my page
@@ -114,6 +115,7 @@ export function AddToPage({ roomId, roomName, url }: { roomId: string; roomName:
               busy={busy}
               onClick={() =>
                 run(
+                  block.id,
                   (x) => updateBlock(x, block.id, { invite: path, on: true, archived: false }),
                   "The button on your page is updated",
                 )
@@ -132,9 +134,9 @@ export function AddToPage({ roomId, roomName, url }: { roomId: string; roomName:
               size="sm"
               icon="send"
               busy={busy}
-              onClick={() => run((x) => x, "Your page is published")}
+              onClick={() => run(block.id, (x) => x, "The button is on your page")}
             >
-              Publish my page
+              Publish the button
             </Button>
           </>
         )}

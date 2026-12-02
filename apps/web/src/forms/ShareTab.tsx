@@ -266,20 +266,8 @@ function QrBlock({ link, slug }: { link: string; slug: string }) {
 function PageButton({ def, published }: { def: FormDef; published: FormDef }) {
   const o = useOwner();
   const toast = useToast();
-  const [queued, setQueued] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Publish after the edit has rendered, so the provider publishes the draft that holds it.
-  useEffect(() => {
-    if (!queued) return;
-    const done = queued;
-    setQueued(null);
-    o.publish().then(
-      () => toast.show(done),
-      (e: unknown) =>
-        setError(`${failureText(e, "Your page was not published.")} The button is saved in your page draft.`),
-    );
-  }, [queued, o, toast]);
 
   if (o.loading)
     return (
@@ -303,44 +291,56 @@ function PageButton({ def, published }: { def: FormDef; published: FormDef }) {
   const live =
     o.published?.blocks.some((b) => b.type === "form" && b.formId === def.id && !b.archived && b.on) ?? false;
   const title = (published.title.trim() || "Fill in my form").slice(0, 80);
-  const busy = o.publishing || queued !== null;
-  const otherChanges = o.dirty;
+  const busy = o.publishing || working;
 
-  const run = (fn: Parameters<typeof o.edit>[0], message: string) => {
+  // Puts this one button on the live page. Every other unpublished change stays in the draft, unpublished.
+  const run = (blockId: string, fn: Parameters<typeof o.edit>[0], message: string) => {
     setError(null);
-    o.edit(fn);
-    setQueued(message);
+    setWorking(true);
+    o.publishBlock(blockId, fn)
+      .then(
+        () => toast.show(message),
+        (e: unknown) =>
+          setError(`${failureText(e, "Your page was not published.")} The button is saved in your page draft.`),
+      )
+      .finally(() => setWorking(false));
   };
 
-  const add = () =>
-    run((x) => {
-      const b: Block = {
-        id: newId(),
-        type: "form",
-        formId: def.id,
-        slug: published.slug,
-        title,
-        subtitle: "Answers are sealed to me",
-        on: true,
-        archived: false,
-      };
-      // A "form" placeholder from setup is fulfilled by this block.
-      const i = x.pending.findIndex((p) => p.kind === "form");
-      const pending = i < 0 ? x.pending : x.pending.filter((_, j) => j !== i);
-      return markChecklist(
-        { ...x, pending, manifest: { ...x.manifest, blocks: [...x.manifest.blocks, b] } },
-        "block",
-        "done",
-      );
-    }, "Added to your page and published");
+  const add = () => {
+    const id = newId();
+    run(
+      id,
+      (x) => {
+        const b: Block = {
+          id,
+          type: "form",
+          formId: def.id,
+          slug: published.slug,
+          title,
+          subtitle: "Answers are sealed to me",
+          on: true,
+          archived: false,
+        };
+        // A "form" placeholder from setup is fulfilled by this block.
+        const i = x.pending.findIndex((p) => p.kind === "form");
+        const pending = i < 0 ? x.pending : x.pending.filter((_, j) => j !== i);
+        return markChecklist(
+          { ...x, pending, manifest: { ...x.manifest, blocks: [...x.manifest.blocks, b] } },
+          "block",
+          "done",
+        );
+      },
+      "Added to your page and published",
+    );
+  };
 
   let body;
   if (!block)
     body = (
       <>
         <p className={s.help}>
-          Adds a button titled &ldquo;{title}&rdquo; to your page, then publishes your page. You can rename or move it
-          in My page.
+          Adds a button titled &ldquo;{title}&rdquo; to your page and publishes just that button. Your other unpublished
+          changes stay in your draft. You can rename or move it in My page.
         </p>
         <div className={s.row}>
           <Button variant="cord" icon="plus" busy={busy} onClick={add}>
@@ -360,6 +360,7 @@ function PageButton({ def, published }: { def: FormDef; published: FormDef }) {
             busy={busy}
             onClick={() =>
               run(
+                block.id,
                 (x) => updateBlock(x, block.id, { archived: false, on: true, slug: published.slug }),
                 "The button is back on your page",
               )
@@ -390,6 +391,7 @@ function PageButton({ def, published }: { def: FormDef; published: FormDef }) {
               busy={busy}
               onClick={() =>
                 run(
+                  block.id,
                   (x) => updateBlock(x, block.id, { slug: published.slug, on: true }),
                   "The button on your page is updated",
                 )
@@ -398,8 +400,13 @@ function PageButton({ def, published }: { def: FormDef; published: FormDef }) {
               {block.slug !== published.slug ? "Update the button" : "Switch it on"}
             </Button>
           ) : !live ? (
-            <Button variant="cord" icon="send" busy={busy} onClick={() => run((x) => x, "Your page is published")}>
-              Publish my page
+            <Button
+              variant="cord"
+              icon="send"
+              busy={busy}
+              onClick={() => run(block.id, (x) => x, "The button is on your page")}
+            >
+              Publish the button
             </Button>
           ) : null}
         </div>
@@ -414,9 +421,6 @@ function PageButton({ def, published }: { def: FormDef; published: FormDef }) {
         </span>
         <div className={s.pageText}>
           {body}
-          {otherChanges && !(block && live && block.slug === published.slug && block.on && !block.archived) ? (
-            <p className={s.help}>Publishing your page also puts your other unpublished page changes live.</p>
-          ) : null}
           {error ? <Oops title="Your page was not published">{error}</Oops> : null}
         </div>
       </div>

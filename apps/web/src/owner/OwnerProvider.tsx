@@ -42,6 +42,13 @@ interface OwnerCtx {
   dirty: boolean;
   save: SaveState;
   publish: () => Promise<void>;
+  /**
+   * Put one block on the live page and nothing else. `change` is applied to the draft first (it adds, switches on or
+   * removes the block); the live page then gets that one block, added, replaced or taken off, and every other
+   * unpublished change stays in the draft. With no page live yet there is nothing to keep apart, so the draft is
+   * published as it is.
+   */
+  publishBlock: (blockId: string, change?: (d: Draft) => Draft) => Promise<void>;
   /** Re-sign the live page with the live passes' keys (spec 5.12). */
   /** Republish the page with the current pass keys; the new page version, or null if no page is published. */
   publishPassKeys: () => Promise<number | null>;
@@ -318,6 +325,78 @@ export function OwnerProvider({ account, children }: { account: Account; childre
     }
   }, [token, rebaseOnLive, publishDraft]);
 
+  const publishBlockOnce = useCallback(
+    async (blockId: string, change?: (d: Draft) => Draft) => {
+      setPublishing(true);
+      try {
+        if (change) edit(change);
+        const t = await token();
+        for (let attempt = 0; ; attempt++) {
+          const d = latest.current;
+          if (!d) throw new Error("Your page draft is not available.");
+          const block = d.manifest.blocks.find((b) => b.id === blockId);
+          const live = publishedRef.current;
+          if (!live) {
+            // Nothing is live yet, so there is nothing to keep apart: the first publish is the whole page.
+            if (block) await publishDraft(t, d);
+            return;
+          }
+          // A block taken out of the draft comes off the live page too, and nothing else changes.
+          if (!block && !live.blocks.some((b) => b.id === blockId)) return;
+          try {
+            const body: Manifest = publishable(
+              {
+                ...live,
+                blocks: !block
+                  ? live.blocks.filter((b) => b.id !== blockId)
+                  : live.blocks.some((b) => b.id === blockId)
+                    ? live.blocks.map((b) => (b.id === blockId ? block : b))
+                    : [...live.blocks, block],
+                periodKeys: await livePeriodKeys(t),
+                version: Math.max(live.version, d.manifest.version) + 1,
+                updatedAt: new Date().toISOString(),
+              },
+              blockProblem,
+            );
+            const record = signRecord({
+              kind: "manifest",
+              body,
+              signer: account.owner.address,
+              classical: account.keys.classical,
+              pq: account.keys.pq,
+            });
+            await api.put("/pages", { record }, { token: t });
+            setPublished(body);
+            // The draft keeps every other unpublished change; only the version moves.
+            const next = {
+              ...d,
+              manifest: {
+                ...d.manifest,
+                periodKeys: body.periodKeys,
+                version: body.version,
+                updatedAt: body.updatedAt,
+              },
+            };
+            setDraft(next);
+            latest.current = next;
+            await saveDraft(account, t, next);
+            setSave("saved");
+            return;
+          } catch (e) {
+            if (attempt > 0 || !(e instanceof ApiFailure) || e.code !== "STALE_VERSION") throw e;
+            // The page was published elsewhere since this tab loaded it: take that page as the base and try once more.
+            const own = await api.get<{ page: { record: { body: Manifest } } | null }>("/owner/page", { token: t });
+            if (!own.page) throw e;
+            setPublished(own.page.record.body);
+          }
+        }
+      } finally {
+        setPublishing(false);
+      }
+    },
+    [account, token, edit, publishDraft, livePeriodKeys, setPublished],
+  );
+
   /** Re-sign the live page with the current pass keys only; unpublished page edits stay in the draft. */
   /** Re-sign the live page with the current pass keys (and, from Settings › Names, a new name) only. */
   const publishKeysOnce = useCallback(
@@ -374,6 +453,10 @@ export function OwnerProvider({ account, children }: { account: Account; childre
     }
   }, []);
   const publish = useCallback(() => serial(publishOnce), [serial, publishOnce]);
+  const publishBlock = useCallback(
+    (blockId: string, change?: (d: Draft) => Draft) => serial(() => publishBlockOnce(blockId, change)),
+    [serial, publishBlockOnce],
+  );
   const publishPassKeys = useCallback(() => serial(() => publishKeysOnce()), [serial, publishKeysOnce]);
   const renamePage = useCallback(
     (name: string) => serial(() => publishKeysOnce(name)).then(() => undefined),
@@ -396,6 +479,7 @@ export function OwnerProvider({ account, children }: { account: Account; childre
       dirty: draft ? differsFromPublished(draft, published, blockProblem) : false,
       save,
       publish,
+      publishBlock,
       publishPassKeys,
       renamePage,
       publishing,
@@ -416,6 +500,7 @@ export function OwnerProvider({ account, children }: { account: Account; childre
       redo,
       save,
       publish,
+      publishBlock,
       publishPassKeys,
       renamePage,
       publishing,

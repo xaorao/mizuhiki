@@ -138,20 +138,8 @@ function Qr({ link, slug }: { link: string; slug: string }) {
 function ShowOnPage({ productId, title }: { productId: string; title: string }) {
   const o = useOwner();
   const toast = useToast();
-  const [queued, setQueued] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Publish after the edit has rendered, so the provider publishes the draft that holds it.
-  useEffect(() => {
-    if (!queued) return;
-    const done = queued;
-    setQueued(null);
-    o.publish().then(
-      () => toast.show(done),
-      (e: unknown) =>
-        setError(`${failureText(e, "Your page was not published.")} The change is saved in your page draft.`),
-    );
-  }, [queued, o, toast]);
 
   if (o.loading)
     return (
@@ -180,28 +168,44 @@ function ShowOnPage({ productId, title }: { productId: string; title: string }) 
   const sectionLive = pub.some(
     (b) => b.type === "shopSection" && b.productIds.includes(productId) && b.on && !b.archived,
   );
-  const busy = o.publishing || queued !== null;
+  const busy = o.publishing || working;
 
-  const run = (fn: Parameters<typeof o.edit>[0], message: string) => {
+  // Puts this one button on the live page. Every other unpublished change stays in the draft, unpublished.
+  const run = (blockId: string, fn: Parameters<typeof o.edit>[0], message: string) => {
     setError(null);
-    o.edit(fn);
-    setQueued(message);
+    setWorking(true);
+    o.publishBlock(blockId, fn)
+      .then(
+        () => toast.show(message),
+        (e: unknown) =>
+          setError(`${failureText(e, "Your page was not published.")} The change is saved in your page draft.`),
+      )
+      .finally(() => setWorking(false));
   };
-  const addButton = () =>
-    run((x) => {
-      const b: Block = {
-        id: newId(),
-        type: "product",
-        productId,
-        title: title.slice(0, 80) || "My product",
-        subtitle: "Sealed to each buyer",
-        on: true,
-        archived: false,
-      };
-      return markChecklist({ ...x, manifest: { ...x.manifest, blocks: [...x.manifest.blocks, b] } }, "block", "done");
-    }, "Added to your page and published");
-  const addToSection = () =>
+  const addButton = () => {
+    const id = newId();
     run(
+      id,
+      (x) => {
+        const b: Block = {
+          id,
+          type: "product",
+          productId,
+          title: title.slice(0, 80) || "My product",
+          subtitle: "Sealed to each buyer",
+          on: true,
+          archived: false,
+        };
+        return markChecklist({ ...x, manifest: { ...x.manifest, blocks: [...x.manifest.blocks, b] } }, "block", "done");
+      },
+      "Added to your page and published",
+    );
+  };
+  const addToSection = () => {
+    // The section the product joins, or the new one made for it: the one block that goes live.
+    const target = sections.find((b) => !b.archived)?.id ?? newId();
+    run(
+      target,
       (x) => {
         const first = x.manifest.blocks.find(
           (b): b is Extract<Block, { type: "shopSection" }> => b.type === "shopSection" && !b.archived,
@@ -212,7 +216,7 @@ function ShowOnPage({ productId, title }: { productId: string; title: string }) 
             on: true,
           });
         const b: Block = {
-          id: newId(),
+          id: target,
           type: "shopSection",
           productIds: [productId],
           title: "Shop",
@@ -226,9 +230,11 @@ function ShowOnPage({ productId, title }: { productId: string; title: string }) 
         ? "Added to your Shop section and published"
         : "Shop section made, with this product, and published",
     );
+  };
 
   const removeFrom = (kind: "button" | "section") =>
     run(
+      (kind === "button" ? button?.id : inSection?.id) ?? "",
       (x) =>
         kind === "button" && button
           ? { ...x, manifest: { ...x.manifest, blocks: x.manifest.blocks.filter((b) => b.id !== button.id) } }
@@ -276,7 +282,11 @@ function ShowOnPage({ productId, title }: { productId: string; title: string }) 
               icon="check"
               busy={busy}
               onClick={() =>
-                run((x) => updateBlock(x, button.id, { on: true, archived: false }), "The button is back on your page")
+                run(
+                  button.id,
+                  (x) => updateBlock(x, button.id, { on: true, archived: false }),
+                  "The button is back on your page",
+                )
               }
             >
               Show it
@@ -287,9 +297,9 @@ function ShowOnPage({ productId, title }: { productId: string; title: string }) 
               variant="cord"
               icon="send"
               busy={busy}
-              onClick={() => run((x) => x, "Your page is published")}
+              onClick={() => run(button.id, (x) => x, "The button is on your page")}
             >
-              Publish my page
+              Publish the button
             </Button>
           ) : (
             <Button size="sm" variant="ghost" icon="x" busy={busy} onClick={() => removeFrom("button")}>
@@ -328,15 +338,16 @@ function ShowOnPage({ productId, title }: { productId: string; title: string }) 
               busy={busy}
               onClick={() =>
                 run(
+                  inSection.id,
                   (x) =>
                     inSection.on && !inSection.archived
                       ? x
                       : updateBlock(x, inSection.id, { on: true, archived: false }),
-                  "Your page is published",
+                  "The section is on your page",
                 )
               }
             >
-              Publish my page
+              Publish the section
             </Button>
           ) : (
             <Button size="sm" variant="ghost" icon="x" busy={busy} onClick={() => removeFrom("section")}>
@@ -344,9 +355,6 @@ function ShowOnPage({ productId, title }: { productId: string; title: string }) 
             </Button>
           )}
         </div>
-        {o.dirty ? (
-          <p className={s.help}>Publishing your page also puts your other unpublished page changes live.</p>
-        ) : null}
         {error ? <Oops title="Your page was not published">{error}</Oops> : null}
       </div>
     </Panel>

@@ -100,20 +100,8 @@ export function ShareRequest({
 function AddToPage({ request }: { request: FileRequest }) {
   const o = useOwner();
   const toast = useToast();
-  const [queued, setQueued] = useState<string | null>(null);
+  const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  // Publish after the edit has rendered, so the provider publishes the draft that holds it.
-  useEffect(() => {
-    if (!queued) return;
-    const done = queued;
-    setQueued(null);
-    o.publish().then(
-      () => toast.show(done),
-      (e: unknown) =>
-        setError(`${failureText(e, "Your page was not published.")} The button is saved in your page draft.`),
-    );
-  }, [queued, o, toast]);
 
   if (o.loading) return <Skeleton lines={2} />;
   const d = o.draft;
@@ -129,31 +117,44 @@ function AddToPage({ request }: { request: FileRequest }) {
   const live =
     o.published?.blocks.some((b) => b.type === "fileRequest" && b.requestId === request.id && b.on && !b.archived) ??
     false;
-  const busy = o.publishing || queued !== null;
-  const run = (fn: Parameters<typeof o.edit>[0], message: string) => {
+  const busy = o.publishing || working;
+  // Puts this one button on the live page. Every other unpublished change stays in the draft, unpublished.
+  const run = (blockId: string, fn: Parameters<typeof o.edit>[0], message: string) => {
     setError(null);
-    o.edit(fn);
-    setQueued(message);
+    setWorking(true);
+    o.publishBlock(blockId, fn)
+      .then(
+        () => toast.show(message),
+        (e: unknown) =>
+          setError(`${failureText(e, "Your page was not published.")} The button is saved in your page draft.`),
+      )
+      .finally(() => setWorking(false));
   };
-  const add = () =>
-    run((x) => {
-      const b: Block = {
-        id: newId(),
-        type: "fileRequest",
-        requestId: request.id,
-        title: request.title.slice(0, 80),
-        subtitle: "Upload files, sealed to me",
-        on: true,
-        archived: false,
-      };
-      const i = x.pending.findIndex((p) => p.kind === "fileRequest");
-      const pending = i < 0 ? x.pending : x.pending.filter((_, j) => j !== i);
-      return markChecklist(
-        { ...x, pending, manifest: { ...x.manifest, blocks: [...x.manifest.blocks, b] } },
-        "block",
-        "done",
-      );
-    }, "Added to your page and published");
+  const add = () => {
+    const id = newId();
+    run(
+      id,
+      (x) => {
+        const b: Block = {
+          id,
+          type: "fileRequest",
+          requestId: request.id,
+          title: request.title.slice(0, 80),
+          subtitle: "Upload files, sealed to me",
+          on: true,
+          archived: false,
+        };
+        const i = x.pending.findIndex((p) => p.kind === "fileRequest");
+        const pending = i < 0 ? x.pending : x.pending.filter((_, j) => j !== i);
+        return markChecklist(
+          { ...x, pending, manifest: { ...x.manifest, blocks: [...x.manifest.blocks, b] } },
+          "block",
+          "done",
+        );
+      },
+      "Added to your page and published",
+    );
+  };
 
   return (
     <div className={s.pageRow}>
@@ -162,7 +163,7 @@ function AddToPage({ request }: { request: FileRequest }) {
         <b>On my page</b>
         <p className={s.help}>
           {!block
-            ? `Adds a button “${request.title.slice(0, 80)}” to your page and publishes it.`
+            ? `Adds a button “${request.title.slice(0, 80)}” to your page and publishes just that button. Your other unpublished changes stay in your draft.`
             : block.archived
               ? "The button is in your page's archive, so visitors do not see it."
               : !block.on
@@ -170,7 +171,6 @@ function AddToPage({ request }: { request: FileRequest }) {
                 : live
                   ? "The button is on your page and live."
                   : "The button is in your page draft, not published yet."}
-          {o.dirty && !live ? " Publishing also puts your other page changes live." : ""}
         </p>
         {error ? <Oops title="Not published">{error}</Oops> : null}
       </div>
@@ -185,7 +185,11 @@ function AddToPage({ request }: { request: FileRequest }) {
           icon="undo"
           busy={busy}
           onClick={() =>
-            run((x) => updateBlock(x, block.id, { archived: false, on: true }), "The button is back on your page")
+            run(
+              block.id,
+              (x) => updateBlock(x, block.id, { archived: false, on: true }),
+              "The button is back on your page",
+            )
           }
         >
           Bring it back
@@ -196,9 +200,9 @@ function AddToPage({ request }: { request: FileRequest }) {
           variant="line"
           icon="send"
           busy={busy}
-          onClick={() => run((x) => x, "Your page is published")}
+          onClick={() => run(block.id, (x) => x, "The button is on your page")}
         >
-          Publish my page
+          Publish the button
         </Button>
       ) : null}
     </div>
