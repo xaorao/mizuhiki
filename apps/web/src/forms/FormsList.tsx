@@ -23,7 +23,7 @@ import {
 import { useAccount } from "@/account/AccountProvider";
 import { useOwner } from "@/owner/OwnerProvider";
 import { api, ApiFailure } from "@/lib/api";
-import { TEMPLATES, fromTemplate, newForm, saveFormDraft, type FormRow } from "./model";
+import { TEMPLATES, draftTitles, fromTemplate, newForm, saveFormDraft, type FormRow } from "./model";
 import { draftFromDescription } from "./ai";
 import s from "./forms.module.css";
 import { failureText } from "@/lib/failure";
@@ -36,6 +36,7 @@ export function FormsList() {
   const account = acct.account;
   if (!account) throw new Error("Forms need an unlocked account");
   const [rows, setRows] = useState<FormRow[] | null>(null);
+  const [titles, setTitles] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [start, setStart] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
@@ -45,12 +46,14 @@ export function FormsList() {
   const load = useCallback(async () => {
     try {
       const r = await api.get<{ forms: FormRow[] }>("/owner/forms", { token: await owner.token() });
+      // Drafts are sealed to this account: their titles are opened here before the list shows.
+      setTitles(await draftTitles(account, r.forms));
       setRows(r.forms);
       setError(null);
     } catch (e) {
       setError(failureText(e, "Your forms could not be loaded."));
     }
-  }, [owner]);
+  }, [owner, account]);
   useEffect(() => {
     void load();
     void api
@@ -120,7 +123,7 @@ export function FormsList() {
                     <Icon name="form" size={20} />
                   </span>
                   <span className={s.rowText}>
-                    <b>{r.published?.title ?? "Untitled draft"}</b>
+                    <b>{r.published?.title ?? titles[r.id] ?? "Untitled draft"}</b>
                     <small>
                       {r.responses ? `${r.responses} answer${r.responses === 1 ? "" : "s"}` : "No answers yet"} · Edited{" "}
                       {new Date(r.updatedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}

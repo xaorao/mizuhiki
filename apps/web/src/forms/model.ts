@@ -424,6 +424,27 @@ export interface FormRow {
   responses: number;
 }
 
+/**
+ * The titles of forms never published, opened on this device from their sealed drafts (the server only holds the
+ * envelope, so it cannot say what a draft is called). A draft that cannot be opened here is left out.
+ */
+export async function draftTitles(account: Account, rows: FormRow[]): Promise<Record<string, string>> {
+  const out: Record<string, string> = {};
+  await Promise.all(
+    rows
+      .filter((r) => !r.published && !r.archived && r.draftEnvelope)
+      .map(async (r) => {
+        try {
+          const title = openDraft(account, r.id, await api.blob(r.draftEnvelope ?? "")).title.trim();
+          if (title) out[r.id] = title;
+        } catch {
+          // Shown as "Untitled draft"; the editor says why if it cannot open it either.
+        }
+      }),
+  );
+  return out;
+}
+
 export const questionsOf = (def: Pick<FormDef, "blocks">): Question[] => def.blocks.filter(isQuestion);
 
 /**
