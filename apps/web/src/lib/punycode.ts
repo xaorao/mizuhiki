@@ -40,7 +40,7 @@ export function decodePunycode(input: string): string | undefined {
   let i = 0;
   let n = INITIAL_N;
   let bias = INITIAL_BIAS;
-  for (let index = basic > 0 ? basic + 1 : 0; index < input.length; ) {
+  for (let index = basic > 0 ? basic + 1 : 0; index < input.length;) {
     const old = i;
     for (let w = 1, k = BASE; ; k += BASE) {
       if (index >= input.length) return undefined;

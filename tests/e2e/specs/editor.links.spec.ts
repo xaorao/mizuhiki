@@ -53,7 +53,9 @@ test("email link: typed as mailto:, switched on, published, and the public page 
   await card.getByLabel("Title", { exact: true }).fill("Write to me");
   const field = card.getByLabel("Link", { exact: true });
   await field.fill("mailto:");
-  await expect(card.getByText("Add the email address after mailto:, like mailto:you@example.com").first()).toBeVisible();
+  await expect(
+    card.getByText("Add the email address after mailto:, like mailto:you@example.com").first(),
+  ).toBeVisible();
   await expect(card.getByRole("switch")).toBeDisabled();
   await field.fill("qa@example.org");
   await expect(card.getByText("For an email address, start it with mailto:").first()).toBeVisible();
