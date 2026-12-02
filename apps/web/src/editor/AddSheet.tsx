@@ -7,7 +7,7 @@
 import { useMemo, useState } from "react";
 import { Icon, Sheet } from "@mizuhiki/ui";
 import { newId, type Block } from "@mizuhiki/core";
-import { CATALOG, CATEGORIES, linkFromPaste, titleFromUrl, type Category } from "./blocks";
+import { CATALOG, CATEGORIES, displayHost, displayUrl, linkFromPaste, titleFromUrl, type Category } from "./blocks";
 import s from "./editor.module.css";
 
 const TILES = ["message", "pay", "link", "text"] as const;
@@ -82,8 +82,8 @@ export function AddSheet({
         >
           <Icon name="link" />
           <span>
-            <b>Add a link to {pasted.hostname.replace(/^www\./, "")}</b>
-            <small>{pasted.toString()}</small>
+            <b>Add a link to {displayHost(pasted).replace(/^www\./, "")}</b>
+            <small>{displayUrl(pasted)}</small>
           </span>
           <Icon name="plus" />
         </button>
