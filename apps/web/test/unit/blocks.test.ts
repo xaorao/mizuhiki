@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { BlockSchema, newRoomId, type Block } from "@mizuhiki/core";
-import { blockProblem, linkFromPaste } from "../../src/editor/blocks";
+import { BlockSchema, DEFAULT_THEME, newRoomId, type Block } from "@mizuhiki/core";
+import { blockProblem, linkFromPaste, restoreBlock } from "../../src/editor/blocks";
+import type { Draft } from "../../src/editor/state";
 
 // The editor's publish check for a room's page button (editor/blocks.ts). A room made in the first contract release
 // no longer exists after the move, so a button for it left in an older draft is flagged and kept off the page, instead
@@ -74,5 +75,42 @@ describe("linkFromPaste: pasting an email address", () => {
     expect(linkFromPaste("qa@example.org")?.href).toBe("mailto:qa@example.org");
     expect(linkFromPaste("mailto:qa@example.org")?.href).toBe("mailto:qa@example.org");
     expect(linkFromPaste("mailto:")).toBeUndefined();
+  });
+});
+
+// Archive and Restore (editor/MyPage.tsx). Archiving used to switch a block off, so Restore always brought it back
+// switched off, without saying so.
+describe("restoreBlock", () => {
+  const draft = (blocks: Block[]): Draft => ({
+    v: 1,
+    manifest: {
+      v: 1,
+      name: "mzk-test",
+      address: "qor1test",
+      displayName: "Test",
+      bio: "",
+      socials: [],
+      goal: "business",
+      theme: DEFAULT_THEME,
+      blocks,
+      periodKeys: [],
+      version: 1,
+      updatedAt: "",
+    },
+    pending: [],
+    checklist: { done: [], skipped: [] },
+    savedAt: "",
+  });
+
+  it("brings an archived block back switched on or off as it was, at the end of the list", () => {
+    const on = { ...link("https://example.com"), id: "blkonon1", archived: true, on: true };
+    const off = { ...link("https://example.org"), id: "blkoff01", archived: true, on: false };
+    const other = { ...link("https://example.net"), id: "blkother" };
+    const d = restoreBlock(restoreBlock(draft([on, off, other]), "blkonon1"), "blkoff01");
+    expect(d.manifest.blocks.map((b) => [b.id, b.archived, b.on])).toEqual([
+      ["blkother", false, true],
+      ["blkonon1", false, true],
+      ["blkoff01", false, false],
+    ]);
   });
 });

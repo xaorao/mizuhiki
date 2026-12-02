@@ -406,8 +406,16 @@
 }
 .archive li span {
   flex: 1;
+  min-width: 0;
   font-family: var(--font-round);
   font-weight: 800;
+}
+.archive li small {
+  display: block;
+  font-family: var(--font-sans);
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--ink-muted);
 }
 /* preview */
 .preview {

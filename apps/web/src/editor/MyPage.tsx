@@ -35,7 +35,7 @@ import { buildSpareKeySheet } from "@/lib/pdfs";
 import { loadMine, markSheet } from "@/recovery/engine";
 import { AddSheet } from "./AddSheet";
 import { BlockCard } from "./BlockCard";
-import { mapBlocks, moveBlock, updateBlock } from "./blocks";
+import { blockProblem, mapBlocks, moveBlock, restoreBlock, updateBlock } from "./blocks";
 import { checklistState, markChecklist } from "./checklist";
 import s from "./editor.module.css";
 import { failureText } from "@/lib/failure";
@@ -355,7 +355,9 @@ export function MyPage() {
                   }}
                   onMove={(to) => o.edit((x) => moveBlock(x, b.id, to))}
                   onArchive={() => {
-                    o.edit((x) => updateBlock(x, b.id, { archived: true, on: false }));
+                    // The block keeps its on/off switch while archived, so Restore brings it back as it was
+                    // (the public page never shows an archived block, switched on or not).
+                    o.edit((x) => updateBlock(x, b.id, { archived: true }));
                     toast.show("Archived", { action: { label: "Undo", onClick: o.undo } });
                   }}
                   onDelete={() => {
@@ -414,19 +416,23 @@ export function MyPage() {
               <ul className={s.archive}>
                 {archived.map((b) => (
                   <li key={b.id}>
-                    <span>{b.title}</span>
+                    <span>
+                      {b.title}
+                      <small>{b.on && !blockProblem(b) ? "Comes back switched on" : "Comes back switched off"}</small>
+                    </span>
                     <Button
                       size="sm"
                       variant="line"
                       icon="undo"
-                      onClick={() =>
-                        o.edit((x) =>
-                          mapBlocks(x, (bs) => [
-                            ...bs.filter((y) => y.id !== b.id),
-                            { ...b, archived: false, on: false },
-                          ]),
-                        )
-                      }
+                      onClick={() => {
+                        o.edit((x) => restoreBlock(x, b.id));
+                        toast.show(
+                          b.on && !blockProblem(b)
+                            ? `${b.title} is back on your page, switched on`
+                            : `${b.title} is back, switched off. Switch it on to show it on your page.`,
+                          { action: { label: "Undo", onClick: o.undo } },
+                        );
+                      }}
                     >
                       Restore
                     </Button>

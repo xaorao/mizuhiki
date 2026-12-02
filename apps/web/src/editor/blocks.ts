@@ -161,6 +161,13 @@ export const mapBlocks = (d: Draft, fn: (bs: Block[]) => Block[]): Draft => ({
 export const updateBlock = (d: Draft, id: string, patch: Partial<Block>): Draft =>
   mapBlocks(d, (bs) => bs.map((b) => (b.id === id ? ({ ...b, ...patch } as Block) : b)));
 
+/** Bring an archived block back, at the end of the list, switched on or off as it was when it was archived. */
+export const restoreBlock = (d: Draft, id: string): Draft =>
+  mapBlocks(d, (bs) => {
+    const b = bs.find((y) => y.id === id);
+    return b ? [...bs.filter((y) => y.id !== id), { ...b, archived: false }] : bs;
+  });
+
 export function moveBlock(d: Draft, id: string, to: number): Draft {
   return mapBlocks(d, (bs) => {
     const live = bs.filter((b) => !b.archived);
