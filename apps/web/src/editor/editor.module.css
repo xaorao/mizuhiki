@@ -272,7 +272,14 @@
   border: var(--line) solid var(--ink);
   border-radius: 18px;
   box-shadow: 0 6px 0 var(--ink);
+  transform-origin: top right;
   animation: mz-pop-in 0.16s var(--ease-out);
+}
+/* No room below the button (the phone tab bar, the end of the page): the menu opens upwards. */
+.menu[data-placement="above"] {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform-origin: bottom right;
 }
 .menu button {
   display: flex;

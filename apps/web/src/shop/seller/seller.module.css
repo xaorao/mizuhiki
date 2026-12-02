@@ -489,6 +489,12 @@
   animation: mz-pop-in var(--t-toggle) var(--ease-pop) both;
   transform-origin: top right;
 }
+/* No room below the button (the phone tab bar, the end of the page): the menu opens upwards. */
+.menu[data-placement="above"] {
+  top: auto;
+  bottom: calc(100% + 6px);
+  transform-origin: bottom right;
+}
 .menu button {
   display: flex;
   gap: 10px;

@@ -1,7 +1,7 @@
 "use client";
 /** Small pieces the seller screens share: the row menu, a confirm sheet, a product thumbnail and the rich-text renderer. */
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { Button, Icon, Sheet, type IconName } from "@mizuhiki/ui";
+import type { ReactNode } from "react";
+import { Button, Icon, Sheet, useMenu, type IconName } from "@mizuhiki/ui";
 import type { ProductDef } from "@mizuhiki/core";
 import { mediaUrl } from "@/lib/api";
 import { KIND_ICON, KIND_TONE, parseRich } from "./model";
@@ -15,59 +15,16 @@ export interface MenuItem {
   disabled?: boolean | undefined;
 }
 
-/** A "more" button that opens a short list of actions (Escape, outside tap and Tab close it). */
+/** A "more" button that opens a short list of actions (keyboard and closing rules: useMenu in @mizuhiki/ui). */
 export function RowMenu({ label, items }: { label: string; items: MenuItem[] }) {
-  const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
-  const id = useId();
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
-    };
-    const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    addEventListener("pointerdown", away);
-    addEventListener("keydown", key);
-    root.current?.querySelector<HTMLButtonElement>("[role=menuitem]")?.focus();
-    return () => {
-      removeEventListener("pointerdown", away);
-      removeEventListener("keydown", key);
-    };
-  }, [open]);
+  const menu = useMenu();
   return (
-    <div className={s.menuRoot} ref={root}>
-      <button
-        type="button"
-        className={s.menuBtn}
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen((v) => !v)}
-      >
+    <div className={s.menuRoot} ref={menu.rootRef}>
+      <button type="button" className={s.menuBtn} aria-label={label} {...menu.buttonProps}>
         <Icon name="more" size={18} />
       </button>
-      {open ? (
-        <div
-          className={s.menu}
-          role="menu"
-          id={id}
-          onKeyDown={(e) => {
-            const all = [
-              ...(root.current?.querySelectorAll<HTMLButtonElement>("[role=menuitem]:not(:disabled)") ?? []),
-            ];
-            const i = all.indexOf(document.activeElement as HTMLButtonElement);
-            if (e.key === "ArrowDown") {
-              e.preventDefault();
-              all[(i + 1) % all.length]?.focus();
-            } else if (e.key === "ArrowUp") {
-              e.preventDefault();
-              all[(i - 1 + all.length) % all.length]?.focus();
-            } else if (e.key === "Tab") setOpen(false);
-          }}
-        >
+      {menu.open ? (
+        <div className={s.menu} {...menu.menuProps} aria-label={label}>
           {items.map((it) => (
             <button
               key={it.label}
@@ -76,7 +33,7 @@ export function RowMenu({ label, items }: { label: string; items: MenuItem[] }) 
               disabled={it.disabled}
               className={it.danger ? s.menuDanger : undefined}
               onClick={() => {
-                setOpen(false);
+                menu.close();
                 it.onSelect();
               }}
             >

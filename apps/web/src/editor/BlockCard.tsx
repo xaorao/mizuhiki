@@ -6,7 +6,7 @@
  * Delete offers Archive first ("keeps your insights, restore anytime").
  */
 import { useState, type PointerEvent as ReactPointerEvent } from "react";
-import { Button, Icon, IconButton, Switch, Tabs, TextArea, TextField, ToggleRow } from "@mizuhiki/ui";
+import { Button, Icon, IconButton, Switch, Tabs, TextArea, TextField, ToggleRow, useMenu } from "@mizuhiki/ui";
 import { TOKENS, type Block } from "@mizuhiki/core";
 import { BLOCK_LOOK } from "@/page/PageView";
 import { blockProblem, linkProblem } from "./blocks";
@@ -31,7 +31,7 @@ export interface BlockCardProps {
 
 export function BlockCard(p: BlockCardProps) {
   const { block: b } = p;
-  const [menu, setMenu] = useState(false);
+  const menu = useMenu();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [tab, setTab] = useState<"settings" | "layout">("settings");
   const look = BLOCK_LOOK[b.type];
@@ -98,26 +98,18 @@ export function BlockCard(p: BlockCardProps) {
             className={s.editBtn}
             onClick={() => p.onOpen(!p.open)}
           />
-          <div className={s.menuWrap}>
-            <IconButton
-              icon="more"
-              label={`More for ${b.title}`}
-              size="sm"
-              variant="ghost"
-              onClick={() => setMenu((m) => !m)}
-              aria-expanded={menu}
-              aria-haspopup="menu"
-            />
-            {menu ? (
-              <div className={s.menu} role="menu" onMouseLeave={() => setMenu(false)}>
-                <button type="button" role="menuitem" onClick={() => (p.onOpen(!p.open), setMenu(false))}>
+          <div className={s.menuWrap} ref={menu.rootRef}>
+            <IconButton icon="more" label={`More for ${b.title}`} size="sm" variant="ghost" {...menu.buttonProps} />
+            {menu.open ? (
+              <div className={s.menu} {...menu.menuProps} aria-label={`More for ${b.title}`}>
+                <button type="button" role="menuitem" onClick={() => (p.onOpen(!p.open), menu.close())}>
                   <Icon name="pen" size={16} /> {p.open ? "Close settings" : "Edit settings"}
                 </button>
                 <button
                   type="button"
                   role="menuitem"
                   disabled={p.index === 0}
-                  onClick={() => (p.onMove(p.index - 1), setMenu(false))}
+                  onClick={() => (p.onMove(p.index - 1), menu.close())}
                 >
                   <Icon name="back" size={16} style={{ transform: "rotate(90deg)" }} /> Move up
                 </button>
@@ -125,12 +117,12 @@ export function BlockCard(p: BlockCardProps) {
                   type="button"
                   role="menuitem"
                   disabled={p.index === p.count - 1}
-                  onClick={() => (p.onMove(p.index + 1), setMenu(false))}
+                  onClick={() => (p.onMove(p.index + 1), menu.close())}
                 >
                   <Icon name="back" size={16} style={{ transform: "rotate(-90deg)" }} /> Move down
                 </button>
                 {b.type !== "collection" && b.type !== "text" ? (
-                  <button type="button" role="menuitem" onClick={() => (p.onShare(), setMenu(false))}>
+                  <button type="button" role="menuitem" onClick={() => (p.onShare(), menu.close())}>
                     <Icon name="share" size={16} /> Share this block
                   </button>
                 ) : null}
@@ -140,7 +132,7 @@ export function BlockCard(p: BlockCardProps) {
                   className={s.danger}
                   onClick={() => {
                     setConfirmDelete(true);
-                    setMenu(false);
+                    menu.close(false);
                   }}
                 >
                   <Icon name="trash" size={16} /> Delete
@@ -156,13 +148,26 @@ export function BlockCard(p: BlockCardProps) {
             <b>Archive instead?</b> Archiving keeps your insights, and you can restore it anytime.
           </p>
           <div className={s.confirmRow}>
-            <Button size="sm" variant="cord" icon="archive" onClick={() => (p.onArchive(), setConfirmDelete(false))}>
+            <Button
+              size="sm"
+              variant="cord"
+              icon="archive"
+              autoFocus
+              onClick={() => (p.onArchive(), setConfirmDelete(false))}
+            >
               Archive
             </Button>
             <Button size="sm" variant="danger" onClick={() => (p.onDelete(), setConfirmDelete(false))}>
               Delete forever
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setConfirmDelete(false)}>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setConfirmDelete(false);
+                menu.buttonProps.ref.current?.focus();
+              }}
+            >
               Cancel
             </Button>
           </div>
