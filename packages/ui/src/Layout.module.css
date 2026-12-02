@@ -87,6 +87,12 @@
     flex: none;
   }
 }
+/* Touch: a tab is a 44px target. */
+@media (pointer: coarse), (max-width: 640px) {
+  .tabs button {
+    min-height: var(--tap);
+  }
+}
 .tabs button {
   border: 2px solid var(--ink);
   background: var(--white);

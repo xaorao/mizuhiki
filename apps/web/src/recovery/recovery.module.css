@@ -253,3 +253,12 @@ button.backLink:hover {
 .card > span {
   justify-self: start;
 }
+
+/* Touch: tap targets on this screen are at least 44px (brand README, accessibility). */
+@media (pointer: coarse), (max-width: 640px) {
+  .bar a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+  }
+}

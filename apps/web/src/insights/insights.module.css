@@ -176,3 +176,12 @@
     transition: none;
   }
 }
+
+/* Touch: tap targets on this screen are at least 44px (brand README, accessibility). */
+@media (pointer: coarse), (max-width: 640px) {
+  .tableToggle {
+    min-height: var(--tap);
+    display: inline-flex;
+    align-items: center;
+  }
+}

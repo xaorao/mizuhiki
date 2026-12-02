@@ -192,6 +192,18 @@
   left: 60px;
   white-space: nowrap;
 }
+/* Touch: the switch keeps its look and takes a 44px tall hit area. */
+@media (pointer: coarse), (max-width: 640px) {
+  .switch::after {
+    content: "";
+    position: absolute;
+    /* From the padding box: past the 2px border, and to 44px tall. */
+    inset: -9px -2px;
+  }
+  .switchSm::after {
+    inset: -11px -2px;
+  }
+}
 .toggleRow {
   display: flex;
   justify-content: space-between;

@@ -238,3 +238,21 @@
   background: var(--ink);
   color: var(--white);
 }
+
+/* Touch: tap targets on this screen are at least 44px (brand README, accessibility). */
+@media (pointer: coarse), (max-width: 640px) {
+  .chips button {
+    min-height: var(--tap);
+  }
+  .colorBox {
+    padding: 2px 14px 2px 2px;
+  }
+  .colorBox input[type="color"] {
+    flex: none;
+    width: var(--tap);
+    height: var(--tap);
+  }
+  .colorBox input:not([type]) {
+    height: var(--tap);
+  }
+}

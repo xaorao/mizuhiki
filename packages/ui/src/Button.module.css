@@ -187,3 +187,11 @@
     width: var(--tap);
   }
 }
+
+/* Touch: tap targets on this screen are at least 44px (brand README, accessibility). */
+@media (pointer: coarse), (max-width: 640px) {
+  .icon.md {
+    min-width: var(--tap);
+    min-height: var(--tap);
+  }
+}

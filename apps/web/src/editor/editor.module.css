@@ -749,3 +749,20 @@
     opacity: 1;
   }
 }
+
+/* Touch: tap targets on this screen are at least 44px (brand README, accessibility). */
+@media (pointer: coarse), (max-width: 640px) {
+  /* The drag handle keeps its look and takes a 44px hit area. */
+  .grip {
+    position: relative;
+  }
+  .grip::after {
+    content: "";
+    position: absolute;
+    inset: -2px -8px;
+  }
+  .inlineTitle,
+  .inlineSub {
+    min-height: var(--tap);
+  }
+}

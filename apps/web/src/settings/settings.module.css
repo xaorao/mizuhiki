@@ -187,3 +187,17 @@
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* Touch: tap targets on this screen are at least 44px (brand README, accessibility). */
+@media (pointer: coarse), (max-width: 640px) {
+  .toc a {
+    min-height: var(--tap);
+    display: inline-flex;
+    align-items: center;
+  }
+  .links a {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--tap);
+  }
+}

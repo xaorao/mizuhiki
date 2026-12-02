@@ -681,3 +681,15 @@
     margin-right: auto;
   }
 }
+
+/* Touch: tap targets on this screen are at least 44px (brand README, accessibility). */
+@media (pointer: coarse), (max-width: 640px) {
+  .filters button,
+  .rowLink {
+    min-height: var(--tap);
+  }
+  .rowLink {
+    display: inline-flex;
+    align-items: center;
+  }
+}

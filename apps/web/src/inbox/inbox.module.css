@@ -580,3 +580,10 @@
     flex-basis: 100%;
   }
 }
+
+/* Touch: tap targets on this screen are at least 44px (brand README, accessibility). */
+@media (pointer: coarse), (max-width: 640px) {
+  .filters button {
+    min-height: var(--tap);
+  }
+}
