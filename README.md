@@ -12,6 +12,8 @@ Freelancers, lawyers, clinics and families give out one link. Through it people 
 
 Runs on the **QoreChain test network** (`qorechain-diana`, EVM chain id 9800). Category: **Encrypted Apps**.
 
+Built and maintained by Prateek Tripathi: [@Pratiikpy](https://github.com/Pratiikpy) on the fest, and [@xaorao](https://github.com/xaorao), the GitHub account this repository is pushed from. Both are his.
+
 ## For judges: each criterion, checked in about a minute
 
 | Criterion                                  | Check it here, in about a minute                                                                                                                                                                                                                                                                                                                                                                                                                                      | Honest limit                                                                                                    |
