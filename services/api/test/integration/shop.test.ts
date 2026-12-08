@@ -366,16 +366,16 @@ describe("shop: orders, payment and delivery by the seller's device", () => {
         cardOf,
       }),
     ).rejects.toBeInstanceOf(DeliveryRefused);
-    // Two transfers paid it in full; the deliverer checks the transaction the server names, so it reads one and refuses.
-    await expect(
-      prepareDelivery({
-        order: o,
-        products: [p.def],
-        keys: new Map([[p.def.id, { key: p.key, content: p.def.content }]]),
-        discount: null,
-        cardOf,
-      }),
-    ).rejects.toThrow(/full payment/);
+    // Two transfers paid it in full: the deliverer reads both from the chain and adds them up, so it delivers (before
+    // W7.4 it read only the first and refused an order the server showed as paid).
+    const { envelope } = await prepareDelivery({
+      order: o,
+      products: [p.def],
+      keys: new Map([[p.def.id, { key: p.key, content: p.def.content }]]),
+      discount: null,
+      cardOf,
+    });
+    expect(envelope.length).toBeGreaterThan(0);
   });
 
   it("a single full payment is delivered by the seller's device and opens only with the buyer's key", async () => {
@@ -1054,4 +1054,176 @@ describe("shop: payments held by the escrow (ARCHITECTURE 8s, W7.4)", () => {
     expect(await stableErc20Of(seller.address)).toBe(0n);
     expect((await balanceOf(seller.address, DENOMS.fUSD.denom)) - bankBefore).toBe(erc20);
   }, 600_000);
+});
+
+describe("shop: fixes found while mapping the shop for the escrow (ARCHITECTURE 8s, W7.4)", () => {
+  const order = (ref: string) =>
+    app
+      .inject({ url: `/orders/${ref}` })
+      .then((r) => r.json<DeliverableOrder & { status: string; slotTaken: boolean; refunded: string }>());
+  const sqlRun = async (run: (sql: import("postgres").Sql) => Promise<unknown>) => {
+    const postgres = (await import("postgres")).default;
+    const sql = postgres(DB);
+    try {
+      await run(sql);
+    } finally {
+      await sql.end();
+    }
+  };
+
+  it("a payment in two parts is delivered: the deliverer adds the parts up from the chain", async () => {
+    const p = await publishProduct(
+      { slug: "two-parts" },
+      { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "Two parts." }] }] },
+    );
+    const req = request([line(p)]);
+    const placed = (await app.inject({ method: "POST", url: "/orders", payload: { request: req } })).json<{
+      ref: string;
+    }>();
+    for (const part of [QOR("0.01"), QOR("0.01")]) {
+      const tx = await pay(part, placed.ref);
+      await app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: { txHash: tx } });
+    }
+    const o = await order(placed.ref);
+    expect(o.status).toBe("paid");
+    expect(o.paymentTxs?.now).toHaveLength(2);
+    const { envelope } = await prepareDelivery({
+      order: o,
+      products: [p.def],
+      keys: new Map([[p.def.id, { key: p.key, content: p.def.content }]]),
+      discount: null,
+      cardOf,
+    });
+    expect(envelope.length).toBeGreaterThan(0);
+  }, 300_000);
+
+  it("refunds add up: a part leaves the order open, the rest closes it, the same transaction counts once", async () => {
+    const p = await publishProduct(
+      { slug: "refund-parts" },
+      { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "Refund parts." }] }] },
+    );
+    const placed = (
+      await app.inject({ method: "POST", url: "/orders", payload: { request: request([line(p)]) } })
+    ).json<{
+      ref: string;
+    }>();
+    const tx = await pay(QOR("0.02"), placed.ref);
+    await app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: { txHash: tx } });
+    const back = async (amount: bigint) => {
+      const r = await sendTx(
+        seller,
+        [msgSend(seller.address, buyer.address, DENOMS.QOR.denom, amount)],
+        `mzk:ord:${refundRef(placed.ref)}`,
+      );
+      await waitForTx(r.txHash);
+      return r.txHash;
+    };
+    const report = async (txHash: string) =>
+      (
+        await app.inject({
+          method: "POST",
+          url: `/orders/${placed.ref}/refund`,
+          headers: await auth(seller),
+          payload: { txHash },
+        })
+      ).json<{ status: string; refunded: string }>();
+    const half = await back(QOR("0.01"));
+    expect(await report(half)).toMatchObject({ status: "paid", refunded: QOR("0.01").toString() });
+    expect(await report(half)).toMatchObject({ status: "paid", refunded: QOR("0.01").toString() });
+    expect(await report(await back(QOR("0.01")))).toMatchObject({
+      status: "refunded",
+      refunded: QOR("0.02").toString(),
+    });
+    expect((await order(placed.ref)).status).toBe("refunded");
+  }, 300_000);
+
+  it("a code at its last use: the order holding it is not counted against itself when it is delivered", async () => {
+    await app.inject({
+      method: "PUT",
+      url: "/owner/discounts",
+      headers: await auth(seller),
+      payload: {
+        id: "dislastone",
+        code: "LASTONE",
+        percent: 10,
+        amountOff: null,
+        token: null,
+        productIds: [],
+        maxUses: 1,
+        expiresAt: null,
+      },
+    });
+    const p = await publishProduct(
+      { slug: "last-code" },
+      { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "Last code." }] }] },
+    );
+    const placed = (
+      await app.inject({
+        method: "POST",
+        url: "/orders",
+        payload: { request: request([line(p)], { discountCode: "LASTONE" }) },
+      })
+    ).json<{ ref: string; dueNow: string }>();
+    await pay(BigInt(placed.dueNow), placed.ref).then((tx) =>
+      app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: { txHash: tx } }),
+    );
+    const check = (ref?: string) =>
+      app.inject({
+        method: "POST",
+        url: "/discounts/check",
+        payload: { seller: seller.address, code: "LASTONE", token: "QOR", ...(ref ? { ref } : {}) },
+      });
+    // A new buyer may not use it any more; the delivery of the order that used it still may.
+    expect((await check()).statusCode).toBe(404);
+    expect((await check(placed.ref)).statusCode).toBe(200);
+  }, 300_000);
+
+  it("a late payment for a call whose time someone else booked meanwhile is marked, never booked twice", async () => {
+    const p = await publishProduct(
+      {
+        slug: "late-call",
+        kind: "call",
+        content: null,
+        price: { token: "QOR", amount: QOR("0.02").toString(), pwyw: null },
+        booking: {
+          minutes: 30,
+          timezone: "UTC",
+          hours: [0, 1, 2, 3, 4, 5, 6].map((day) => ({ day, from: 0, to: 1440 })),
+          place: "Mizuhiki room",
+        },
+      },
+      null,
+    );
+    const slot = new Date(Date.UTC(2031, 2, 3, 9, 0)).toISOString();
+    // A clean slate: one network address may hold three unpaid orders of scarce products, and earlier tests left some.
+    await sqlRun(
+      (sql) =>
+        sql`update orders set expires_at = now() - interval '1 second' where seller = ${seller.address} and status = 'awaiting'`,
+    );
+    const late = (
+      await app.inject({ method: "POST", url: "/orders", payload: { request: request([line(p, { slot })]) } })
+    ).json<{ ref: string }>();
+    // Its hold ends unpaid: the slot is released, and someone else books and pays for the same time.
+    await sqlRun((sql) => sql`update orders set expires_at = now() - interval '1 second' where ref = ${late.ref}`);
+    expect((await order(late.ref)).status).toBe("expired");
+    const other = (
+      await app.inject({
+        method: "POST",
+        url: "/orders",
+        payload: {
+          request: request([line(p, { slot })], { nonce: toBase64Url(crypto.getRandomValues(new Uint8Array(16))) }),
+        },
+      })
+    ).json<{ ref: string }>();
+    expect(other.ref).toMatch(/^[A-Za-z0-9_-]{22}$/);
+    // The first buyer pays late: the money counts, the time does not come back to them.
+    const tx = await pay(QOR("0.02"), late.ref);
+    await app.inject({ method: "POST", url: `/orders/${late.ref}/tx`, payload: { txHash: tx } });
+    const o = await order(late.ref);
+    expect(o.status).toBe("paid");
+    expect(o.slotTaken).toBe(true);
+    expect(
+      (await app.inject({ url: `/products/${seller.name}/late-call` })).json<{ booked: string[] }>().booked,
+    ).toEqual([slot]);
+  }, 300_000);
 });

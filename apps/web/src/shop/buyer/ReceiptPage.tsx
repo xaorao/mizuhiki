@@ -154,6 +154,18 @@ function ReceiptBody({
         hash={o.depositTx ?? undefined}
       />
 
+      {o.slotTaken ? (
+        <div className={[s.card, s.refundNote].join(" ")} role="status">
+          <p>
+            <Icon name="alert" size={18} />
+            <span>
+              <b>Your payment arrived after the hold on this time ended, and someone else booked it meanwhile.</b> The
+              seller has been told: they will offer you another time or refund you. You can message them below.
+            </span>
+          </p>
+        </div>
+      ) : null}
+
       <EscrowBox o={o} />
 
       <div className={s.card}>

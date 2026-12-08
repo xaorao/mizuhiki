@@ -141,6 +141,10 @@ export interface OrderView {
   delivery: string | null;
   deliveredBy: string | null;
   balanceRequested: boolean;
+  /** Paid after its hold ended, and its call time was booked by someone else meanwhile. */
+  slotTaken?: boolean;
+  /** What the seller has sent back so far from their wallet, base units. */
+  refunded?: string;
   createdAt: string;
   paidAt: string | null;
   deliveredAt: string | null;

@@ -274,10 +274,20 @@ export function paidSoFar(o: Pick<OrderView, "status" | "dueNow" | "dueLater" | 
   return BigInt(o.dueNow) + (o.balanceTx ? BigInt(o.dueLater) : 0n);
 }
 
-export const canRefund = (o: Pick<OrderView, "payer" | "status" | "refundTx" | "depositTx">) =>
+/** What is left to give back: paid so far, less what was already refunded (refunds can come in parts). */
+export const refundLeft = (
+  o: Pick<OrderView, "status" | "dueNow" | "dueLater" | "depositTx" | "balanceTx" | "refunded">,
+): bigint => {
+  const left = paidSoFar(o) - BigInt(o.refunded ?? "0");
+  return left > 0n ? left : 0n;
+};
+
+export const canRefund = (
+  o: Pick<OrderView, "payer" | "status" | "dueNow" | "dueLater" | "depositTx" | "balanceTx" | "refunded">,
+) =>
   !!o.payer &&
   !!o.depositTx &&
-  !o.refundTx &&
+  refundLeft(o) > 0n &&
   (o.status === "paid" || o.status === "in_progress" || o.status === "delivered");
 export const canAskRest = (o: Pick<OrderView, "status" | "dueLater" | "balanceTx">) =>
   o.status === "in_progress" && BigInt(o.dueLater) > 0n && !o.balanceTx;

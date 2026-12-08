@@ -240,7 +240,7 @@ export class DeliveryAgent {
           discount = (
             await this.call<{ discount: Discount }>("/discounts/check", {
               method: "POST",
-              body: { seller: o.seller, code: o.request.discountCode, token: o.request.token },
+              body: { seller: o.seller, code: o.request.discountCode, token: o.request.token, ref: o.ref },
               auth: false,
             })
           ).discount;

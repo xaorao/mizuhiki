@@ -36,7 +36,7 @@ import {
   canRefund,
   orderLines,
   orderStatus,
-  paidSoFar,
+  refundLeft,
 } from "./model";
 import { when } from "./bits";
 import s from "./seller.module.css";
@@ -274,6 +274,12 @@ export function SalesTab({ onWaiting }: { onWaiting?: (n: number) => void }) {
                   <p className={s.orderNote}>Includes a tip of {formatAmount(o.request.tip, o.token)}</p>
                 ) : null}
                 {o.request.discountCode ? <p className={s.orderNote}>Code {o.request.discountCode}</p> : null}
+                {o.slotTaken ? (
+                  <p className={s.outBad} role="status">
+                    <Icon name="alert" size={15} /> Paid after its hold ended, and someone else booked this time
+                    meanwhile. Offer the buyer another time, or refund them.
+                  </p>
+                ) : null}
                 {(o.escrow ?? [])
                   .filter((e) => e.counts)
                   .map((e) => (
@@ -390,7 +396,7 @@ function RefundSheet({
   tokened: () => Promise<ReturnType<typeof withToken>>;
 }) {
   const toast = useToast();
-  const paid = paidSoFar(order);
+  const paid = refundLeft(order);
   const [text, setText] = useState(amountInput(paid, order.token));
   const [stage, setStage] = useState<Stage>("idle");
   const [tx, setTx] = useState<string | null>(null);

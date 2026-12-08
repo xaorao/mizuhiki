@@ -519,6 +519,13 @@ export const orders = pgTable(
     holdBy: text("hold_by"),
     /** The seller asked for the rest of a commission. */
     balanceRequested: boolean("balance_requested").notNull().default(false),
+    /**
+     * A call whose hold had ended before it was paid, and whose time someone else booked meanwhile: the money arrived,
+     * the slot did not come back. Shown to the seller and the buyer so it is rebooked or refunded, never double-booked.
+     */
+    slotTaken: boolean("slot_taken").notNull().default(false),
+    /** What the seller has sent back so far from their own wallet (base units), over every refund transaction. */
+    refunded: text("refunded").notNull().default("0"),
     createdAt: ts("created_at").notNull().defaultNow(),
     paidAt: ts("paid_at"),
     deliveredAt: ts("delivered_at"),

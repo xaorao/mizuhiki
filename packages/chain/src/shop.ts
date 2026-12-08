@@ -37,6 +37,8 @@ export interface DeliverableOrder {
   token: string;
   depositTx: string | null;
   balanceTx: string | null;
+  /** Every transaction that paid towards the order and towards its rest, when a payment came in parts. */
+  paymentTxs?: { now: string[]; rest: string[] };
 }
 
 export class DeliveryRefused extends Error {
@@ -114,6 +116,31 @@ export async function paidOnChain(
   return { sum: entry.held, at: t.time, escrow: { id: d.id, deliverBy: entry.deliverBy, status: entry.status } };
 }
 
+/**
+ * What several transactions paid towards one order reference, added up, each read from the chain (paidOnChain). The
+ * earliest time stands for when it was paid; an escrow entry, when one of them went to the escrow, is kept.
+ */
+export async function paidInParts(
+  txHashes: readonly string[],
+  seller: string,
+  token: "QOR" | "fUSD",
+  ref: string,
+  offer?: { plan: EscrowPlan; due: bigint },
+): Promise<OrderPayment> {
+  let sum = 0n;
+  let at: Date | null = null;
+  let escrow: OrderPayment["escrow"];
+  let refused: string | undefined;
+  for (const h of new Set(txHashes)) {
+    const p = await paidOnChain(h, seller, token, ref, offer);
+    sum += p.sum;
+    if (p.at && (!at || p.at < at)) at = p.at;
+    escrow ??= p.escrow;
+    refused ??= p.refused;
+  }
+  return { sum, at, ...(escrow ? { escrow } : {}), ...(refused && sum === 0n ? { refused } : {}) };
+}
+
 /** How long an unpaid order may keep the price it was given (the server's hold). */
 export const PRICE_HOLD_MS = 60 * 60_000;
 
@@ -156,7 +183,14 @@ export async function prepareDelivery(args: {
   const total = orderTotal(order.request, args.products, args.discount);
   if (!order.depositTx) throw new DeliveryRefused("No payment for this order is known yet.");
   const plan = escrowPlanFor(order.request, args.products);
-  const deposit = await paidOnChain(order.depositTx, order.seller, token, order.ref, { plan, due: total.dueNow });
+  // A payment may have come in parts: each transaction is read from the chain and the parts are added up.
+  const deposit = await paidInParts(
+    order.paymentTxs?.now.length ? order.paymentTxs.now : [order.depositTx],
+    order.seller,
+    token,
+    order.ref,
+    { plan, due: total.dueNow },
+  );
   if (deposit.sum < total.dueNow)
     throw new DeliveryRefused(
       deposit.refused
@@ -188,10 +222,13 @@ export async function prepareDelivery(args: {
   let restEscrow: OrderPayment["escrow"];
   if (total.dueLater > 0n) {
     if (!order.balanceTx) throw new DeliveryRefused("The rest of this commission has not been paid yet.");
-    const rest = await paidOnChain(order.balanceTx, order.seller, token, balanceRef(order.ref), {
-      plan,
-      due: total.dueLater,
-    });
+    const rest = await paidInParts(
+      order.paymentTxs?.rest.length ? order.paymentTxs.rest : [order.balanceTx],
+      order.seller,
+      token,
+      balanceRef(order.ref),
+      { plan, due: total.dueLater },
+    );
     restEscrow = rest.escrow;
     if (rest.sum < total.dueLater)
       throw new DeliveryRefused("QoreChain does not show the rest of this commission. Nothing was sealed.");

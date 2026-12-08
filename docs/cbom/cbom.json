@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:73953bfb-a754-55b0-b623-aadf9c2b7640",
+  "serialNumber": "urn:uuid:701c506c-4332-54a6-a2f0-92f27aa66e6b",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-08T19:57:58Z",
@@ -644,19 +644,19 @@
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 633,
+            "line": 637,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "wraps a buyer's 12-word key in browser storage under a non-extractable device key"
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 642,
+            "line": 646,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "wraps a buyer's 12-word key in browser storage under a non-extractable device key"
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 658,
+            "line": 662,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "wraps a buyer's 12-word key in browser storage under a non-extractable device key"
           }
@@ -2997,7 +2997,7 @@
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 614,
+            "line": 618,
             "symbol": "deriveSealKeys(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
@@ -7899,19 +7899,19 @@
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 633,
+            "line": 637,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 642,
+            "line": 646,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 658,
+            "line": 662,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },

@@ -176,6 +176,13 @@
       "when": 1796760114830,
       "tag": "0024_escrow_deposits",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796764284072,
+      "tag": "0025_order_slot_and_refunds",
+      "breakpoints": true
     }
   ]
 }

@@ -85,7 +85,8 @@ export const shopRoutes =
      * A discount's uses: orders that are paid, or still awaiting payment inside their hold. Unpaid orders that
      * expired do not count (security review L2), so nobody can use up a seller's code with orders they never pay.
      */
-    const usesOf = async (ids: string[]): Promise<Map<string, number>> => {
+    /** Live uses of each code: paid, in progress or delivered orders, and unpaid ones still held (not `except`). */
+    const usesOf = async (ids: string[], except?: string): Promise<Map<string, number>> => {
       if (!ids.length) return new Map();
       const rows = await db
         .select({ id: orders.discountId, n: sql<number>`count(*)::int` })
@@ -93,8 +94,9 @@ export const shopRoutes =
         .where(
           and(
             inArray(orders.discountId, ids),
+            ...(except ? [ne(orders.ref, except)] : []),
             or(
-              inArray(orders.status, ["paid", "balance_due", "delivered"]),
+              inArray(orders.status, ["paid", "in_progress", "delivered"]),
               and(eq(orders.status, "awaiting"), gt(orders.expiresAt, new Date())),
             ),
           ),
@@ -223,6 +225,26 @@ export const shopRoutes =
           } else status = "in_progress";
         } else status = "paid";
       } else if (o.expiresAt < new Date()) status = "expired";
+      // A late payment brings back an order whose hold had ended: its call slots were released then, so they are
+      // reserved again; a time someone else booked meanwhile is marked, never booked twice.
+      if (o.status === "expired" && (status === "paid" || status === "in_progress")) {
+        const req = o.request as OrderRequest;
+        for (const line of req.lines) {
+          if (!line.slot) continue;
+          const got = await db
+            .insert(orderSlots)
+            .values({ productId: line.productId, slot: line.slot, orderRef: o.ref })
+            .onConflictDoNothing()
+            .returning({ ref: orderSlots.orderRef });
+          if (got.length === 0) {
+            const [held] = await db
+              .select({ ref: orderSlots.orderRef })
+              .from(orderSlots)
+              .where(and(eq(orderSlots.productId, line.productId), eq(orderSlots.slot, line.slot)));
+            if (held?.ref !== o.ref) set.slotTaken = true;
+          }
+        }
+      }
       if (status !== o.status || Object.keys(set).length) {
         const [row] = await db
           .update(orders)
@@ -259,7 +281,32 @@ export const shopRoutes =
       });
 
     /** The order with its escrow entries, for every answer that shows an order. */
-    const fullView = async (o: OrderRow) => ({ ...orderView(o), escrow: await escrowView(o) });
+    const fullView = async (o: OrderRow) => ({
+      ...orderView(o),
+      escrow: await escrowView(o),
+      paymentTxs: { now: await paymentTxsOf(o, o.ref), rest: await paymentTxsOf(o, balanceRef(o.ref)) },
+    });
+
+    /**
+     * Every transaction that paid towards `ref`: direct payments and escrow deposits that count. A payment can come in
+     * parts; the deliverer adds them up from the chain, as the server does here.
+     */
+    const paymentTxsOf = async (o: OrderRow, ref: string): Promise<string[]> => {
+      const denom = DENOMS[o.token as "QOR" | "fUSD"].denom;
+      const direct = await db
+        .select({ tx: payments.txHash })
+        .from(payments)
+        .where(
+          and(
+            eq(payments.toAddr, o.seller),
+            eq(payments.ref, ref),
+            eq(payments.kind, "ord"),
+            eq(payments.denom, denom),
+          ),
+        );
+      const held = (await depositsOf(o, ref)).filter((d) => d.counts && d.row.status !== "refunded");
+      return [...new Set([...direct.map((r) => r.tx), ...held.map((d) => d.row.txHash)])];
+    };
 
     const orderView = (o: OrderRow) => ({
       ref: o.ref,
@@ -278,6 +325,8 @@ export const shopRoutes =
       delivery: o.delivery,
       deliveredBy: o.deliveredBy,
       balanceRequested: o.balanceRequested,
+      slotTaken: o.slotTaken,
+      refunded: o.refunded,
       createdAt: o.createdAt,
       paidAt: o.paidAt,
       deliveredAt: o.deliveredAt,
@@ -288,6 +337,8 @@ export const shopRoutes =
       seller: string,
       code: string | null,
       token: string,
+      /** An order already holding a use of this code (delivering it must not count it against itself). */
+      except?: string,
     ): Promise<{ id: string; d: Discount } | null | "bad"> => {
       if (!code) return null;
       const [row] = await db
@@ -298,7 +349,7 @@ export const shopRoutes =
         !row ||
         !row.active ||
         (row.expiresAt && row.expiresAt < new Date()) ||
-        (row.maxUses !== null && ((await usesOf([row.id])).get(row.id) ?? 0) >= row.maxUses)
+        (row.maxUses !== null && ((await usesOf([row.id], except)).get(row.id) ?? 0) >= row.maxUses)
       )
         return "bad";
       if (row.amountOff && row.token !== token) return "bad";
@@ -779,11 +830,17 @@ export const shopRoutes =
     /** The check runs here, never as a list in the browser. */
     app.post("/discounts/check", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
       const b = z
-        .object({ seller: z.string().refine(isAddress), code: z.string().max(40), token: z.enum(["QOR", "fUSD"]) })
+        .object({
+          seller: z.string().refine(isAddress),
+          code: z.string().max(40),
+          token: z.enum(["QOR", "fUSD"]),
+          /** Checking a code for an order that already uses it (the delivery helper): that order is not counted. */
+          ref: z.string().regex(REF).optional(),
+        })
         .safeParse(req.body);
       if (!b.success)
         return fail(reply, 400, "BAD_REQUEST", "That request was incomplete. Reload the page and try again.");
-      const d = await discountFor(b.data.seller, b.data.code, b.data.token);
+      const d = await discountFor(b.data.seller, b.data.code, b.data.token, b.data.ref);
       if (d === "bad" || d === null) return fail(reply, 404, "NO_DISCOUNT", "That code is not valid for this order.");
       return { discount: d.d };
     });
@@ -1045,7 +1102,7 @@ export const shopRoutes =
         const lines = (o.request as OrderRequest).lines;
         if (!lines.every((l) => ids.has(l.productId))) continue;
         const r = await refresh(o);
-        if (r.status === "paid") out.push(orderView(r));
+        if (r.status === "paid") out.push(await fullView(r));
       }
       return {
         orders: out,
@@ -1216,12 +1273,19 @@ export const shopRoutes =
           "NOT_ON_CHAIN",
           "QoreChain does not show that refund (from you, to the buyer, with this order's refund memo). Nothing changed.",
         );
+      // A full refund closes the order; a part of it is recorded and the order stays as it was (the seller can send the
+      // rest). What was paid is what the chain shows for the order, both parts of a commission.
+      const paid = (await paidFor(o, o.ref)).sum + (await paidFor(o, balanceRef(o.ref))).sum;
+      // Refunds add up over transactions; the same transaction reported twice counts once.
+      const hash = b.data.txHash.toUpperCase();
+      const total = hash === o.refundTx ? BigInt(o.refunded) : BigInt(o.refunded) + sum;
+      const full = total >= paid;
       await db
         .update(orders)
-        .set({ status: "refunded", refundTx: b.data.txHash.toUpperCase() })
+        .set({ ...(full ? { status: "refunded" as const } : {}), refundTx: hash, refunded: total.toString() })
         .where(eq(orders.ref, ref));
       if (o.recipientAddress) await notify("order", o.recipientAddress);
-      return { ok: true, refunded: sum.toString() };
+      return { ok: true, refunded: total.toString(), status: full ? "refunded" : o.status };
     });
 
     // ---- reviews ---------------------------------------------------------------------------
