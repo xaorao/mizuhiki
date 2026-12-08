@@ -1342,6 +1342,14 @@
   display: grid;
   gap: 10px;
 }
+.escrowRow {
+  display: grid;
+  gap: 8px;
+}
+.escrowRow + .escrowRow {
+  border-top: 2px dashed var(--rule);
+  padding-top: 12px;
+}
 .refundNote p {
   margin: 0;
   display: flex;

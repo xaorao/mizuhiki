@@ -45,7 +45,7 @@ import {
 } from "@/lib/pay";
 import { swapLines } from "@/lib/swapLines";
 import { ExtWalletGate } from "@/public/ExtWalletGate";
-import { orderPayment, reportTx, type OrderView } from "../engine";
+import { escrowPaymentFor, orderPayment, reportTx, type OrderView } from "../engine";
 import { rememberOrder, rememberTx } from "./store";
 import s from "./buyer.module.css";
 import { useHere } from "@/lib/useClient";
@@ -249,8 +249,11 @@ export function PayPanel({
       return;
     }
     let p: PreparedPayment;
+    // A product sold with escrow: the payment goes into the contract, under terms made here from its signed records.
+    let escrow: Awaited<ReturnType<typeof escrowPaymentFor>>;
     try {
       p = orderPayment(placed, part);
+      escrow = await escrowPaymentFor(placed, part);
     } catch (e) {
       setFailure({
         title: "Not paid. No money moved.",
@@ -266,6 +269,7 @@ export function PayPanel({
         owner: placed.payTo,
         ownerName: sellerName,
         p,
+        ...(escrow ? { escrow: escrow.termsFor } : {}),
         onStage: (st: PayStage, h?: string) => {
           if (h && !sentHash) {
             sentHash = h;

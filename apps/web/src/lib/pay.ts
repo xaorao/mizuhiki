@@ -46,6 +46,9 @@ import {
   type ExtSession,
   type ExtWallet,
   type SwapPlan,
+  escrowPayMessages,
+  type EncodedMsg,
+  type EscrowTerms,
 } from "@mizuhiki/chain";
 import { getQorexNative, type QorexNativeProvider } from "@qorechain/qorex-types";
 import type { Account } from "@/account/AccountProvider";
@@ -509,6 +512,26 @@ async function afterPaid(args: {
   }
 }
 
+/** Terms for a payment into the shop escrow, made once the paying address is known (it is the refund address). */
+export type EscrowTermsFor = (payer: string) => EscrowTerms;
+
+/**
+ * The messages that pay `p`: a transfer straight to `owner`, or, with `escrow`, the coins into the shop escrow and its
+ * deposit call under those terms (ARCHITECTURE 8s, W7.4). With a planned swap, the swap comes first and replaces
+ * nothing but the plain transfer at its end.
+ */
+export function payMessages(
+  payer: string,
+  owner: string,
+  p: Pick<PreparedPayment, "denom" | "units">,
+  swap: SwapPlan | null | undefined,
+  escrow: EscrowTermsFor | undefined,
+): EncodedMsg[] {
+  const pay = escrow ? escrowPayMessages(payer, escrow(payer)) : [msgSend(payer, owner, p.denom.denom, p.units)];
+  if (!swap) return pay;
+  return [...swap.messages.slice(0, -1), ...pay];
+}
+
 export async function payWithMizuhiki(args: {
   account: Account;
   owner: string;
@@ -516,13 +539,15 @@ export async function payWithMizuhiki(args: {
   p: PreparedPayment;
   /** Pay with QOR: the swap and the payment, as planned and shown (confirmSwap). Left out, only the payment is sent. */
   swap?: SwapPlan | null;
+  /** Pay into the shop escrow under these terms instead of straight to the seller. */
+  escrow?: EscrowTermsFor;
   onStage: (s: PayStage, txHash?: string) => void;
 }): Promise<PaidResult> {
   try {
     args.onStage("signing");
     const r = await sendTx(
       args.account.owner,
-      args.swap?.messages ?? [msgSend(args.account.owner.address, args.owner, args.p.denom.denom, args.p.units)],
+      payMessages(args.account.owner.address, args.owner, args.p, args.swap, args.escrow),
       args.p.memo,
       {
         onStage: (st, h) => {
@@ -599,6 +624,8 @@ export async function payWithQorex(args: {
   owner: string;
   ownerName: string;
   p: PreparedPayment;
+  /** Pay into the shop escrow under these terms instead of straight to the seller. */
+  escrow?: EscrowTermsFor;
   onStage: (s: PayStage, txHash?: string) => void;
 }): Promise<PaidResult> {
   const q = qorex();
@@ -611,11 +638,11 @@ export async function payWithQorex(args: {
     // balance first, so nothing is sent that cannot succeed.
     const room = await qorexRoom(key.bech32Address, args.p);
     if (room) throw new PayFailure(room, "no");
-    const msg = msgSend(key.bech32Address, args.owner, args.p.denom.denom, args.p.units);
+    const messages = payMessages(key.bech32Address, args.owner, args.p, null, args.escrow);
     args.onStage("signing");
     const r = await q.signAndBroadcast({
       chainId: NETWORK.chainId,
-      messages: [msg],
+      messages,
       memo: args.p.memo,
     });
     txHash = r.txHash;
@@ -659,11 +686,13 @@ export async function payWithExt(args: {
   p: PreparedPayment;
   /** The swap as reviewed and confirmed; left out, only the payment is sent. */
   swap?: SwapPlan | null;
+  /** Pay into the shop escrow under these terms instead of straight to the seller. */
+  escrow?: EscrowTermsFor;
   onStage: (s: PayStage, txHash?: string) => void;
 }): Promise<PaidResult> {
   const { link, p } = args;
   try {
-    const messages = args.swap?.messages ?? [msgSend(link.session.address, args.owner, p.denom.denom, p.units)];
+    const messages = payMessages(link.session.address, args.owner, p, args.swap, args.escrow);
     const r = await sendViaWallet(link.wallet, link.session, link.key, messages, p.memo, {
       onStage: (st, h) => {
         if (st === "signing") args.onStage("signing");

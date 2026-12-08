@@ -203,8 +203,33 @@ export function PricingPanel({ draft, patch, row }: EditorProps) {
           checked={def.limits.showSales}
           onChange={(showSales) => patch({ limits: { ...def.limits, showSales } })}
         />
+        {!tip ? (
+          <>
+            <ToggleRow
+              title="Hold the payment until you deliver"
+              detail="A contract on QoreChain keeps the buyer's payment and pays you when the delivery is recorded. If you do not deliver in time, the buyer can take it back."
+              checked={def.protection === "escrow"}
+              onChange={(on) => patch({ protection: on ? "escrow" : "direct" })}
+            />
+            {def.protection === "escrow" ? (
+              <div className={[s.indent, s.stack].join(" ")}>
+                <CountField
+                  label={def.kind === "call" ? "Days after the call to mark it done" : "Deliver within this many days"}
+                  value={def.deliverDays}
+                  max={90}
+                  onChange={(deliverDays) => deliverDays !== null && patch({ deliverDays }, "deliverDays")}
+                />
+                <p className={s.note}>
+                  Your device delivers and records it on its own while your dashboard is open, or straight away with
+                  instant delivery. Paid to you once it is recorded
+                  {def.refund?.guaranteed ? " and the refund window ends" : ""}.
+                </p>
+              </div>
+            ) : null}
+          </>
+        ) : null}
         <ToggleRow
-          title="Promise refunds for this product"
+          title={def.protection === "escrow" ? "Offer refunds for this product" : "Promise refunds for this product"}
           detail="Shown to buyers before they pay."
           checked={def.refund !== null}
           onChange={(on) => patch({ refund: on ? { days: 30, finePrint: "", guaranteed: false } : null })}
@@ -228,10 +253,20 @@ export function PricingPanel({ draft, patch, row }: EditorProps) {
                 def.refund && patch({ refund: { ...def.refund, finePrint: e.target.value } }, "finePrint")
               }
             />
+            {def.protection === "escrow" ? (
+              <ToggleRow
+                title="Guaranteed: the buyer can take it back alone"
+                detail={`Within ${String(def.refund.days)} days, no questions asked, straight from the contract. You are paid when the window ends.`}
+                checked={def.refund.guaranteed}
+                onChange={(guaranteed) => def.refund && patch({ refund: { ...def.refund, guaranteed } })}
+              />
+            ) : null}
             <p className={s.note}>
-              Payments on QoreChain cannot be charged back. This is your promise: when a buyer asks within{" "}
-              {def.refund.days} days, you send the money back yourself from Sales › Refund. Their sealed copy stays
-              theirs.
+              {def.protection === "escrow" && def.refund.guaranteed
+                ? `The contract enforces it: within ${String(def.refund.days)} days the buyer gets the whole payment back without asking you. Their sealed copy stays theirs.`
+                : def.protection === "escrow"
+                  ? `This is your promise: when a buyer asks within ${String(def.refund.days)} days, refund them from Sales › Refund, from the contract while it still holds the payment or from your wallet after. Their sealed copy stays theirs.`
+                  : `Payments on QoreChain cannot be charged back. This is your promise: when a buyer asks within ${String(def.refund.days)} days, you send the money back yourself from Sales › Refund. Their sealed copy stays theirs.`}
             </p>
           </div>
         ) : null}

@@ -29,6 +29,7 @@ import { SEND_STEP_LABEL, SendFailure, sendSealed, type SendStep } from "@/lib/s
 import type { OrderView } from "../engine";
 import { fingerprint } from "./model";
 import { loadOrder } from "./OrderPage";
+import { EscrowBox } from "./EscrowBox";
 import { RichText, ShopBar, Thumb, sellerPage, slotLabel, when, type SellerPage } from "./parts";
 import s from "./buyer.module.css";
 import { failureText } from "@/lib/failure";
@@ -279,7 +280,9 @@ function ReceiptBody({
         </ButtonLink>
       </div>
 
-      {refundable?.d.refund && paid && o.status !== "refunded" ? (
+      <EscrowBox o={o} />
+
+      {refundable?.d.refund && paid && o.status !== "refunded" && !(o.escrow ?? []).some((e) => e.counts) ? (
         <div className={[s.card, s.refundNote].join(" ")}>
           <p>
             <Icon name="undo" size={18} />

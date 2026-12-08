@@ -25,3 +25,4 @@ export * from "./extwallet";
 export * from "./xvm";
 export * from "./xvmEvents";
 export * from "./escrow";
+export * from "./crossvmCodec";

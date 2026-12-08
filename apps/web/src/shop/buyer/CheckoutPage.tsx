@@ -357,6 +357,21 @@ export function CheckoutPage({ name, seller }: { name: string; seller: { display
                   <Skeleton lines={2} />
                 )}
               </div>
+              {lineDefs.length > 0 &&
+              lineDefs.every((d) => d.protection === "escrow") &&
+              !lineDefs.every((d) => d.kind === "tip") ? (
+                <div className={[s.card, s.refundNote].join(" ")} data-testid="escrow-checkout">
+                  <p>
+                    <Icon name="lock" size={16} />
+                    <span>
+                      <b>Held by a contract until delivered.</b> Your payment goes to the shop escrow on QoreChain, not
+                      straight to the seller. If nothing is delivered in{" "}
+                      {Math.max(...lineDefs.map((d) => d.deliverDays))} days you can take it all back yourself. Paying
+                      by hand from another wallet sends it straight to the seller instead.
+                    </span>
+                  </p>
+                </div>
+              ) : null}
               {lineDefs.some((d) => d.refund) ? (
                 <div className={[s.card, s.refundNote].join(" ")}>
                   {lineDefs
@@ -365,8 +380,11 @@ export function CheckoutPage({ name, seller }: { name: string; seller: { display
                       <p key={d.id}>
                         <Icon name="undo" size={16} />
                         <span>
-                          <b>{d.title}:</b> refund within {d.refund?.days} days, sent back by the seller from their
-                          wallet. {d.refund?.finePrint}
+                          <b>{d.title}:</b> refund within {d.refund?.days} days,{" "}
+                          {d.protection === "escrow" && d.refund?.guaranteed
+                            ? "guaranteed by the contract: you can take it back yourself."
+                            : "sent back by the seller."}{" "}
+                          {d.refund?.finePrint}
                         </span>
                       </p>
                     ))}

@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:15ed38af-01e4-5494-b727-95caf6920edd",
+  "serialNumber": "urn:uuid:a77f867a-2ac5-5b23-be55-9ea4fb2d723e",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-08T19:57:58Z",
@@ -644,19 +644,19 @@
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 567,
+            "line": 633,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "wraps a buyer's 12-word key in browser storage under a non-extractable device key"
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 576,
+            "line": 642,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "wraps a buyer's 12-word key in browser storage under a non-extractable device key"
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 592,
+            "line": 658,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "wraps a buyer's 12-word key in browser storage under a non-extractable device key"
           }
@@ -1358,7 +1358,7 @@
           },
           {
             "location": "services/delivery-agent/src/agent.ts",
-            "line": 110,
+            "line": 134,
             "symbol": "signSiwq(",
             "additionalContext": "the classical half of the Sign In With QoreChain signature"
           },
@@ -2601,7 +2601,7 @@
           },
           {
             "location": "services/delivery-agent/src/agent.ts",
-            "line": 156,
+            "line": 180,
             "symbol": "signRecipientCard(",
             "additionalContext": "the account signs its recipient card (its X25519 key and the hash of its ML-KEM-1024 key) with ML-DSA-87 and secp256k1"
           },
@@ -2733,7 +2733,7 @@
           },
           {
             "location": "services/delivery-agent/src/agent.ts",
-            "line": 110,
+            "line": 134,
             "symbol": "signSiwq(",
             "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
           },
@@ -2997,7 +2997,7 @@
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 548,
+            "line": 614,
             "symbol": "deriveSealKeys(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
@@ -6169,7 +6169,7 @@
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 54,
+            "line": 57,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           },
@@ -7332,6 +7332,18 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "apps/web/src/shop/buyer/EscrowBox.tsx",
+            "line": 10,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "apps/web/src/shop/engine.ts",
+            "line": 82,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "packages/chain/src/attack.ts",
             "line": 10,
             "symbol": "viem",
@@ -7452,6 +7464,12 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "services/api/src/lib/escrowKeeper.ts",
+            "line": 9,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "services/api/src/routes/proof.ts",
             "line": 8,
             "symbol": "viem",
@@ -7460,6 +7478,18 @@
           {
             "location": "services/api/src/routes/relay.ts",
             "line": 19,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "services/api/src/routes/shop.ts",
+            "line": 34,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "services/indexer/src/escrow.ts",
+            "line": 20,
             "symbol": "viem",
             "additionalContext": "imported here"
           },
@@ -7869,19 +7899,19 @@
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 567,
+            "line": 633,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 576,
+            "line": 642,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "apps/web/src/shop/engine.ts",
-            "line": 592,
+            "line": 658,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },

@@ -18,6 +18,8 @@ import {
   Purpose,
   balanceRef,
   canonicalJson,
+  deliverByFor,
+  escrowPlanFor,
   newProductKey,
   openContent,
   openItem,
@@ -38,14 +40,34 @@ import {
   type RecipientCard,
 } from "@mizuhiki/core";
 import {
+  CONTRACTS,
   DENOMS,
   DeliveryRefused,
+  ZERO_ADDRESS,
+  balanceOf,
+  chainNow,
+  claimEscrowRefund,
+  escrowIdOf,
+  escrowOrderRef,
+  escrowPayMessages,
+  escrowToken,
+  evmAddressOf,
   msgSend,
   prepareDelivery,
+  readEscrowEntry,
+  recordEscrowDelivery,
+  refundEscrow,
+  releaseEscrow,
+  secretHashOf,
   sendTx,
   waitForTx,
   type DeliverableOrder,
+  type EscrowTerms,
+  type Owner,
 } from "@mizuhiki/chain";
+import { bytesToHex, type Hex } from "viem";
+
+const toHexPrefixed = (b: Uint8Array): Hex => bytesToHex(b);
 import { ensurePersona, type ReadyPersona } from "@mizuhiki/testnet";
 import { DeliveryAgent } from "@mizuhiki/delivery-agent";
 import type { FastifyInstance } from "fastify";
@@ -181,7 +203,7 @@ beforeAll(async () => {
   await runMigrations(DB);
   const postgres = (await import("postgres")).default;
   const sql = postgres(DB);
-  await sql`truncate products, orders, order_slots, discounts, reviews, payments, sessions, auth_nonces, cards, blobs, media`;
+  await sql`truncate products, orders, order_slots, discounts, reviews, payments, escrow_deposits, sessions, auth_nonces, cards, blobs, media`;
   const cfg = loadConfig({
     ...process.env,
     NODE_ENV: "test",
@@ -757,4 +779,190 @@ describe("shop: unpaid orders only limit what is scarce", () => {
     // And the open edition still sells to that address.
     expect((await place(open)).statusCode).toBe(201);
   });
+});
+
+describe("shop: payments held by the escrow (ARCHITECTURE 8s, W7.4)", () => {
+  /** Pay `ref`'s order into the escrow from the buyer, under terms made as the buyer's browser makes them. */
+  async function payIntoEscrow(
+    req: OrderRequest,
+    ref: string,
+    defs: ProductDef[],
+    amount: bigint,
+    change: Partial<EscrowTerms> = {},
+  ): Promise<{ tx: string; id: Hex; secret: Hex }> {
+    const plan = escrowPlanFor(req, defs);
+    const now = await chainNow();
+    const secret = toHexPrefixed(crypto.getRandomValues(new Uint8Array(32)));
+    const terms: EscrowTerms = {
+      orderRef: escrowOrderRef(ref),
+      seller: evmAddressOf(seller.address),
+      deliverer: ZERO_ADDRESS,
+      token: escrowToken("QOR"),
+      amount,
+      deliverBy: BigInt(deliverByFor(plan, Number(now))),
+      refundSeconds: BigInt(plan.refundSeconds),
+      refundTo: evmAddressOf(buyer.address),
+      buyerSecretHash: plan.refundSeconds > 0 ? secretHashOf(secret) : `0x${"0".repeat(64)}`,
+      salt: toHexPrefixed(crypto.getRandomValues(new Uint8Array(32))),
+      ...change,
+    };
+    const sent = await sendTx(buyer, escrowPayMessages(buyer.address, terms), `mzk:ord:${ref}`);
+    return { tx: sent.txHash, id: escrowIdOf(terms), secret };
+  }
+  const order = (ref: string) =>
+    app
+      .inject({ url: `/orders/${ref}` })
+      .then((r) =>
+        r.json<
+          DeliverableOrder & { status: string; escrow: { status: string; counts: boolean; problem: string | null }[] }
+        >(),
+      );
+  const asOwner = (p: ReadyPersona): Owner => ({
+    address: p.address,
+    classical: p.classical,
+    pq: p.pq,
+    evm: p.evm,
+  });
+
+  it("held until delivered, then a guaranteed refund taken by the buyer alone, read from the contract", async () => {
+    const p = await publishProduct(
+      {
+        slug: "held-loops",
+        protection: "escrow",
+        deliverDays: 2,
+        refund: { days: 7, finePrint: "", guaranteed: true },
+      },
+      { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "Held loops." }] }] },
+    );
+    const req = request([line(p)]);
+    const placed = (await app.inject({ method: "POST", url: "/orders", payload: { request: req } })).json<{
+      ref: string;
+      escrowContract: string;
+    }>();
+    expect(placed.escrowContract.toLowerCase()).toBe(CONTRACTS.shopEscrow.toLowerCase());
+    const sellerBefore = await balanceOf(seller.address, DENOMS.QOR.denom);
+    const { tx, id, secret } = await payIntoEscrow(req, placed.ref, [p.def], QOR("0.02"));
+    await app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: { txHash: tx } });
+    const o = await order(placed.ref);
+    expect(o.status).toBe("paid");
+    expect(o.escrow).toEqual([expect.objectContaining({ status: "held", counts: true, problem: null })]);
+    expect((await readEscrowEntry(id)).status).toBe("held");
+    // Nothing reached the seller: the contract holds it.
+    expect(await balanceOf(seller.address, DENOMS.QOR.denom)).toBe(sellerBefore);
+
+    // The seller's device delivers, then records the delivery on the contract with the envelope's hash.
+    const { envelope, escrow } = await prepareDelivery({
+      order: o,
+      products: [p.def],
+      keys: new Map([[p.def.id, { key: p.key, content: p.def.content }]]),
+      discount: null,
+      cardOf,
+    });
+    expect(escrow).toEqual([id]);
+    const h = await put(envelope);
+    await app.inject({
+      method: "POST",
+      url: `/orders/${placed.ref}/deliver`,
+      headers: await auth(seller),
+      payload: { envelope: h },
+    });
+    await recordEscrowDelivery(asOwner(seller), id, `0x${h}`);
+    const delivered = await readEscrowEntry(id);
+    expect(delivered.status).toBe("delivered");
+    expect(delivered.deliveryHash).toBe(`0x${h}`);
+    // Within the guarantee the seller is not paid yet: release is refused by the contract.
+    await expect(releaseEscrow(asOwner(buyer), id)).rejects.toThrow();
+
+    // The buyer takes it back alone with the secret kept at checkout; a wrong secret is refused.
+    await expect(claimEscrowRefund(asOwner(buyer), id, `0x${"11".repeat(32)}`)).rejects.toThrow();
+    await claimEscrowRefund(asOwner(buyer), id, secret);
+    expect((await readEscrowEntry(id)).status).toBe("refunded");
+    await app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: { txHash: tx } });
+    expect((await order(placed.ref)).status).toBe("refunded");
+    // The payment never reached the seller: their balance only lost the network fee of recording the delivery
+    // themselves (this test runs no relay), well under the 0.02 QOR paid.
+    const sellerAfter = await balanceOf(seller.address, DENOMS.QOR.denom);
+    expect(sellerAfter).toBeLessThanOrEqual(sellerBefore);
+    expect(sellerBefore - sellerAfter).toBeLessThan(QOR("0.2"));
+  }, 600_000);
+
+  it("without a guarantee the seller is paid on release; a seller refund goes through the contract", async () => {
+    const p = await publishProduct(
+      { slug: "released-loops", protection: "escrow", deliverDays: 2 },
+      { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "Released loops." }] }] },
+    );
+    // Delivered, then released by anyone (the keeper does this): the seller gets exactly the amount.
+    const req = request([line(p)]);
+    const a = (await app.inject({ method: "POST", url: "/orders", payload: { request: req } })).json<{ ref: string }>();
+    const paidA = await payIntoEscrow(req, a.ref, [p.def], QOR("0.02"));
+    await app.inject({ method: "POST", url: `/orders/${a.ref}/tx`, payload: { txHash: paidA.tx } });
+    const oA = await order(a.ref);
+    const { envelope } = await prepareDelivery({
+      order: oA,
+      products: [p.def],
+      keys: new Map([[p.def.id, { key: p.key, content: p.def.content }]]),
+      discount: null,
+      cardOf,
+    });
+    const h = await put(envelope);
+    await app.inject({
+      method: "POST",
+      url: `/orders/${a.ref}/deliver`,
+      headers: await auth(seller),
+      payload: { envelope: h },
+    });
+    await recordEscrowDelivery(asOwner(seller), paidA.id, `0x${h}`);
+    const before = await balanceOf(seller.address, DENOMS.QOR.denom);
+    await releaseEscrow(asOwner(buyer), paidA.id);
+    expect((await readEscrowEntry(paidA.id)).status).toBe("released");
+    expect((await balanceOf(seller.address, DENOMS.QOR.denom)) - before).toBe(QOR("0.02"));
+
+    // Another order: the seller gives part back, then the rest, signed with the seller's key; the order follows.
+    const req2 = request([line(p)]);
+    const b = (await app.inject({ method: "POST", url: "/orders", payload: { request: req2 } })).json<{
+      ref: string;
+    }>();
+    const paidB = await payIntoEscrow(req2, b.ref, [p.def], QOR("0.02"));
+    await app.inject({ method: "POST", url: `/orders/${b.ref}/tx`, payload: { txHash: paidB.tx } });
+    // Another account cannot refund it in the seller's name.
+    await expect(refundEscrow(asOwner(buyer), paidB.id, QOR("0.01"))).rejects.toThrow();
+    const part = await refundEscrow(asOwner(seller), paidB.id, QOR("0.005"));
+    const r1 = await app.inject({
+      method: "POST",
+      url: `/orders/${b.ref}/refund`,
+      headers: await auth(seller),
+      payload: { txHash: part.txHash },
+    });
+    expect(r1.json<{ status: string }>().status).toBe("paid");
+    const rest = await refundEscrow(asOwner(seller), paidB.id, QOR("0.015"));
+    const r2 = await app.inject({
+      method: "POST",
+      url: `/orders/${b.ref}/refund`,
+      headers: await auth(seller),
+      payload: { txHash: rest.txHash },
+    });
+    expect(r2.json<{ status: string }>().status).toBe("refunded");
+    expect((await readEscrowEntry(paidB.id)).refunded).toBe(QOR("0.02"));
+  }, 600_000);
+
+  it("a deposit under terms the product does not offer does not pay for the order, and the deliverer says why", async () => {
+    const p = await publishProduct(
+      { slug: "strict-loops", protection: "escrow", deliverDays: 5 },
+      { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "Strict loops." }] }] },
+    );
+    const req = request([line(p)]);
+    const placed = (await app.inject({ method: "POST", url: "/orders", payload: { request: req } })).json<{
+      ref: string;
+    }>();
+    // A day to deliver, where the product offers five.
+    const now = await chainNow();
+    const short = await payIntoEscrow(req, placed.ref, [p.def], QOR("0.02"), { deliverBy: now + 86_400n });
+    await app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: { txHash: short.tx } });
+    const o = await order(placed.ref);
+    expect(o.status).toBe("awaiting");
+    expect(o.escrow[0]).toMatchObject({ counts: false });
+    expect(o.escrow[0]?.problem).toContain("less time to deliver");
+    // The buyer gets it back after the short deadline; nothing reached the seller (Foundry tests cover the timing).
+    expect((await readEscrowEntry(short.id)).status).toBe("held");
+  }, 600_000);
 });

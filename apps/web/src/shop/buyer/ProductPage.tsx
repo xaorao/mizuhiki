@@ -547,6 +547,17 @@ function Product({
                 )}
               </span>
             </p>
+            {def.protection === "escrow" && def.kind !== "tip" ? (
+              <p data-testid="escrow-promise">
+                <Icon name="lock" size={18} />
+                <span>
+                  <b>Your payment is held by a contract until it is delivered.</b> If the seller does not deliver
+                  {def.kind === "call" ? " (the call does not happen)" : ""} within {def.deliverDays}{" "}
+                  {def.deliverDays === 1 ? "day" : "days"}
+                  {def.kind === "call" ? " of the booked time" : ""}, you can take it all back yourself, from QoreChain.
+                </span>
+              </p>
+            ) : null}
             {def.refund ? (
               <p>
                 <Icon name="undo" size={18} />
@@ -554,7 +565,12 @@ function Product({
                   <b>
                     Refund within {def.refund.days} {def.refund.days === 1 ? "day" : "days"}.
                   </b>{" "}
-                  A promise from the seller, who sends it back from their wallet. {def.refund.finePrint}
+                  {def.protection === "escrow" && def.refund.guaranteed
+                    ? "Guaranteed by the contract: take it back yourself, no questions asked."
+                    : def.protection === "escrow"
+                      ? "A promise from the seller, who can refund from the contract until you are delivered and from their wallet after."
+                      : "A promise from the seller, who sends it back from their wallet."}{" "}
+                  {def.refund.finePrint}
                 </span>
               </p>
             ) : null}

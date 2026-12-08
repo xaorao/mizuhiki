@@ -46,6 +46,9 @@ import {
   type Discount,
   type OrderRequest,
   type ProductDef,
+  deliverByFor,
+  escrowPlanFor,
+  type EscrowPlan,
   type ProductKind,
   type RecipientCard,
   type ShopToken,
@@ -58,13 +61,27 @@ import {
   msgSend,
   pqKeyOnChain,
   prepareDelivery,
+  recordEscrowDelivery,
+  readEscrowEntry,
+  refundEscrow,
+  CONTRACTS,
+  ZERO_ADDRESS,
+  chainNow,
+  escrowIdOf,
+  escrowOrderRef,
+  escrowToken,
+  evmAddressOf,
+  secretHashOf,
+  type EscrowTerms,
   resolveOwner,
   sendTx,
   waitForTx,
   assertOwnsName,
   isUnreachable,
 } from "@mizuhiki/chain";
+import type { Hex } from "viem";
 import type { Account } from "@/account/AccountProvider";
+import { rememberEscrow } from "./buyer/store";
 import { api, ApiFailure } from "@/lib/api";
 import { idb } from "@/lib/idb";
 import { cardOf } from "@/lib/send";
@@ -130,6 +147,26 @@ export interface OrderView {
   expiresAt: string;
   payTo: string;
   memo: string;
+  /** The order's payments into the shop escrow (ARCHITECTURE 8s, W7.4), as the server last read them. */
+  escrow?: EscrowEntryView[];
+  /** The escrow the order may be paid into, as the server names it (checked against this app's own record). */
+  escrowContract?: string;
+}
+
+export interface EscrowEntryView {
+  txHash: string;
+  entryId: string;
+  part: "deposit" | "rest";
+  status: "held" | "delivered" | "refunded" | "released";
+  amount: string;
+  held: string;
+  deliverBy: number;
+  refundUntil: number;
+  refundTo: string;
+  deliverer: string;
+  /** Whether the deposit's terms honour the order's offer; one that does not, does not pay for the order. */
+  counts: boolean;
+  problem: string | null;
 }
 
 export interface DiscountRow {
@@ -184,6 +221,10 @@ export function newDraft(args: {
     },
     cta: args.kind === "call" ? "Book a time" : args.kind === "tip" ? "Support" : "I want this!",
     commission: args.kind === "commission" ? { depositPercent: 50 } : null,
+    // New products hold the buyer's payment in the escrow until delivery (ARCHITECTURE 8s, W7.4); a tip has nothing
+    // to deliver, so it goes straight to the seller. Commissions get a month; a call is due a day after it happens.
+    protection: args.kind === "tip" ? "direct" : "escrow",
+    deliverDays: args.kind === "commission" ? 30 : args.kind === "call" ? 1 : 3,
     booking:
       args.kind === "call"
         ? {
@@ -418,7 +459,7 @@ export async function deliverPaid(
       const forOrder = new Map(
         [...keys].map(([id, k]) => [id, { key: k.key, content: products.find((p) => p.id === id)?.content ?? null }]),
       );
-      const { envelope } = await prepareDelivery({
+      const { envelope, escrow } = await prepareDelivery({
         order: o,
         products,
         keys: forOrder,
@@ -428,6 +469,9 @@ export async function deliverPaid(
       });
       const h = (await api.put<{ hash: string }>("/blobs", envelope, T(a))).hash;
       await api.post(`/orders/${o.ref}/deliver`, { envelope: h }, T(a));
+      // A payment held by the escrow: record the delivery on the contract (ARCHITECTURE 8s, W7.4), with the sealed
+      // envelope's hash, so the seller can be paid and the buyer can see what was sent.
+      for (const id of escrow) await recordEscrowDelivery(a.owner, id, `0x${h}`);
       out.push({ ref: o.ref, ok: true });
     } catch (e) {
       out.push({
@@ -448,6 +492,28 @@ export async function refund(
   onStage: (s: "signing" | "submitted" | "confirmed") => void,
 ): Promise<string> {
   if (!o.payer) throw new Error("This order has no payer on record.");
+  // A payment the escrow still holds is given back by the contract, signed with the seller's key (ARCHITECTURE 8s,
+  // W7.4): it goes to the buyer's refund address, and the contract keeps the count. The entry is read on both nodes.
+  const held = (o.escrow ?? []).filter((e) => e.counts && (e.status === "held" || e.status === "delivered"));
+  if (held.length > 0) {
+    let left = amount;
+    let last = "";
+    onStage("signing");
+    for (const e of held) {
+      if (left === 0n) break;
+      const entry = await readEscrowEntry(e.entryId as Hex);
+      if (entry.status !== "held" && entry.status !== "delivered") continue;
+      const part = left < entry.held ? left : entry.held;
+      if (part === 0n) continue;
+      last = (await refundEscrow(a.owner, e.entryId as Hex, part)).txHash;
+      left -= part;
+      onStage("submitted");
+      await api.post(`/orders/${o.ref}/refund`, { txHash: last }, T(a));
+    }
+    if (!last) throw new Error("The escrow no longer holds this payment. Nothing was sent.");
+    onStage("confirmed");
+    return last;
+  }
   const denom = denomBySymbol(o.token);
   if (!denom) throw new Error("Unknown token.");
   onStage("signing");
@@ -671,6 +737,53 @@ export function orderPayment(o: OrderView, part: "now" | "rest" = "now"): Prepar
     total: shown,
     token: o.token,
     note: null,
+  };
+}
+
+/**
+ * How to pay this part of an order into the shop escrow, or null when the order is paid straight to the seller
+ * (ARCHITECTURE 8s, W7.4). The plan comes from the order's product records, each checked against the seller's key
+ * on QoreChain here, never from our server's word; the server's escrow address must be this app's own. The terms are
+ * made once the paying address is known (it is where a refund goes), and the refund secret stays on this device.
+ */
+export async function escrowPaymentFor(
+  o: OrderView,
+  part: "now" | "rest",
+): Promise<{ plan: EscrowPlan; termsFor: (payer: string) => EscrowTerms } | null> {
+  const products: ProductDef[] = [];
+  for (const r of o.records) {
+    const def = await verifyProduct(r);
+    if (def.owner !== o.seller) throw new Error("This order names a product of another seller. Nothing was charged.");
+    products.push(def);
+  }
+  const plan = escrowPlanFor(o.request, products);
+  if (plan.protection !== "escrow") return null;
+  if (o.escrowContract && o.escrowContract.toLowerCase() !== CONTRACTS.shopEscrow.toLowerCase())
+    throw new Error("Our server named an escrow other than the one this app knows. Nothing was charged.");
+  const now = await chainNow();
+  const deliverBy = BigInt(deliverByFor(plan, Number(now)));
+  const ref = part === "now" ? o.ref : `${o.ref}-2`;
+  const amount = BigInt(part === "now" ? o.dueNow : o.dueLater);
+  const secret: Hex = `0x${toHex(randomBytes(32))}`;
+  const salt: Hex = `0x${toHex(randomBytes(32))}`;
+  return {
+    plan,
+    termsFor: (payer) => {
+      const terms: EscrowTerms = {
+        orderRef: escrowOrderRef(ref),
+        seller: evmAddressOf(o.seller),
+        deliverer: plan.agent ? evmAddressOf(plan.agent) : ZERO_ADDRESS,
+        token: escrowToken(o.token),
+        amount,
+        deliverBy,
+        refundSeconds: BigInt(plan.refundSeconds),
+        refundTo: evmAddressOf(payer),
+        buyerSecretHash: plan.refundSeconds > 0 ? secretHashOf(secret) : `0x${"0".repeat(64)}`,
+        salt,
+      };
+      rememberEscrow({ ref: o.ref, part, entryId: escrowIdOf(terms), secret, at: new Date().toISOString() });
+      return terms;
+    },
   };
 }
 

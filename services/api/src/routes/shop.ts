@@ -14,6 +14,8 @@ import {
   ProductDefSchema,
   balanceRef,
   canonicalJson,
+  escrowPlanFor,
+  escrowTermsProblem,
   normalizeNameInput,
   orderRef,
   orderTotal,
@@ -27,13 +29,15 @@ import {
   type ProductDef,
   type Signed,
 } from "@mizuhiki/core";
-import { DENOMS, getTx } from "@mizuhiki/chain";
-import { storePayments } from "@mizuhiki/indexer";
+import { CONTRACTS, DENOMS, evmAddressOf, getTx, readCrossVmTx, shopEscrowAbi } from "@mizuhiki/chain";
+import { refreshDeposit, storeDeposit, storePayments } from "@mizuhiki/indexer";
+import { decodeFunctionData } from "viem";
 import {
   blobHolds,
   blobs,
   cards,
   discounts,
+  escrowDeposits,
   media,
   names,
   orderSlots,
@@ -129,16 +133,82 @@ export const shopRoutes =
             eq(payments.denom, denom),
           ),
         );
-      return {
+      const direct = {
         sum: rows.reduce((n, r) => n + BigInt(r.amount), 0n),
         tx: rows[0]?.txHash ?? null,
         payer: rows[0]?.fromAddr ?? null,
       };
+      // Payments into the shop escrow (ARCHITECTURE 8s, W7.4): counted while the contract still holds them (or has
+      // paid the seller), and only when their terms honour this order's signed product records.
+      const held = (await depositsOf(o, ref)).filter((d) => d.counts && d.row.status !== "refunded");
+      if (held.length === 0) return direct;
+      return {
+        sum: direct.sum + held.reduce((n, d) => n + BigInt(d.row.held), 0n),
+        tx: direct.tx ?? held[0]?.row.txHash ?? null,
+        payer: direct.payer ?? held[0]?.row.payer ?? null,
+      };
+    };
+
+    /** An order's escrow deposits under `ref`, each with whether its terms honour the order's offer. */
+    const depositsOf = async (o: OrderRow, ref: string) => {
+      const rows = await db
+        .select()
+        .from(escrowDeposits)
+        .where(
+          and(eq(escrowDeposits.ref, ref), eq(escrowDeposits.seller, o.seller), eq(escrowDeposits.token, o.token)),
+        );
+      if (rows.length === 0) return [];
+      const req = o.request as OrderRequest;
+      const records = (o.records as Signed<ProductDef>[]).map((r) => r.body);
+      const plan = escrowPlanFor(req, records);
+      const due = BigInt(ref === o.ref ? o.dueNow : o.dueLater);
+      return rows.map((row) => {
+        const t = row.terms as {
+          seller: string;
+          deliverer: string;
+          deliverBy: string;
+          refundSeconds: string;
+          refundTo: string;
+        };
+        const problem = escrowTermsProblem(
+          {
+            seller: t.seller,
+            deliverer: t.deliverer,
+            token: row.token as "QOR" | "fUSD",
+            amount: BigInt(row.amount),
+            deliverBy: Number(t.deliverBy),
+            refundSeconds: Number(t.refundSeconds),
+            refundTo: t.refundTo,
+          },
+          {
+            plan,
+            seller: evmAddressOf(o.seller),
+            token: o.token as "QOR" | "fUSD",
+            due,
+            agent: plan.agent ? evmAddressOf(plan.agent) : null,
+          },
+          Math.floor(row.time.getTime() / 1000),
+        );
+        return { row, counts: problem === null, problem };
+      });
     };
 
     /** Bring an order's status up to date with the payments seen on chain. */
     async function refresh(o: OrderRow): Promise<OrderRow> {
-      if (o.status === "delivered" || o.status === "refunded") return o;
+      if (o.status === "refunded") return o;
+      // An escrow payment that the contract gave back (the buyer's guaranteed refund, an undelivered order, or the
+      // seller's refund) makes the order refunded, delivered or not.
+      const deps = (await depositsOf(o, o.ref)).filter((d) => d.counts);
+      if (deps.length > 0 && deps.every((d) => d.row.status === "refunded")) {
+        const [row] = await db
+          .update(orders)
+          .set({ status: "refunded", refundTx: o.refundTx ?? deps[0]?.row.txHash ?? null })
+          .where(eq(orders.ref, o.ref))
+          .returning();
+        if (o.status !== "refunded") await notify("order", o.seller);
+        return row ?? o;
+      }
+      if (o.status === "delivered") return o;
       const dep = await paidFor(o, o.ref);
       const depositOk = dep.sum >= BigInt(o.dueNow);
       let status: Status = o.status as Status;
@@ -166,6 +236,30 @@ export const shopRoutes =
       }
       return o;
     }
+
+    /** What a buyer or seller sees of an order's escrow entries: read from the stored deposits, kept current by the
+     * keeper and by every refresh of the order that reads the contract. */
+    const escrowView = async (o: OrderRow) =>
+      [...(await depositsOf(o, o.ref)), ...(await depositsOf(o, balanceRef(o.ref)))].map((d) => {
+        const t = d.row.terms as { refundTo: string; deliverer: string };
+        return {
+          txHash: d.row.txHash,
+          entryId: d.row.entryId,
+          part: d.row.ref === o.ref ? ("deposit" as const) : ("rest" as const),
+          status: d.row.status,
+          amount: d.row.amount,
+          held: d.row.held,
+          deliverBy: Number(d.row.deliverBy),
+          refundUntil: Number(d.row.refundUntil),
+          refundTo: t.refundTo,
+          deliverer: t.deliverer,
+          counts: d.counts,
+          problem: d.problem,
+        };
+      });
+
+    /** The order with its escrow entries, for every answer that shows an order. */
+    const fullView = async (o: OrderRow) => ({ ...orderView(o), escrow: await escrowView(o) });
 
     const orderView = (o: OrderRow) => ({
       ref: o.ref,
@@ -702,7 +796,7 @@ export const shopRoutes =
       const r = parsed.data;
       const ref = orderRef(r);
       const [again] = await db.select().from(orders).where(eq(orders.ref, ref));
-      if (again) return { ...orderView(await refresh(again)), payTo: again.seller, memo: `mzk:ord:${ref}` };
+      if (again) return { ...(await fullView(await refresh(again))), payTo: again.seller, memo: `mzk:ord:${ref}` };
       const rows = await published([...new Set(r.lines.map((l) => l.productId))]);
       const defs = rows.map(recordOf);
       // Bundle parts travel with the order too, so the deliverer can check every product it seals.
@@ -834,6 +928,9 @@ export const shopRoutes =
       const [row] = await db.select().from(orders).where(eq(orders.ref, ref));
       return reply.code(201).send({
         ...orderView(row as OrderRow),
+        // The escrow this order may be paid into (ARCHITECTURE 8s): the buyer's browser makes the terms itself from
+        // the signed records and checks this address against its own copy of the deployment record.
+        escrowContract: CONTRACTS.shopEscrow,
         payTo: r.seller,
         memo: `mzk:ord:${ref}`,
         lines: total.lines.map((l) => ({ ...l, unit: l.unit.toString(), subtotal: l.subtotal.toString() })),
@@ -845,7 +942,7 @@ export const shopRoutes =
       if (!REF.test(ref)) return fail(reply, 404, "NOT_FOUND", "No such order.");
       const [o] = await db.select().from(orders).where(eq(orders.ref, ref));
       if (!o) return fail(reply, 404, "NOT_FOUND", "No such order.");
-      return { ...orderView(await refresh(o)), payTo: o.seller, memo: `mzk:ord:${ref}` };
+      return { ...(await fullView(await refresh(o))), payTo: o.seller, memo: `mzk:ord:${ref}` };
     });
 
     /**
@@ -860,8 +957,19 @@ export const shopRoutes =
       const [o] = await db.select().from(orders).where(eq(orders.ref, ref));
       if (!o) return fail(reply, 404, "NOT_FOUND", "No such order.");
       const t = await getTx(b.data.txHash.toUpperCase()).catch(() => undefined);
-      if (t) await storePayments(db, o.seller, t);
-      return { ...orderView(await refresh(o)), payTo: o.seller, memo: `mzk:ord:${ref}`, seen: !!t };
+      // A payment into the escrow is read on both nodes with its entry; a direct one is stored as before.
+      if (t) {
+        const deposit = await storeDeposit(db, t.txhash).catch(() => null);
+        if (!deposit) await storePayments(db, o.seller, t);
+      }
+      const fresh = await refresh(o);
+      return {
+        ...orderView(fresh),
+        escrow: await escrowView(fresh),
+        payTo: o.seller,
+        memo: `mzk:ord:${ref}`,
+        seen: !!t,
+      };
     });
 
     app.get("/orders/mine", async (req, reply) => {
@@ -874,7 +982,7 @@ export const shopRoutes =
         .orderBy(desc(orders.createdAt))
         .limit(200);
       const out = [];
-      for (const o of rows) out.push(orderView(await refresh(o)));
+      for (const o of rows) out.push(await fullView(await refresh(o)));
       return { orders: out };
     });
 
@@ -890,7 +998,7 @@ export const shopRoutes =
         .orderBy(desc(orders.createdAt))
         .limit(200);
       const out = [];
-      for (const o of rows) out.push(orderView(await refresh(o)));
+      for (const o of rows) out.push(await fullView(await refresh(o)));
       return { orders: out };
     });
 
@@ -905,7 +1013,7 @@ export const shopRoutes =
         .orderBy(desc(orders.createdAt))
         .limit(500);
       const out = [];
-      for (const o of rows) out.push(orderView(await refresh(o)));
+      for (const o of rows) out.push(await fullView(await refresh(o)));
       return { orders: out };
     });
 
@@ -1051,6 +1159,40 @@ export const shopRoutes =
         .from(orders)
         .where(and(eq(orders.ref, ref), eq(orders.seller, me)));
       if (!o?.payer) return fail(reply, 404, "NOT_FOUND", "No paid order with that reference.");
+      // An escrow order is refunded by the contract (ShopEscrow.refund, signed by the seller): read that call on both
+      // nodes, then the entry, and let the order follow the contract.
+      const escrowed = (await depositsOf(o, o.ref)).filter((d) => d.counts);
+      if (escrowed.length > 0) {
+        const x = await readCrossVmTx(b.data.txHash.toUpperCase()).catch(() => null);
+        const call = x?.code === 0 && x.messages.length === 1 ? x.messages[0]?.call : undefined;
+        let ok = false;
+        if (call && call.to.toLowerCase() === CONTRACTS.shopEscrow.toLowerCase()) {
+          try {
+            const d = decodeFunctionData({ abi: shopEscrowAbi, data: call.data });
+            if (d.functionName === "refund") {
+              const [id, seller] = d.args;
+              ok =
+                seller.toLowerCase() === evmAddressOf(me).toLowerCase() &&
+                escrowed.some((e) => e.row.entryId === id.toLowerCase());
+            }
+          } catch {
+            ok = false;
+          }
+        }
+        if (!ok)
+          return fail(
+            reply,
+            409,
+            "NOT_ON_CHAIN",
+            "QoreChain does not show that refund (from the escrow, signed by you, for this order). Nothing changed.",
+          );
+        for (const e of escrowed) await refreshDeposit(db, e.row);
+        const fresh = await refresh(o);
+        if (fresh.status !== "refunded")
+          await db.update(orders).set({ refundTx: b.data.txHash.toUpperCase() }).where(eq(orders.ref, ref));
+        if (o.recipientAddress) await notify("order", o.recipientAddress);
+        return { ok: true, status: fresh.status };
+      }
       const t = await getTx(b.data.txHash.toUpperCase()).catch(() => undefined);
       const denom = DENOMS[o.token as "QOR" | "fUSD"].denom;
       const sends = (

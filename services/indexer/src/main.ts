@@ -1,6 +1,7 @@
 import { makeDb, runMigrations } from "@mizuhiki/db";
 import { CONTRACTS } from "@mizuhiki/chain";
 import { indexAllPayments, indexLogs } from "./indexer";
+import { indexEscrowDeposits } from "./escrow";
 
 const url = process.env.DATABASE_URL ?? "postgres://mizuhiki:mizuhiki-local-dev@127.0.0.1:5432/mizuhiki";
 await runMigrations(url);
@@ -35,6 +36,10 @@ await Promise.all([
   follow("payments", async () => {
     const n = await indexAllPayments(db, since);
     return n > 0 ? `indexed ${n} payment(s)` : null;
+  }),
+  follow("escrow", async () => {
+    const n = await indexEscrowDeposits(db);
+    return n > 0 ? `indexed ${n} escrow deposit(s)` : null;
   }),
 ]);
 await sql.end();

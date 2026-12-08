@@ -139,6 +139,36 @@ export const envelopes = pgTable(
   (t) => [index("envelopes_owner").on(t.owner, t.createdAt), index("envelopes_ref").on(t.ref)],
 );
 
+/**
+ * Payments into the shop escrow (ARCHITECTURE 8s, W7.4), read from QoreChain: the deposit transaction (both nodes)
+ * and the contract's entry, whose status the keeper keeps current. An order counts one only when its terms honour
+ * the order's signed product records (escrowTermsProblem); that check is made where the order is known.
+ */
+export const escrowDeposits = pgTable(
+  "escrow_deposits",
+  {
+    txHash: text("tx_hash").primaryKey(),
+    /** The order reference from the memo (`mzk:ord:<ref>` or a commission's `<ref>-2`). */
+    ref: text("ref").notNull(),
+    entryId: text("entry_id").notNull().unique(),
+    /** qor1 forms of the seller and the paying account. */
+    seller: text("seller").notNull(),
+    payer: text("payer").notNull(),
+    token: text("token").notNull(),
+    amount: text("amount").notNull(),
+    /** The deposit's terms as the contract holds them (addresses in EVM form, numbers as strings). */
+    terms: jsonb("terms").notNull(),
+    status: text("status").notNull(),
+    held: text("held").notNull(),
+    deliverBy: bigint("deliver_by", { mode: "bigint" }).notNull(),
+    refundUntil: bigint("refund_until", { mode: "bigint" }).notNull(),
+    height: bigint("height", { mode: "bigint" }).notNull(),
+    time: ts("time").notNull(),
+    checkedAt: ts("checked_at").notNull(),
+  },
+  (t) => [index("escrow_deposits_ref").on(t.ref), index("escrow_deposits_status").on(t.status, t.deliverBy)],
+);
+
 /** Payments to known owners, from the chain (indexer). */
 export const payments = pgTable(
   "payments",

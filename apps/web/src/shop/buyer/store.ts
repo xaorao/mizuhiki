@@ -133,6 +133,26 @@ export function rememberTx(ref: string, name: string, txHash: string): void {
   write(ORDERS, [next, ...all.filter((x) => x.ref !== ref)]);
 }
 
+// ---- escrow secrets kept on this device -------------------------------------------------------
+
+/**
+ * A payment into the shop escrow made from this device (ARCHITECTURE 8s, W7.4): the entry's id, and the secret whose
+ * hash the deposit holds. Only this device can take a guaranteed refund with it, so it is kept here and nowhere else.
+ */
+export interface LocalEscrow {
+  ref: string;
+  part: "now" | "rest";
+  entryId: string;
+  secret: string;
+  at: string;
+}
+const ESCROWS = "mzk:shop:escrow";
+export const localEscrows = (): LocalEscrow[] => read<LocalEscrow[]>(ESCROWS, []);
+export const localEscrowsOf = (ref: string) => localEscrows().filter((e) => e.ref === ref);
+export function rememberEscrow(e: LocalEscrow): void {
+  write(ESCROWS, [e, ...localEscrows().filter((x) => x.entryId !== e.entryId)].slice(0, 500));
+}
+
 /** Re-render when any of these stores change (this tab or another). */
 export function onStoreChange(fn: () => void): () => void {
   const h = () => fn();

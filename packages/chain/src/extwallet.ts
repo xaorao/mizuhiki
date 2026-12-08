@@ -297,6 +297,21 @@ export async function registerPqKeyViaWallet(
   return finish(res.txhash, EXT_REGISTER_GAS_LIMIT, o);
 }
 
+/**
+ * Gas for a transaction signed in Keplr or Leap, which cannot be simulated first (the wallet signs once). A plain
+ * payment, or a swap and a payment, fits EXT_GAS_LIMIT; a payment into the shop escrow needs more, measured on
+ * testnet on 2026-12-08: QOR into the escrow 523,451 gas (a bank send and the deposit call), fUSD 834,671 (the
+ * conversion and the deposit call). Each heavy message adds its measured share, with a quarter more as margin.
+ */
+export function extGasFor(messages: readonly EncodedMsg[]): bigint {
+  const share: Record<string, bigint> = {
+    "/qorechain.crossvm.v1.MsgCrossVMCall": 425_000n,
+    "/cosmos.evm.erc20.v1.MsgConvertCoin": 410_000n,
+  };
+  const extra = messages.reduce((n, m) => n + (share[m.typeUrl] ?? 0n), 0n);
+  return extra === 0n ? EXT_GAS_LIMIT : ((EXT_GAS_LIMIT + extra) * 5n) / 4n;
+}
+
 /** Sign `messages` with the wallet and the account's ML-DSA-87 key, broadcast, and wait until QoreChain commits it. */
 export async function sendViaWallet(
   wallet: ExtWallet,
@@ -307,6 +322,7 @@ export async function sendViaWallet(
   o: { onStage?: (s: "signing" | "submitted" | "confirmed", txHash?: string) => void } = {},
 ): Promise<SendResult> {
   const rest = chainRest();
+  const gas = extGasFor(messages);
   const acct = await accountInfo(session.address);
   if (!acct.exists)
     throw new ChainError("NO_ACCOUNT", "This wallet account has no test QOR on QoreChain yet. Nothing was sent.");
@@ -323,11 +339,12 @@ export async function sendViaWallet(
         accountNumber: acct.accountNumber,
         sequence: acct.sequence,
         version: v,
+        gas,
       }),
   });
   if (res.code !== 0) {
     const r = explainRefusal(res.codespace, res.code, res.log);
     throw new ChainError(r.code, r.message, { detail: res.log });
   }
-  return finish(res.txhash, EXT_GAS_LIMIT, o);
+  return finish(res.txhash, gas, o);
 }
