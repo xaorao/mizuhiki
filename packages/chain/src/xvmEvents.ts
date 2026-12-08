@@ -156,6 +156,28 @@ export const XVM_DETAIL = {
 // The codec is written out in crossvmCodec.ts, so this module does not load the whole SDK.
 const crossVmCodec = { decode: decodeCrossVmCall };
 
+// ---- retries ----------------------------------------------------------------------------------------------------
+
+/**
+ * A read that the public EVM endpoint did not answer in time is asked again, twice, after a pause: a wide scan makes
+ * many reads and one slow answer should not fail all of it (seen on testnet, 2026-12-09: a batch of four 5,000-block
+ * log reads timed out once). Any other error, and a third failure, is the caller's.
+ */
+async function withRetry<T>(read: () => Promise<T>, pausesMs: readonly number[] = [1_500, 5_000]): Promise<T> {
+  for (let i = 0; ; i++) {
+    try {
+      return await read();
+    } catch (e) {
+      const slow = /timed? ?out|took too long|fetch failed|ECONNRESET|socket hang up/i.test(
+        String((e as Error).message),
+      );
+      const pause = pausesMs[i];
+      if (!slow || pause === undefined) throw e;
+      await new Promise((r) => setTimeout(r, pause));
+    }
+  }
+}
+
 // ---- small helpers ------------------------------------------------------------------------------------------------
 
 const ZERO32: Hex = `0x${"00".repeat(32)}`;
@@ -1356,7 +1378,7 @@ export async function scanContractEvents(
     const batch = await Promise.all(
       chunks
         .slice(i, i + LOG_PARALLEL)
-        .map(([lo, hi]) => evm.getLogs({ address: contracts, fromBlock: lo, toBlock: hi })),
+        .map(([lo, hi]) => withRetry(() => evm.getLogs({ address: contracts, fromBlock: lo, toBlock: hi }))),
     );
     for (const logs of batch)
       for (const log of logs) {

@@ -956,19 +956,19 @@ export const shopRoutes =
         return fail(reply, 400, "BAD_REQUEST", "That request was incomplete. Reload the page and try again.");
       const [o] = await db.select().from(orders).where(eq(orders.ref, ref));
       if (!o) return fail(reply, 404, "NOT_FOUND", "No such order.");
-      const t = await getTx(b.data.txHash.toUpperCase()).catch(() => undefined);
-      // A payment into the escrow is read on both nodes with its entry; a direct one is stored as before.
-      if (t) {
-        const deposit = await storeDeposit(db, t.txhash).catch(() => null);
-        if (!deposit) await storePayments(db, o.seller, t);
-      }
+      // A payment into the escrow is read straight from both nodes with its entry (no search index needed, so a
+      // report made the moment it confirmed is never missed); a direct one is stored as before.
+      const hash = b.data.txHash.toUpperCase();
+      const deposit = await storeDeposit(db, hash).catch(() => null);
+      const t = deposit ? null : await getTx(hash).catch(() => undefined);
+      if (t) await storePayments(db, o.seller, t);
       const fresh = await refresh(o);
       return {
         ...orderView(fresh),
         escrow: await escrowView(fresh),
         payTo: o.seller,
         memo: `mzk:ord:${ref}`,
-        seen: !!t,
+        seen: !!deposit || !!t,
       };
     });
 

@@ -47,6 +47,7 @@ import {
   balanceOf,
   chainNow,
   claimEscrowRefund,
+  configureRelay,
   escrowIdOf,
   escrowOrderRef,
   escrowPayMessages,
@@ -54,6 +55,7 @@ import {
   evmAddressOf,
   msgSend,
   prepareDelivery,
+  readDeposit,
   readEscrowEntry,
   recordEscrowDelivery,
   refundEscrow,
@@ -665,6 +667,13 @@ describe("shop: protections", () => {
       { slug: "hold-test", limits: { maxSales: 50, quantity: false, showSales: false } },
       { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "x" }] }] },
     );
+    // A clean slate: the limit counts every scarce product of this seller, and earlier tests left unpaid orders.
+    {
+      const postgres = (await import("postgres")).default;
+      const sql = postgres(DB);
+      await sql`update orders set expires_at = now() - interval '1 second' where seller = ${seller.address} and status = 'awaiting'`;
+      await sql.end();
+    }
     const codes: number[] = [];
     for (let i = 0; i < 5; i++)
       codes.push(
@@ -675,7 +684,7 @@ describe("shop: protections", () => {
     const sql = postgres(DB);
     const [live] = await sql<
       { n: number }[]
-    >`select count(*)::int as n from orders where seller = ${seller.address} and status = 'awaiting' and expires_at > now()`;
+    >`select count(*)::int as n from orders where seller = ${seller.address} and status = 'awaiting' and expires_at > now() and request::text like ${`%${p.def.id}%`}`;
     await sql`update orders set expires_at = now() - interval '1 second' where seller = ${seller.address} and status = 'awaiting'`;
     await sql.end();
     expect(live?.n).toBe(3);
@@ -782,6 +791,11 @@ describe("shop: unpaid orders only limit what is scarce", () => {
 });
 
 describe("shop: payments held by the escrow (ARCHITECTURE 8s, W7.4)", () => {
+  // This test server runs no relay, and an earlier test's delivery helper points the chain library at one: contract
+  // actions here are sent from each account itself, as a copy with no relay sends them.
+  beforeAll(() => {
+    configureRelay(undefined);
+  });
   /** Pay `ref`'s order into the escrow from the buyer, under terms made as the buyer's browser makes them. */
   async function payIntoEscrow(
     req: OrderRequest,
@@ -807,6 +821,9 @@ describe("shop: payments held by the escrow (ARCHITECTURE 8s, W7.4)", () => {
       ...change,
     };
     const sent = await sendTx(buyer, escrowPayMessages(buyer.address, terms), `mzk:ord:${ref}`);
+    // Both nodes have it before it is reported, as a browser reports it once it is confirmed.
+    for (let i = 0; i < 30 && !(await readDeposit(sent.txHash).catch(() => null)); i++)
+      await new Promise((r) => setTimeout(r, 1000));
     return { tx: sent.txHash, id: escrowIdOf(terms), secret };
   }
   const order = (ref: string) =>

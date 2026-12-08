@@ -13,6 +13,7 @@ import {
   DeliveryRefused,
   NETWORK,
   configureRelay,
+  setOwnSendConsent,
   pqKeyOnChain,
   prepareDelivery,
   recordEscrowDelivery,
@@ -69,7 +70,10 @@ export class DeliveryAgent {
     this.keys = deriveAccount(cfg.phrase);
     this.api = cfg.api.replace(/\/$/, "");
     this.log = cfg.log ?? ((l) => console.log(l));
-    // Escrow delivery records go through the API's relay, signed in as this helper (ARCHITECTURE 8s, W7.4).
+    // Escrow delivery records go through the API's relay, signed in as this helper (ARCHITECTURE 8s, W7.4). When the
+    // relay cannot send one (this copy runs none, or a limit is reached), the helper sends it from its own account
+    // and pays the fee: a delivery left unrecorded would let the buyer take the money back from the seller.
+    setOwnSendConsent(() => Promise.resolve(true));
     configureRelay(`${this.api}/relay`, async (_account, fresh) => {
       if (fresh || !this.token) await this.signIn();
       if (!this.token) throw new Error("the helper could not sign in");
