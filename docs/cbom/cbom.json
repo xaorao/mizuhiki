@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:a77f867a-2ac5-5b23-be55-9ea4fb2d723e",
+  "serialNumber": "urn:uuid:73953bfb-a754-55b0-b623-aadf9c2b7640",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-08T19:57:58Z",
@@ -1358,7 +1358,7 @@
           },
           {
             "location": "services/delivery-agent/src/agent.ts",
-            "line": 134,
+            "line": 138,
             "symbol": "signSiwq(",
             "additionalContext": "the classical half of the Sign In With QoreChain signature"
           },
@@ -2352,19 +2352,19 @@
           },
           {
             "location": "packages/chain/src/xvmEvents.ts",
-            "line": 249,
+            "line": 271,
             "symbol": "keccak256(",
             "additionalContext": "rebuilding a native cross-VM call's events: a name's hash and a name commitment, computed as the registry computes them (ARCHITECTURE 8s)"
           },
           {
             "location": "packages/chain/src/xvmEvents.ts",
-            "line": 557,
+            "line": 579,
             "symbol": "keccak256(",
             "additionalContext": "rebuilding a native cross-VM call's events: a name's hash and a name commitment, computed as the registry computes them (ARCHITECTURE 8s)"
           },
           {
             "location": "packages/chain/src/xvmEvents.ts",
-            "line": 596,
+            "line": 618,
             "symbol": "keccak256(",
             "additionalContext": "rebuilding a native cross-VM call's events: a name's hash and a name commitment, computed as the registry computes them (ARCHITECTURE 8s)"
           },
@@ -2601,7 +2601,7 @@
           },
           {
             "location": "services/delivery-agent/src/agent.ts",
-            "line": 180,
+            "line": 184,
             "symbol": "signRecipientCard(",
             "additionalContext": "the account signs its recipient card (its X25519 key and the hash of its ML-KEM-1024 key) with ML-DSA-87 and secp256k1"
           },
@@ -2733,7 +2733,7 @@
           },
           {
             "location": "services/delivery-agent/src/agent.ts",
-            "line": 134,
+            "line": 138,
             "symbol": "signSiwq(",
             "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
           },
@@ -3492,7 +3492,7 @@
           },
           {
             "location": "packages/chain/src/xvmEvents.ts",
-            "line": 1096,
+            "line": 1118,
             "symbol": "sha256(",
             "additionalContext": "a transaction found by search must hash to the id the two nodes gave for it"
           },
