@@ -57,7 +57,7 @@ export async function createRoomOnChain(
   roomId: Hex,
   membershipHash: Hex,
   distributionHash: Hex,
-): Promise<Hex> {
+): Promise<string> {
   return (
     await sendSigned(
       owner,
@@ -78,7 +78,7 @@ export async function rotateRoomOnChain(
   membershipHash: Hex,
   distributionHash: Hex,
   reason: string,
-): Promise<Hex> {
+): Promise<string> {
   const r = bytes32Text(reason.slice(0, 32));
   return (
     await sendSigned(
@@ -93,7 +93,7 @@ export async function rotateRoomOnChain(
   ).txHash;
 }
 
-export async function setRoleOnChain(actor: Owner, roomId: Hex, member: Address, role: number): Promise<Hex> {
+export async function setRoleOnChain(actor: Owner, roomId: Hex, member: Address, role: number): Promise<string> {
   return (
     await sendSigned(
       actor,
@@ -103,7 +103,7 @@ export async function setRoleOnChain(actor: Owner, roomId: Hex, member: Address,
   ).txHash;
 }
 
-export async function transferRoomOnChain(owner: Owner, roomId: Hex, newOwner: Address): Promise<Hex> {
+export async function transferRoomOnChain(owner: Owner, roomId: Hex, newOwner: Address): Promise<string> {
   return (
     await sendSigned(
       owner,
@@ -113,7 +113,7 @@ export async function transferRoomOnChain(owner: Owner, roomId: Hex, newOwner: A
   ).txHash;
 }
 
-export async function closeRoomOnChain(owner: Owner, roomId: Hex): Promise<Hex> {
+export async function closeRoomOnChain(owner: Owner, roomId: Hex): Promise<string> {
   return (
     await sendSigned(owner, { ...reg, functionName: "closeRoom", args: [owner.evm, roomId] }, Action.closeRoom(roomId))
   ).txHash;

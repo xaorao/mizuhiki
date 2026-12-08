@@ -22,3 +22,5 @@ export * from "./notes";
 export * from "./attack";
 export * from "./amm";
 export * from "./extwallet";
+export * from "./xvm";
+export * from "./xvmEvents";

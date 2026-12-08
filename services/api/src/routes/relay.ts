@@ -16,10 +16,11 @@ import type { FastifyPluginCallback, FastifyRequest } from "fastify";
 import { and, count, eq, gt, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { createHmac, randomUUID } from "node:crypto";
 import { z } from "zod";
-import { createPublicClient, decodeFunctionData, http, keccak256, type Abi, type Address, type Hex } from "viem";
+import { decodeFunctionData, type Abi, type Address, type Hex } from "viem";
 import {
-  CONTRACTS,
   ChainError,
+  crossVmCallMsg,
+  sendTx,
   DENOMS,
   PER_ACTION_UQOR,
   anchorBookAbi,
@@ -28,18 +29,13 @@ import {
   closeWindow,
   explainEvmError,
   mizuhikiRegistryAbi,
-  openWindow,
-  NETWORK,
   chainNow,
   lastCheckInOf,
   parseRelayCall,
   publicClient,
-  qorechainTestnet,
   readCapsule,
   readWindow,
   relayClassOf,
-  walletFor,
-  windowCovers,
   type Owner,
   type RelayCall,
   type RelayClass,
@@ -59,13 +55,9 @@ const ABIS: Record<RelayContract, Abi> = {
   anchorBook: anchorBookAbi,
 };
 
-/** The relay's own window: our three contracts only, up to 200 actions, as long as the chain allows (about 6 hours). */
-const RELAY_WINDOW = { minutes: 360, maxTxs: 200, perTx: PER_ACTION_UQOR } as const;
-/** Reopen the window before it has fewer blocks left than this, so a send never lands after it closes. */
-const MIN_WINDOW_BLOCKS = 60n;
-/** Safety actions are sent down to this balance: one action and one window reopening, with room. */
+/** Safety actions are sent down to this balance: a few native calls, with room. */
 const PROTECT_FLOOR_UQOR = PER_ACTION_UQOR * 3n;
-/** How long the queue waits for a receipt before moving on (the browser keeps watching the hash). */
+/** How long the queue waits for inclusion before moving on (the browser keeps watching the hash). */
 const RECEIPT_WAIT_MS = 60_000;
 
 const Body = z.object({
@@ -119,18 +111,10 @@ export const relayRoutes =
         })()
       : null;
     const ipKey = sha256Hex(utf8(`mzk:relay-ip-key|${ctx.cfg.RELAY_PHRASE ?? ""}`));
-    const targets = [CONTRACTS.registry, CONTRACTS.vault, CONTRACTS.anchorBook];
     const pub = publicClient();
-    const wallet = relay ? walletFor(relay) : null;
     const sendLock = lockKey(`mzk:relay-send|${relay?.evm.toLowerCase() ?? ""}`);
     const limitLock = lockKey("mzk:relay-limits");
 
-    // A node that has not answered a broadcast is not asked again: a retry of a transaction it took would come back
-    // as "already known" and read as a refusal. After any error the hash is looked up instead.
-    const broadcastClient = createPublicClient({
-      chain: qorechainTestnet,
-      transport: http(NETWORK.evmRpc, { retryCount: 0, timeout: 20_000 }),
-    });
     // One send at a time: nonces, the window and the balance never race.
     let queue: Promise<unknown> = Promise.resolve();
     const serial = (job: () => Promise<void>): Promise<void> => {
@@ -150,17 +134,13 @@ export const relayRoutes =
     // One signed call per (signer, contract) at a time: the next one needs the contract nonce this one uses.
     const inFlight = new Set<string>();
 
-    const ensureRelayWindow = async (r: Owner) => {
-      const w = await readWindow(r.address);
-      if (windowCovers(w, targets, 1, RELAY_WINDOW.perTx) && w.remainingBlocks >= MIN_WINDOW_BLOCKS) return;
-      if (w.found && w.live) await closeWindow(r);
-      await openWindow(r, {
-        minutes: RELAY_WINDOW.minutes,
-        maxTxs: RELAY_WINDOW.maxTxs,
-        maxValueUqor: RELAY_WINDOW.perTx * BigInt(RELAY_WINDOW.maxTxs),
-        targets,
-      });
-    };
+    // A window left open by the relay before it moved to the native lane (ARCHITECTURE 8s) is closed once, so nothing
+    // a classical key alone could use stays open on the relay's account either.
+    if (relay)
+      void (async () => {
+        const w = await readWindow(relay.address);
+        if (w.found && w.live) await closeWindow(relay);
+      })().catch((e: unknown) => app.log.warn({ err: short(e) }, "closing the relay's old window failed"));
 
     /** Would the contract accept it, from the relay's address? Throws a Refusal with the contract's reason if not. */
     const simulate = async (
@@ -337,8 +317,7 @@ export const relayRoutes =
               ...(r.reason ? { reason: r.reason } : {}),
             },
           });
-        if (!relay || !wallet)
-          return fail(reply, 404, "RELAY_OFF", "On-chain actions are not relayed here. Nothing was sent.");
+        if (!relay) return fail(reply, 404, "RELAY_OFF", "On-chain actions are not relayed here. Nothing was sent.");
         const session = await sessionAddress(ctx.db, req);
         const b = Body.safeParse(req.body);
         if (!b.success) return fail(reply, 400, "BAD_REQUEST", "The request was incomplete. Nothing was sent.");
@@ -409,15 +388,17 @@ export const relayRoutes =
           const logId = id;
 
           // The send: the broadcast settles `sent` with the hash; the job then waits for the receipt before the next.
-          let settle!: { ok: (h: Hex) => void; no: (e: unknown) => void };
-          const sent = new Promise<Hex>((ok, no) => {
+          let settle!: { ok: (h: string) => void; no: (e: unknown) => void };
+          const sent = new Promise<string>((ok, no) => {
             settle = { ok, no };
           });
           job = serial(async () => {
-            const out: { hash?: Hex; broadcastError?: unknown } = {};
+            // The hash of the signed transaction, known before it is broadcast; `answered` once the node took it.
+            // Set from the send's callbacks (an object, so the checks below read what the callbacks wrote).
+            const st: { hash?: string; answered: boolean } = { answered: false };
             try {
-              // One sender per relay account, also across processes sharing this database; held only while the
-              // window is checked and the transaction signed and broadcast, not through the receipt wait.
+              // One sender per relay account, also across processes sharing this database: held through the send and
+              // its inclusion, which is what the in-process queue waits for anyway (the account's sequence must move).
               await ctx.db.transaction(async (tx) => {
                 await tx.execute(sql`select pg_advisory_xact_lock(${sendLock})`);
                 const have = await balanceOf(relay.address, DENOMS.QOR.denom);
@@ -428,68 +409,45 @@ export const relayRoutes =
                     "RELAY_LOW",
                     "Mizuhiki's relay is being topped up. Nothing was sent. Try again shortly.",
                   );
-                await ensureRelayWindow(relay);
-                // The chain may have moved while this waited: check again, on a node that has the last receipt.
+                // The chain may have moved while this waited: check again, on a node that has the last send's block.
                 await caughtUp();
                 await simulate(relay.evm, args);
-                const request = await wallet.prepareTransactionRequest({
-                  account: wallet.account,
-                  chain: wallet.chain,
-                  to: call.to,
-                  data: call.data,
-                  gas,
+                const r = await sendTx(relay, [crossVmCallMsg(relay.address, call.to, call.data)], "mzk:relay", {
+                  onSigned: (h) => {
+                    st.hash = h;
+                    void setLog(logId, { txHash: h });
+                  },
+                  onStage: (stage, h) => {
+                    if (stage === "submitted" && h) {
+                      st.answered = true;
+                      settle.ok(h);
+                    }
+                  },
+                  timeoutMs: RECEIPT_WAIT_MS,
                 });
-                const signed = await wallet.signTransaction(request as never);
-                out.hash = keccak256(signed);
-                await setLog(logId, { txHash: out.hash });
-                try {
-                  await broadcastClient.sendRawTransaction({ serializedTransaction: signed });
-                } catch (e) {
-                  out.broadcastError = e;
-                }
+                if (r.height > lastBlock) lastBlock = r.height;
+                await setLog(logId, { status: "sent", gasUsed: r.gasUsed.toString() });
               });
             } catch (e) {
-              settle.no(e); // refused, or failed before anything was broadcast
-              return;
-            }
-            const hash = out.hash;
-            if (!hash) {
-              settle.no(new Error("no transaction was signed"));
-              return;
-            }
-            if (out.broadcastError !== undefined) {
-              // Did the node take it anyway? Only a definite refusal, with the transaction nowhere to be found,
-              // counts as "nothing was sent"; anything else hands the caller the hash to watch.
-              const found = await pub.getTransaction({ hash }).then(
-                () => true,
-                () => false,
-              );
-              // viem's short message for a node error is generic; the node's own words are in details and the cause.
-              const be = out.broadcastError as { details?: unknown; cause?: { message?: unknown }; message?: unknown };
-              const msg = [be.details, be.cause?.message, be.message].filter((x) => typeof x === "string").join(" ");
-              const definite =
-                typeof (out.broadcastError as { code?: unknown }).code === "number" &&
-                !/already known|known transaction|nonce too low|replacement/i.test(msg);
-              if (!found && definite) {
-                settle.no(out.broadcastError);
+              if (st.answered) {
+                // The node took it; it then failed in its block, or its inclusion was not seen in time. The caller
+                // already has the hash and reads the outcome from QoreChain itself.
+                const failed = e instanceof ChainError && e.code === "FAILED_IN_BLOCK";
+                await setLog(logId, { status: failed ? "failed" : "unconfirmed" });
                 return;
               }
-            }
-            settle.ok(hash);
-            try {
-              const r = await pub.waitForTransactionReceipt({ hash, timeout: RECEIPT_WAIT_MS });
-              if (r.blockNumber > lastBlock) lastBlock = r.blockNumber;
-              await setLog(logId, {
-                status: r.status === "success" ? "sent" : "failed",
-                gasUsed: r.gasUsed.toString(),
-              });
-            } catch {
-              await setLog(logId, { status: "unconfirmed" });
+              // Not answered: refused before broadcast (a Refusal, the balance, the simulation), or refused by the node
+              // at broadcast (a ChainError from its own answer), is definite. A broadcast whose answer was lost may
+              // still have been taken: the caller gets the hash to watch, never "nothing was sent".
+              const definite = !st.hash || e instanceof Refusal || (e instanceof ChainError && e.code !== "NETWORK");
+              if (definite) settle.no(e);
+              else if (st.hash) settle.ok(st.hash);
+              if (!definite) await setLog(logId, { status: "unconfirmed" });
             }
           });
           job.catch((e: unknown) => settle.no(e));
 
-          let hash: Hex;
+          let hash: string;
           try {
             hash = await sent;
           } catch (e) {
@@ -501,7 +459,7 @@ export const relayRoutes =
               "QoreChain did not take this step just now. Nothing was sent. Try again.",
             );
           }
-          return { txHash: hash, from: relay.evm };
+          return { txHash: hash, from: relay.address, lane: "native" as const };
         } catch (e) {
           if (id)
             await ctx.db

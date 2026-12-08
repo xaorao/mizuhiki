@@ -1,6 +1,7 @@
 /**
- * The relay (ARCHITECTURE 8j) against the real testnet: a signed-in account's own signed action is sent by the relay
- * account from its window, at no cost to the account; everything else is refused with nothing sent. Covers the limits
+ * The relay (ARCHITECTURE 8j, 8s) against the real testnet: a signed-in account's own signed action is sent by the
+ * relay account as a hybrid-signed native transaction carrying the call (no EVM window anywhere), at no cost to the
+ * account; everything else is refused with nothing sent. Covers the limits
  * per class (and under concurrent requests), one call in flight per signer and contract, the queue limit, the
  * browser's own check of the receipt, a fresh session after a 401, and sending it yourself only on a yes. The test
  * runs its own relay account (a funded test persona), so it never shares nonces with a running API's relay.
@@ -27,12 +28,16 @@ import {
   isChainError,
   lastCheckInOf,
   mizuhikiRegistryAbi,
-  publicClient,
+  accountInfo,
+  crossVmCallMsg,
+  estimateTx,
+  notThisCall,
   readWindow,
+  sendTx,
+  waitCrossVmTx,
   setOwnSendConsent,
   newCapsuleId,
   signAction,
-  walletFor,
   type OwnSendQuestion,
 } from "@mizuhiki/chain";
 import { deriveAccount, newPhrase, sha256Hex, utf8 } from "@mizuhiki/core";
@@ -45,7 +50,6 @@ const DB = "postgres://mizuhiki:mizuhiki-local-dev@127.0.0.1:5432/mizuhiki_test"
 let relayPhrase = "";
 let relayEvm = "";
 let relayAccount: ReadyPersona;
-const pub = publicClient();
 const hx = (v: string): Hex => `0x${v}`;
 
 const servers: { close: () => Promise<void> }[] = [];
@@ -92,7 +96,14 @@ const relay = (app: FastifyInstance, token: string | undefined, to: string, data
     ...(token ? { headers: { authorization: `Bearer ${token}` } } : {}),
   });
 const code = (r: { json: () => unknown }) => (r.json() as { error: { code: string; reason?: string } }).error;
-const relayNonce = () => pub.getTransactionCount({ address: relayEvm as Hex });
+/** The relay account's native sequence: it moves with every transaction the relay signs, sent or failed. */
+const relayNonce = async () => (await accountInfo(relayAccount.address)).sequence;
+/** A native transaction read on both nodes, waited for. */
+const nativeTx = async (hash: string) => {
+  const t = await waitCrossVmTx(hash, 120_000);
+  if (!t) throw new Error(`transaction ${hash} not found`);
+  return t;
+};
 /** No window the account could still spend from. */
 const noUsableWindow = async (address: string) => {
   const w = await readWindow(address);
@@ -155,15 +166,16 @@ describe("the relay", () => {
     const data = await anchorCall(user, "own");
     const r = await relay(app, token, CONTRACTS.anchorBook, data);
     expect(r.statusCode).toBe(200);
-    const body = r.json<{ txHash: Hex; from: string }>();
-    expect(body.from.toLowerCase()).toBe(relayEvm);
-    // The answer comes as soon as the node has it; the receipt is read from the chain.
-    const receipt = await pub.waitForTransactionReceipt({ hash: body.txHash });
-    expect(receipt.status).toBe("success");
-    expect(receipt.from.toLowerCase()).toBe(relayEvm);
-    expect(receipt.to?.toLowerCase()).toBe(CONTRACTS.anchorBook.toLowerCase());
-    expect((await pub.getTransaction({ hash: body.txHash })).input).toBe(data);
-    expect(receipt.logs.length).toBeGreaterThan(0);
+    const body = r.json<{ txHash: string; from: string; lane: string }>();
+    expect(body).toMatchObject({ from: relayAccount.address, lane: "native" });
+    expect(body.txHash).toMatch(/^[0-9A-F]{64}$/);
+    // The answer comes as soon as the node has it; the transaction is read from both nodes: exactly this call, run,
+    // signed by the relay with its ML-DSA-87 layer.
+    const t = await nativeTx(body.txHash);
+    expect(t.code).toBe(0);
+    expect(t.sender).toBe(relayAccount.address);
+    expect(notThisCall(t, { to: CONTRACTS.anchorBook, data })).toBeNull();
+    expect(t.hybridLayers).toBe(1);
     expect(await balanceOf(user.address, DENOMS.QOR.denom)).toBe(before);
     expect(await noUsableWindow(user.address)).toBe(true);
     const mine = (await app.inject({ url: "/relay/mine", headers: { authorization: `Bearer ${token}` } })).json<{
@@ -184,7 +196,7 @@ describe("the relay", () => {
   it("sends an unsigned name commitment", async () => {
     const r = await relay(app, token, CONTRACTS.registry, commitCall("one"));
     expect(r.statusCode).toBe(200);
-    expect((await pub.waitForTransactionReceipt({ hash: r.json<{ txHash: Hex }>().txHash })).status).toBe("success");
+    expect((await nativeTx(r.json<{ txHash: string }>().txHash)).code).toBe(0);
   }, 300_000);
 
   it("refuses, with nothing sent, a forged signature, another account's action, no session and calls it does not carry", async () => {
@@ -242,8 +254,8 @@ describe("the relay's limits", () => {
     const ok = all.filter((r) => r.statusCode === 200);
     expect(ok).toHaveLength(2);
     expect(all.filter((r) => r.statusCode === 429).map((r) => code(r).code)).toEqual(Array(10).fill("ACCOUNT_CAP"));
-    for (const r of ok) await pub.waitForTransactionReceipt({ hash: r.json<{ txHash: Hex }>().txHash });
-    expect(await relayNonce()).toBe(n + 2);
+    for (const r of ok) await nativeTx(r.json<{ txHash: string }>().txHash);
+    expect(await relayNonce()).toBe(n + 2n);
   }, 300_000);
 
   it("a check-in is relayed only for an armed if-quiet capsule, at most hourly, and never held back by other limits", async () => {
@@ -281,7 +293,7 @@ describe("the relay's limits", () => {
     quietCapsule = plan.id;
     const made = await relay(app, token, CONTRACTS.vault, create);
     expect(made.statusCode).toBe(200);
-    expect((await pub.waitForTransactionReceipt({ hash: made.json<{ txHash: Hex }>().txHash })).status).toBe("success");
+    expect((await nativeTx(made.json<{ txHash: string }>().txHash)).code).toBe(0);
     // stored as the app stores it (services/api/src/routes/capsules.ts): the id's hex without 0x
     const postgres = (await import("postgres")).default;
     const sql = postgres(DB);
@@ -325,7 +337,7 @@ describe("the relay's limits", () => {
     if (!recent) {
       const r = await relay(full, t, CONTRACTS.vault, await checkIn(user));
       expect(r.statusCode).toBe(200);
-      expect((await pub.waitForTransactionReceipt({ hash: r.json<{ txHash: Hex }>().txHash })).status).toBe("success");
+      expect((await nativeTx(r.json<{ txHash: string }>().txHash)).code).toBe(0);
       await new Promise((res) => setTimeout(res, 4000));
     }
     // again within the hour: the quiet clock already restarted, so nothing is sent
@@ -371,10 +383,8 @@ describe("the relay's limits", () => {
       }),
     );
     expect(cancel.statusCode).toBe(200);
-    expect((await pub.waitForTransactionReceipt({ hash: cancel.json<{ txHash: Hex }>().txHash })).status).toBe(
-      "success",
-    );
-    await pub.waitForTransactionReceipt({ hash: (a.statusCode === 200 ? a : b).json<{ txHash: Hex }>().txHash });
+    expect((await nativeTx(cancel.json<{ txHash: string }>().txHash)).code).toBe(0);
+    await nativeTx((a.statusCode === 200 ? a : b).json<{ txHash: string }>().txHash);
   }, 300_000);
 
   it("is off without a relay account", async () => {
@@ -394,18 +404,20 @@ describe("the browser's side", () => {
     const real = await anchorDocument(user, sha256Hex(utf8(`client ${Date.now()}`)), "document");
     expect(real.fresh).toBe(true);
     if (!real.txHash) throw new Error("no transaction");
-    expect((await pub.getTransactionReceipt({ hash: real.txHash })).from.toLowerCase()).toBe(relayEvm);
+    expect((await nativeTx(real.txHash)).sender).toBe(relayAccount.address);
 
     // A lying relay: answers with that earlier, real transaction for a new call.
     const liar = createServer((_q, res) => {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({ txHash: real.txHash, from: relayEvm }));
+      res.end(JSON.stringify({ txHash: real.txHash, from: relayAccount.address, lane: "native" }));
     });
     await new Promise<void>((ok) => liar.listen(0, "127.0.0.1", ok));
     configureRelay(`http://127.0.0.1:${(liar.address() as AddressInfo).port}/relay`, () => Promise.resolve("t"));
     const lied = await anchorDocument(user, sha256Hex(utf8(`lied ${Date.now()}`)), "document").catch((e: unknown) => e);
     expect(isChainError(lied, "REFUSED")).toBe(true);
-    expect((lied as Error).message).toBe("Mizuhiki's relay answered with a transaction that is not this step.");
+    expect((lied as Error).message).toBe(
+      "Mizuhiki's relay answered with a transaction that is not this step: the call carries other data.",
+    );
     liar.close();
 
     // A relay that says "the contract refuses" when it does not: the browser asks the contract, and the owner is
@@ -446,11 +458,24 @@ describe("the browser's side", () => {
       q.on("end", () => {
         void (async () => {
           const { to, data } = JSON.parse(body) as { to: Hex; data: Hex };
-          // Above the chain's minimums (96,268 intrinsic; 208,960 for this calldata), below what the call needs.
-          const hash = await walletFor(relayAccount).sendTransaction({ to, data, gas: 220_000n } as never);
-          await pub.waitForTransactionReceipt({ hash });
+          // Enough for the transaction to be taken and its signatures checked, not for the call itself: stepped up
+          // from half the simulated gas until the chain takes it and it fails in its block (measured 2026-12-08: a
+          // small call is refused below about 121k and fails in its block at 200k).
+          const msgs = [crossVmCallMsg(relayAccount.address, to, data)];
+          const full = (await estimateTx(relayAccount, msgs, "starved")).gasLimit;
+          let hash: string | undefined;
+          for (const pct of [50n, 60n, 70n, 80n]) {
+            const e = await sendTx(relayAccount, msgs, "starved", { gas: (full * pct) / 100n }).then(
+              () => undefined,
+              (err: unknown) => err as { code?: string; txHash?: string },
+            );
+            if (e?.code === "FAILED_IN_BLOCK" && e.txHash) {
+              hash = e.txHash;
+              break;
+            }
+          }
           res.writeHead(200, { "content-type": "application/json" });
-          res.end(JSON.stringify({ txHash: hash, from: relayEvm }));
+          res.end(JSON.stringify({ txHash: hash, from: relayAccount.address, lane: "native" }));
         })();
       });
     });
@@ -508,7 +533,7 @@ describe("sending it yourself, when the relay cannot", () => {
     expect(await noUsableWindow(user.address)).toBe(true);
   }, 300_000);
 
-  it("over the limit, on a yes: one action through a one-action window, paid by the owner, nothing left open", async () => {
+  it("over the limit, on a yes: one hybrid-signed native transaction from the owner, paid by the owner, no window", async () => {
     await listening({ RELAY_PHRASE: relayPhrase, RELAY_PER_ACCOUNT_DAY: "0" }, user);
     setOwnSendConsent(() => Promise.resolve(true));
     const before = await balanceOf(user.address, DENOMS.QOR.denom);
@@ -516,14 +541,14 @@ describe("sending it yourself, when the relay cannot", () => {
     const r = await anchorDocument(user, sha256Hex(utf8(`fallback cap ${Date.now()}`)), "document");
     expect(r.fresh).toBe(true);
     if (!r.txHash) throw new Error("no transaction");
-    const receipt = await pub.getTransactionReceipt({ hash: r.txHash });
-    expect(receipt.status).toBe("success");
-    expect(receipt.from.toLowerCase()).toBe(user.evm.toLowerCase());
+    const t = await nativeTx(r.txHash);
+    expect(t.code).toBe(0);
+    expect(t.sender).toBe(user.address);
+    expect(t.hybridLayers).toBe(1);
     expect(await relayNonce()).toBe(n);
     expect(await noUsableWindow(user.address)).toBe(true);
-    expect((await readWindow(user.address)).maxTxs).toBe(1n);
     const paid = before - (await balanceOf(user.address, DENOMS.QOR.denom));
-    // the window's opening plus the action: under the "up to about 0.2 test QOR" the question states
+    // one native transaction's fee: under what the question states
     expect(paid).toBeGreaterThan(0n);
     expect(paid).toBeLessThan(200_000n);
   }, 300_000);
@@ -533,7 +558,7 @@ describe("sending it yourself, when the relay cannot", () => {
     setOwnSendConsent((q) => Promise.resolve(q.code === "RELAY_OFF"));
     const r = await anchorDocument(user, sha256Hex(utf8(`fallback off ${Date.now()}`)), "document");
     if (!r.txHash) throw new Error("no transaction");
-    expect((await pub.getTransactionReceipt({ hash: r.txHash })).from.toLowerCase()).toBe(user.evm.toLowerCase());
+    expect((await nativeTx(r.txHash)).sender).toBe(user.address);
     expect(await noUsableWindow(user.address)).toBe(true);
     configureRelay(undefined);
   }, 300_000);

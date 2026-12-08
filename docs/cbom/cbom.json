@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:ceb67b39-ba6e-567b-a241-3eed9dc524a0",
+  "serialNumber": "urn:uuid:62ee1048-6a75-5c2c-b35b-3302ce43c7e7",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-01T07:19:07Z",
@@ -805,7 +805,7 @@
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 182,
+            "line": 162,
             "symbol": "randomUUID(",
             "additionalContext": "ids of relay log entries"
           },
@@ -1200,13 +1200,13 @@
           },
           {
             "location": "packages/chain/src/native.ts",
-            "line": 131,
+            "line": 142,
             "symbol": "signHybrid(",
             "additionalContext": "the classical half of every native-lane transaction signature"
           },
           {
             "location": "packages/chain/src/native.ts",
-            "line": 203,
+            "line": 221,
             "symbol": "signHybrid(",
             "additionalContext": "the classical half of every native-lane transaction signature"
           },
@@ -1275,12 +1275,6 @@
             "line": 484,
             "symbol": "privateKeyToAccount(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
-          },
-          {
-            "location": "services/api/src/routes/relay.ts",
-            "line": 442,
-            "symbol": ".signTransaction(",
-            "additionalContext": "the relay signs the EVM transactions that carry users' signed actions"
           },
           {
             "location": "apps/web/src/account/AccountProvider.tsx",
@@ -1790,13 +1784,13 @@
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 181,
+            "line": 161,
             "symbol": "createHmac(\"sha256\"",
             "additionalContext": "keyed hash of a network address, so abuse limits can count a network without storing its address"
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 360,
+            "line": 339,
             "symbol": "createHmac(\"sha256\"",
             "additionalContext": "keyed hash of a network address, so abuse limits can count a network without storing its address"
           }
@@ -2194,7 +2188,7 @@
           },
           {
             "location": "packages/chain/src/proof.ts",
-            "line": 126,
+            "line": 127,
             "symbol": "keccak256(",
             "additionalContext": "storage slots of mappings and arrays, for reads of contract state that two QoreChain nodes must agree on"
           },
@@ -2205,10 +2199,22 @@
             "additionalContext": "the hash of a deployed contract's code, compared with the deployment record"
           },
           {
-            "location": "services/api/src/routes/relay.ts",
-            "line": 443,
+            "location": "packages/chain/src/xvmEvents.ts",
+            "line": 261,
             "symbol": "keccak256(",
-            "additionalContext": "the relay's transaction hash"
+            "additionalContext": "rebuilding a native cross-VM call's events: a name's hash and a name commitment, computed as the registry computes them (ARCHITECTURE 8s)"
+          },
+          {
+            "location": "packages/chain/src/xvmEvents.ts",
+            "line": 569,
+            "symbol": "keccak256(",
+            "additionalContext": "rebuilding a native cross-VM call's events: a name's hash and a name commitment, computed as the registry computes them (ARCHITECTURE 8s)"
+          },
+          {
+            "location": "packages/chain/src/xvmEvents.ts",
+            "line": 608,
+            "symbol": "keccak256(",
+            "additionalContext": "rebuilding a native cross-VM call's events: a name's hash and a name commitment, computed as the registry computes them (ARCHITECTURE 8s)"
           },
           {
             "location": "tests/testnet/src/contracts.live.ts",
@@ -2497,13 +2503,13 @@
           },
           {
             "location": "packages/chain/src/native.ts",
-            "line": 131,
+            "line": 142,
             "symbol": "signHybrid(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
           {
             "location": "packages/chain/src/native.ts",
-            "line": 203,
+            "line": 221,
             "symbol": "signHybrid(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
@@ -3325,6 +3331,18 @@
             "line": 217,
             "symbol": "sha256.",
             "additionalContext": "file integrity: the whole plaintext's SHA-256 inside the sealed manifest, and one SHA-256 per ciphertext chunk"
+          },
+          {
+            "location": "packages/chain/src/xvmEvents.ts",
+            "line": 1108,
+            "symbol": "sha256(",
+            "additionalContext": "a transaction found by search must hash to the id the two nodes gave for it"
+          },
+          {
+            "location": "packages/chain/src/native.ts",
+            "line": 170,
+            "symbol": "sha256(",
+            "additionalContext": "a native transaction's hash, computed from its signed bytes before broadcast, so a lost answer can be looked up"
           },
           {
             "location": "packages/core/src/pow.ts",
@@ -4918,15 +4936,15 @@
         "occurrences": [
           {
             "location": "packages/chain/src/native.ts",
-            "line": 131,
+            "line": 142,
             "symbol": "signHybrid(",
-            "additionalContext": "signing of registration and payment transactions"
+            "additionalContext": "signing of registration, payment and contract-call transactions: every contract write is a cross-VM call in a hybrid-signed native transaction, sent by the relay or by the owner (ARCHITECTURE 8s)"
           },
           {
             "location": "packages/chain/src/native.ts",
-            "line": 203,
+            "line": 221,
             "symbol": "signHybrid(",
-            "additionalContext": "signing of registration and payment transactions"
+            "additionalContext": "signing of registration, payment and contract-call transactions: every contract write is a cross-VM call in a hybrid-signed native transaction, sent by the relay or by the owner (ARCHITECTURE 8s)"
           }
         ]
       }
@@ -5696,14 +5714,26 @@
       "evidence": {
         "occurrences": [
           {
-            "location": "packages/chain/src/onchain.ts",
-            "line": 7,
+            "location": "packages/chain/src/native.ts",
+            "line": 21,
             "symbol": "@noble/hashes/sha2.js",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "packages/chain/src/native.ts",
+            "line": 22,
+            "symbol": "@noble/hashes/utils.js",
             "additionalContext": "imported here"
           },
           {
             "location": "packages/chain/src/onchain.ts",
             "line": 8,
+            "symbol": "@noble/hashes/sha2.js",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "packages/chain/src/onchain.ts",
+            "line": 9,
             "symbol": "@noble/hashes/utils.js",
             "additionalContext": "imported here"
           },
@@ -6232,7 +6262,7 @@
           },
           {
             "location": "packages/chain/src/proof.ts",
-            "line": 9,
+            "line": 10,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -6245,6 +6275,12 @@
           {
             "location": "packages/chain/src/registry.ts",
             "line": 22,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "packages/chain/src/xvm.ts",
+            "line": 11,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -6322,7 +6358,7 @@
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 54,
+            "line": 50,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -6346,7 +6382,7 @@
           },
           {
             "location": "services/indexer/src/indexer.ts",
-            "line": 21,
+            "line": 19,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -6472,6 +6508,18 @@
           {
             "location": "packages/chain/src/window.ts",
             "line": 25,
+            "symbol": "@qorechain/sdk",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "packages/chain/src/xvm.ts",
+            "line": 10,
+            "symbol": "@qorechain/sdk",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "packages/chain/src/xvmEvents.ts",
+            "line": 41,
             "symbol": "@qorechain/sdk",
             "additionalContext": "imported here"
           },
@@ -7187,7 +7235,7 @@
           },
           {
             "location": "packages/chain/src/onchain.ts",
-            "line": 9,
+            "line": 10,
             "symbol": "viem",
             "additionalContext": "imported here"
           },
@@ -7199,7 +7247,7 @@
           },
           {
             "location": "packages/chain/src/proof.ts",
-            "line": 8,
+            "line": 9,
             "symbol": "viem",
             "additionalContext": "imported here"
           },
@@ -7234,6 +7282,18 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "packages/chain/src/xvm.ts",
+            "line": 13,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "packages/chain/src/xvmEvents.ts",
+            "line": 58,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "services/api/src/routes/proof.ts",
             "line": 8,
             "symbol": "viem",
@@ -7242,12 +7302,6 @@
           {
             "location": "services/api/src/routes/relay.ts",
             "line": 19,
-            "symbol": "viem",
-            "additionalContext": "imported here"
-          },
-          {
-            "location": "services/indexer/src/indexer.ts",
-            "line": 8,
             "symbol": "viem",
             "additionalContext": "imported here"
           },
@@ -7413,19 +7467,19 @@
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 181,
+            "line": 161,
             "symbol": "createHmac(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 182,
+            "line": 162,
             "symbol": "randomUUID(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 360,
+            "line": 339,
             "symbol": "createHmac(",
             "additionalContext": "a node:crypto call"
           },

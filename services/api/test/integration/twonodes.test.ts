@@ -29,6 +29,7 @@ import {
   readRoom,
   resolveOnChain,
   roleOnChain,
+  scanContractEvents,
   snapshot,
   timedFetch,
 } from "@mizuhiki/chain";
@@ -52,6 +53,10 @@ async function recentBefore<T>(until: bigint, get: (from: bigint, to: bigint) =>
   return out;
 }
 
+/** Our contracts' events of one kind, from real logs and from native cross-VM calls alike (ARCHITECTURE 8s). */
+const eventsOf = (address: Address, eventName: string) => async (from: bigint, to: bigint) =>
+  (await scanContractEvents({ contracts: [address], fromBlock: from, toBlock: to, eventName })).events;
+
 async function recent<T>(get: (from: bigint, to: bigint) => Promise<T[]>): Promise<T[]> {
   const head = await pub.getBlockNumber();
   const out: T[] = [];
@@ -72,9 +77,7 @@ describe("two-node reads equal the contracts' own answers", () => {
   });
 
   it("names: owner and card hash, for real names", async () => {
-    const claimed = await recent((from, to) =>
-      pub.getContractEvents({ ...reg, eventName: "NameClaimed", fromBlock: from, toBlock: to }),
-    );
+    const claimed = await recent(eventsOf(reg.address, "NameClaimed"));
     const names = ["aria", "leaf.kettle", ...claimed.map((e) => (e.args as { name?: string }).name ?? "")]
       .filter(Boolean)
       .slice(0, 6);
@@ -88,9 +91,7 @@ describe("two-node reads equal the contracts' own answers", () => {
   }, 300_000);
 
   it("rooms and roles, for real rooms", async () => {
-    const created = await recent((from, to) =>
-      pub.getContractEvents({ ...reg, eventName: "RoomCreated", fromBlock: from, toBlock: to }),
-    );
+    const created = await recent(eventsOf(reg.address, "RoomCreated"));
     expect(created.length).toBeGreaterThan(0);
     for (const e of created.slice(0, 4)) {
       const { roomId, owner } = e.args as { roomId: Hex; owner: Address };
@@ -109,9 +110,7 @@ describe("two-node reads equal the contracts' own answers", () => {
   }, 300_000);
 
   it("capsules, guardians, check-ins and when they open, for real capsules", async () => {
-    const created = await recent((from, to) =>
-      pub.getContractEvents({ ...vault, eventName: "CapsuleCreated", fromBlock: from, toBlock: to }),
-    );
+    const created = await recent(eventsOf(vault.address, "CapsuleCreated"));
     expect(created.length).toBeGreaterThan(0);
     for (const e of created.slice(0, 5)) {
       const { id } = e.args as { id: Hex };
@@ -181,9 +180,7 @@ describe("two-node reads equal the contracts' own answers", () => {
     for (const address of [CONTRACTS.anchorBook, CONTRACTS.v1.anchorBook]) {
       const book = { address, abi: anchorBookAbi } as const;
       const until = address === CONTRACTS.anchorBook ? await pub.getBlockNumber() : CONTRACTS.v1.until;
-      const found = await recentBefore(until, (from, to) =>
-        pub.getContractEvents({ ...book, eventName: "Anchored", fromBlock: from, toBlock: to }),
-      );
+      const found = await recentBefore(until, eventsOf(book.address, "Anchored"));
       if (address === CONTRACTS.v1.anchorBook) expect(found.length).toBeGreaterThan(0);
       for (const e of found.slice(0, 3)) {
         const { contentHash, by } = e.args as { contentHash: Hex; by: Address };

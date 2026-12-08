@@ -389,6 +389,11 @@ URL` (`sdk/2`) for anyone. The post-quantum ante decorators sit before the SDK's
 
 ## 8j. The relay: no EVM window on a user's account (Win plan W3.5)
 
+**Since W7.1 (8s):** the relay and an owner's own send no longer use any EVM window: each action is a
+`MsgCrossVMCall` inside a hybrid-signed native transaction, which the explorer reads as quantum-safe, and the browser
+checks that transaction on both nodes. Everything below about what the relay accepts, its limits and its queue still
+holds; the window upkeep, the EVM receipt and the window opened for an own send are what changed.
+
 Read from our contracts (`contracts/src/*.sol`: no function reads `msg.sender` or `tx.origin`; every owner, actor and
 guardian action carries an ML-DSA-87 signature checked through `pqcVerify`, over a digest binding domain, chain,
 contract, signer, nonce and action; `commit` binds a secret only its maker knows), the EVM window rules
@@ -1130,6 +1135,235 @@ decision about how long a recent check may be reused, which is a security decisi
 Limits of the numbers: CPU slowdown does not slow WebCrypto or work done off the main thread (the passphrase
 key stretching is faster here than on a phone); 4x on an M-series laptop is a mid-range phone only roughly; the local
 server speaks HTTP/1.1 with gzip, a hosted one HTTP/2 with brotli (fewer bytes, one handshake more).
+
+## 8s. Win plan 2: quantum-safe writes, the classical-key break, sealing to any address, contracts that hold money and time (W7)
+
+Why: the second rival study (80 Encrypted Apps projects, `~/qorechain/research/competition/2026-12-08/group-*.md`)
+found four places where a rival does something meaningful that we do not: every on-chain write shown as
+quantum-safe (Agama, Bellaso, Cista, Truebill), a one-click break of the classical half (Tirai, Lockhouse,
+TravelSeal), sealing to any registered address (DeadDrop, Ava, Coffer, Whisper), and a contract, not a promise,
+holding a buyer's money and a recovery's wait (Sealwork, Folio, Symbolon). This section is the technical plan for all
+four. Every fact below was read from the source or run on testnet on 2026-12-08; probe transactions are listed.
+
+### W7.1 Every write quantum-safe on the explorer
+
+**Today.** The relay (8j) sends each owner action as an EVM transaction from its own window. The explorer and
+`get_pq_status` give EVM transactions the tier "classical": the owner's ML-DSA-87 signature is checked inside the
+contract, but the transaction around it is secp256k1 only. A juror who clicks one of our writes sees "classical".
+
+**Facts checked.**
+
+- `MsgCrossVMCall` (`repos/qorechain-core/proto/qorechain/crossvm/v1/tx.proto`, SDK `qorechainTypes.crossvm`) lets a
+  native account call an EVM contract inside a native transaction, executed in that transaction (not queued). The
+  module's keeper is closed source (`x/crossvm/keeper_stub.go`), so behaviour was established on testnet.
+- Probe `019A6365…1FE0` (height 11506370): our dev account called `MizuhikiRegistry.commit` this way. Code 0, gas
+  310,900; `get_pq_status` reads tier `pqc`, one hybrid layer, ML-DSA-87 verified, sign-bytes v2; the contract's
+  state changed (`commitTime` set, read back at that block and not at the one before).
+- A call the contract refuses fails the whole transaction (probe with bad calldata: "execution reverted", nothing
+  committed). So "code 0" means the call ran and did not revert.
+- **The call's EVM logs are served nowhere**: `eth_getLogs` over that block returns nothing for the registry, and the
+  native transaction's events carry only `crossvm_request` (message id, target, sender) and `crossvm_response`
+  (status `executed`). The 2026-11-29 smart-account probe saw the same.
+- The calls can be found: `tx_search` on both nodes' CometBFT RPC with
+  `crossvm_request.target_contract='<contract>'` returns the transaction, and its body holds the exact calldata.
+- Historical state reads work: `eth_call` at an old block height answers with that block's state.
+- `MsgCrossVMCall.funds` cannot reach the EVM ("the evm lane cannot transfer funds; send them separately").
+
+**Design.**
+
+- The relay sends each accepted action as a `MsgCrossVMCall` from the relay account, hybrid-signed by `sendTx`
+  (`packages/chain/src/native.ts`), instead of an EVM transaction. The contracts are unchanged: they never read
+  `msg.sender`, and the owner's ML-DSA-87 signature over the action is checked inside, as today. The relay no longer
+  needs an EVM window at all, so window upkeep (8j) is removed and so is that attack surface.
+- What the relay checks before sending is unchanged (session, signer, contract, function allowlist, canonical
+  encoding, simulation, budgets). Simulation moves to the native simulate endpoint with the same message.
+- The browser's proof that the relay did what was asked (`relaySubmit`) reads the native transaction on two nodes:
+  code 0, exactly one `MsgCrossVMCall`, target = this contract, payload = exactly this calldata, `crossvm_response`
+  status `executed`, and the hybrid layer present. A lying relay is still caught.
+- **Events without logs.** A new `chainEvents(contract, fromHeight, toHeight)` in `packages/chain` returns one list
+  of decoded contract events from two sources: EVM logs (all history before the switch, and any owner's own EVM send)
+  and executed cross-VM calls found by `tx_search` on both nodes. For a cross-VM call it decodes the calldata against
+  the contract's ABI and builds the event the contract would have emitted; every field that the contract takes from
+  its state (block time, room epoch, nonce, ids) is read with `eth_call` at that block, never computed by us. A
+  per-function table maps each write function to its event, with a unit test per function that compares the rebuilt
+  event with the real log from a local Anvil run of the same call.
+- Users: the indexer (`services/indexer/src/indexer.ts:140`), the proof page and certificates (`proof.ts:170`), the
+  on-chain page (`onchain.ts:220`), the rooms record on `/judge` (`roomsRecord.ts:99`), `pnpm verify`.
+- An owner's own send (`sendOwnOnce`, the fallback when the relay does not deliver) also becomes a hybrid
+  `MsgCrossVMCall` from the owner's own account: no EVM window, so the "a classical key could use the window first"
+  risk in that dialog goes away, and so does the dialog's warning.
+- On-chain page and README: each write links to the explorer with its tier; `/onchain` counts writes by tier.
+
+**Tests.** Unit: calldata-to-event for every write function against Anvil logs; relay message building; the
+browser's receipt check (wrong target, wrong payload, refused call, missing hybrid layer). Integration: relay end to
+end against a testnet persona. Live: a full journey whose every write reads tier `pqc` on `get_pq_status`. Drill:
+re-run all phases; a stolen classical key of the relay cannot send a cross-VM call (native lane requires ML-DSA).
+
+### W7.2 Break the classical key, in one click (extends `/judge` section 3)
+
+**Facts checked.** QoreSeal's default envelope is hybrid (`repos/qoreseal/spec/qoreseal-v1.md` §2, §5.2;
+`packages/ts/src/kem.ts` `hybridSharedSecret`: SHA3-256 over the ML-KEM-1024 and X25519 shared secrets); opening
+needs both halves (`envelope.ts` `open`, a missing half gives `DECRYPTION_FAILED`). Our `seal` always uses hybrid
+(`packages/core/src/seal.ts:37`). A native transaction needs the ML-DSA-87 layer (drill record, 136 of 136 refused).
+
+**Already built** (W1.1c, `apps/web/src/judge/ThiefSection.tsx`, `thief.ts`): `/judge` section 3 publishes the
+classical signing key of a throwaway account (`public/evidence/stolen-key.json`) and lets anyone spend with it live;
+the chain refuses (pqc codes 20 and 21, no EVM window). What is missing is the other half of the promise: that the
+stolen classical key cannot open what was sealed.
+
+**Design.** A new step in the same section, "Open its mail with the stolen key", on the same throwaway account:
+
+1. The account gets a sealing key and card like any Mizuhiki account; its X25519 secret (the classical half of its
+   sealing key, what a quantum computer would recover from the public key) is added to the published file. Its
+   ML-KEM-1024 and ML-DSA-87 secrets are never published.
+2. "Seal a line to it": the visitor writes a line; it is sealed in their browser exactly as every Mizuhiki message
+   is, and, for comparison, also with the strongest pre-quantum design (X25519 + AES-256-GCM).
+3. "Break the classical key": with the published X25519 secret the page opens the classical copy (shown in full) and
+   runs QoreSeal's own `open` on the Mizuhiki envelope with that secret and a stand-in for the missing half: it is
+   refused, and the page shows QoreSeal's error and the one-line reason (the ML-KEM-1024 half is still needed).
+4. "Harvest now": the same is run on a real envelope our server stored for that account earlier (fetched as any
+   outsider can), to show that recorded traffic stays closed.
+5. "Check it yourself": the envelope bytes and `tools/qday-check.mjs`, a script that repeats step 3 outside our page.
+   The step's result joins the section's verdict list, and `/judge`'s summary line counts it.
+
+**Tests.** Unit: classical copy opens, hybrid envelope refuses with the classical half only, opens with both. e2e on
+the live site: the three buttons, the refusal texts, balance unchanged, zero console errors, phone and desktop.
+
+### W7.3 Seal to any QoreChain address
+
+**Facts checked.** Any account can register an ML-KEM-1024 key (`MsgRegisterKEMKey`, algorithm 2, needs its
+ML-DSA key; no proof of possession of the KEM secret). It is read with `/qorechain.pqc.v1.Query/KEMKey` (we read it
+this way on two nodes, `packages/chain/src/recipients.ts:45`). Our send path today needs a Mizuhiki card (for the
+X25519 half) and refuses without one (`apps/web/src/lib/send.ts:111`). QoreSeal also defines an ML-KEM-only mode,
+chosen explicitly by the sender. QoreX exposes no open or decrypt call to pages (`qorechain-docs/docs/qorex/
+dapp-integration.md:28`; wallet adapter refuses KEM messages), so an envelope for a QoreX user cannot be opened inside
+QoreX today. Found on the way: the card hash stored on the registry is not compared when sending.
+
+**Design.**
+
+- **Send.** The send box, `@mizuhiki/send`, the CLI and the embed accept a `qor1…` or `0x…` address as well as
+  `@name`. For an address the browser reads its ML-DSA and ML-KEM keys on two nodes at one block (possession of the
+  ML-DSA key proven, algorithm 2). If the address has a Mizuhiki card that matches the chain, the envelope is hybrid
+  as today; if not, it is sealed in QoreSeal's ML-KEM-only mode to the on-chain key, and the screen says so in one
+  line ("quantum-safe, sealed to the key this address registered on QoreChain"). No key on chain: refused with how
+  the recipient can register one. Proof of work and limits as for a drop.
+- **Delivery.** Stored like a drop, listed under the recipient address (ciphertext metadata only).
+  `/open` lets the address holder sign in with any wallet that proves the address (QoreX, Keplr, Leap or a
+  Mizuhiki account; SIWQ with the registered ML-DSA key), lists what is waiting, and offers each as a standard
+  QoreSeal v1 envelope file. Opening happens wherever the matching KEM secret lives: in Mizuhiki for a Mizuhiki
+  account (also for an account whose keys were made with QoreSeal's standard derivation from its phrase, imported by
+  the holder), or in any QoreSeal app. Nothing is ever opened on our server.
+- **The other direction.** "Open a sealed file" in the inbox takes any QoreSeal v1 envelope sealed to the owner's key
+  by another app (hybrid or ML-KEM-only) and opens it locally.
+- **Fix found on the way.** The sender compares the card's hash with the hash recorded on the registry for that
+  address and refuses a mismatch (today a stale card could only downgrade to ML-KEM strength, spec §7, but the check
+  costs one read).
+- **Honest limit, shown on `/open`:** a QoreX user can collect and download the envelope, but cannot open it inside
+  QoreX until QoreX offers an open call; we will file that request with the QoreChain team (Prateek posts).
+
+**Tests.** Unit: address parsing, ML-KEM-only seal and open with the standard library, mismatch refusals (no key, key
+not proven, wrong algorithm, card hash mismatch). Integration: drop to an address, list and fetch after SIWQ, nothing
+listed without it. e2e: a Mizuhiki account receives from an address-only send; a fresh testnet account registered
+with the SDK (not Mizuhiki) receives a sealed message, downloads it and opens it with the QoreSeal library in Node;
+an envelope made by the QoreSeal library opens in our inbox.
+
+### W7.4 Shop money held by a contract
+
+**Facts checked.**
+
+- Payments today are native `MsgSend` to the seller with memo `mzk:ord:<ref>`; refunds are a seller's `MsgSend` back
+  with `-r` and are not enforced (8b; `apps/web/src/shop/engine.ts:444`, `services/api/src/routes/shop.ts:1042`).
+- A bank send to a contract address is credited to it inside the EVM at 1 uqor = 10^12 wei (probes `A5C0F45B…`,
+  `915DFF2C…`). fUSD's bank coin (`erc20:0x9714…63CA`) and its ERC-20 balance are two separate ledgers (bank send of
+  1 unit left `balanceOf` at 0); `MsgConvertCoin` with another address as receiver credits that address's ERC-20
+  balance (probe `70ACEBB9…`, gas 450,149). `MsgCrossVMCall` cannot carry funds.
+- CosmWasm cannot be used: code upload is "Nobody" on testnet (`/cosmwasm/wasm/v1/codes/params`).
+
+**Design: `ShopEscrow` (Solidity, same `PqAuth` base, deployed beside the other three).**
+
+- **Pay.** One hybrid-signed native transaction from the buyer: `MsgSend` of QOR to the escrow (or `MsgConvertCoin`
+  of fUSD with the escrow as receiver) plus `MsgCrossVMCall` to `deposit(ref, seller, token, amount, deliverBy,
+refundUntil, guaranteed, refundTo, buyerSecretHash, deliverer)`. The contract counts what it holds per token
+  (`accounted`) and accepts the deposit only if its balance rose by at least `amount` above that; both messages are
+  in one transaction, so nobody can come between them. All terms come from the seller's signed product record and
+  the order request and are recomputed by every reader. The memo stays `mzk:ord:<ref>` so the order flow, the
+  indexer's linking and `paidOnChain` keep working (`paidOnChain` gains the escrow form: send to the escrow, deposit
+  call with this ref, seller and amount, same transaction, code 0).
+- **Deliver.** The deliverer (seller device or the named delivery agent) records `delivered(ref, deliveryHash)`,
+  ML-DSA-signed by the seller or that agent, relayed as in W7.1. The hash is of the sealed delivery envelope, so a
+  later dispute can show what was sent.
+- **Refund.** The seller can refund any amount up to what is held, any time before release (ML-DSA-signed). The
+  buyer can take the whole deposit back with the secret their device kept at checkout (`buyerSecretHash`, like the
+  review secret): if nothing was recorded as delivered by `deliverBy`, or at any time before `refundUntil` when the
+  seller chose "guaranteed refund" for the product. Money only ever goes to `refundTo`, so revealing the secret on
+  chain gives nobody else anything.
+- **Release.** After delivery and after `refundUntil`, anyone may call `release(ref)` and the seller is paid (QOR as
+  native value; fUSD as its ERC-20, which the seller's next transaction from Mizuhiki converts back to the bank coin
+  with `MsgConvertERC20`; the wallet shows both forms as one fUSD balance until then). The seller's device and the
+  delivery agent call it when due; the relay carries it on the "unsigned" budget.
+- **Commissions** hold the deposit (`ref`) and the rest (`ref-2`) as two escrow entries; **tips** go straight to the
+  seller as today (no promise to keep); **calls** release after the booked time plus `refundUntil`.
+- **Who can pay into escrow.** The Mizuhiki wallet, QoreX, Keplr and Leap all sign native transactions; whether
+  QoreX and Keplr show and sign a transaction holding `MsgCrossVMCall` and `MsgConvertCoin` is NOT VERIFIED and is
+  checked first, on the real extensions. A payer who sends by hand (any wallet, memo) cannot call the contract: that
+  path stays a direct payment and the checkout says so ("paid straight to the seller: refunds are the seller's
+  promise"). The product editor chooses: escrow for every wallet that can, or direct only.
+- **Screens.** Product page and checkout: "Your payment is held by a contract until delivery" with the terms; receipt:
+  held, delivered, refundable until, released, with explorer links; buyer "Get my money back" when the contract
+  allows it, greyed with the reason when not; seller Sales: held, due for release, refund.
+- **Fixed on the way** (found in the map of the shop): a late payment after an order expired could double-book a
+  call slot; a split payment is shown as accepted but delivery refuses it; a discount code at its last use can fail
+  the delivery agent's check by counting the order itself; a refund can exceed what was paid.
+
+**Tests.** Foundry: every path (deposit accounting with QOR and ERC-20, front-running attempts, double deposit,
+deliver by the wrong key, refund by seller, buyer refund before and after `deliverBy` and `refundUntil`, release
+timing, re-entrancy, commission pairs), fuzz on amounts and times, invariant "held = sum of open entries". Live
+contract tests with real ML-DSA signatures. Integration and e2e: buy, deliver, release; buy, no delivery, buyer
+refund; guaranteed refund; seller partial refund; commission; manual path unchanged. QCAI audit on `ShopEscrow`.
+
+### W7.5 The spare key's wait kept by a contract
+
+**Today.** The 48-hour wait and the owner's cancel are a timestamp in our database; the server releases the pieces
+when it passes (8d; `services/api/src/routes/recovery.ts:715`, `:855`). `THREAT_MODEL.md:42` says a dishonest server
+could release early or hide the alarm.
+
+**Design: `RecoveryVault` (Solidity, `PqAuth`).**
+
+- `open(owner, attemptId, oneTimeKeyHash)`: unsigned, made when a new device starts recovery (the one-time key's hash
+  binds the attempt to that device).
+- `approve(attemptId, contact)`: ML-DSA-signed by a contact after comparing the six words; counted against the
+  threshold the owner set on chain (`setContacts(owner, contactsHash, threshold)`, owner-signed, changed whenever the
+  pieces are re-split). When approvals reach the threshold the wait starts at block time.
+- `veto(attemptId)`: ML-DSA-signed by the owner, any time before release ("It wasn't me").
+- `finalize(attemptId)`: anyone, after 48 hours, if not vetoed.
+- **The piece moves only after the chain says so.** A contact's device approves on chain at once, and seals its piece
+  to the one-time key only after it reads `Released` for that attempt on two nodes (the CapsuleVault pattern,
+  `apps/web/src/capsules/engine.ts:666`). Our server can no longer hand pieces over early or hide a veto: it never
+  holds a piece that is not already released on chain. The contact is reminded by web push at release time and the
+  app finishes the hand-over on its next open; the requester sees each piece arrive.
+- **Test recovery** keeps its no-wait path (owner signed in, nothing released to anyone else) and never touches the
+  vault.
+- **Honest limit, on screen:** recovery now needs each contact to come back once after the wait (or keep the app open);
+  that is the price of the server no longer being trusted with the timing.
+
+**Tests.** Foundry: threshold counting, a contact approving twice, a removed contact, veto before and after the
+threshold, finalize early, finalize after veto, a re-split during an attempt. Integration and e2e: a real recovery
+with three contacts in separate contexts and a shortened wait on a local chain stand-in; the live contract with the
+full 48 hours is PENDING by design, as today.
+
+### Order and gates
+
+W7.1 first (every later contract write rides on it), then W7.4 and W7.5 (new contracts, one deploy, one QCAI run),
+then W7.3, then W7.2 (it shows the others off). Each item runs the engineering loop; contracts get Foundry with fuzz
+and invariants, live tests with real ML-DSA signatures, the security review and QCAI before the live site moves; the
+Q-Day Drill is re-run after W7.1 and after the deploy; CBOM, `pnpm verify`, README, `/judge`, tour and the fest text
+are updated last.
+
+### Probe transactions (testnet, 2026-12-08)
+
+`019A6365…1FE0` cross-VM call, tier pqc; bad-calldata and funds-carrying cross-VM calls refused in simulation;
+`A5C0F45B…` and `915DFF2C…` bank sends to a contract and a fresh address (10^12 wei per uqor); `DDAE7476…` bank
+send of fUSD (ERC-20 balance unchanged); `70ACEBB9…` `MsgConvertCoin` to another address (ERC-20 balance 1).
 
 ## 9. Sources behind the facts used here
 

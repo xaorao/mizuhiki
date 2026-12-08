@@ -2,12 +2,12 @@
  * The relay (ARCHITECTURE 8j), as an owner meets it when it cannot send. Mizuhiki's relay normally sends every
  * contract action; here its answer is replaced with "today's limit is reached", the way it would arrive. The owner is
  * asked before anything is sent from their own account: "Not now" sends nothing at all, "Send it myself" sends that one
- * step through a one-action window that is used up straight after. Source of truth: AnchorBook, the account's window
- * and balance, read from QoreChain.
+ * step as a hybrid-signed native transaction from the owner's account, with no window opened (ARCHITECTURE 8s). Source
+ * of truth: AnchorBook, the transaction read on both nodes, the account's window and balance, read from QoreChain.
  */
 import { createHash, randomBytes } from "node:crypto";
 import type { Page } from "@playwright/test";
-import { DENOMS, anchorTx, balanceOf, publicClient, readAnchor, readWindow } from "@mizuhiki/chain";
+import { DENOMS, anchorTx, balanceOf, readAnchor, readCrossVmTx, readWindow } from "@mizuhiki/chain";
 import { test, expect } from "./fixtures";
 import { ensureOwner, restoreInBrowser } from "./owner";
 
@@ -103,9 +103,10 @@ test("relay: when it cannot send, the owner is asked; no sends nothing, yes send
   if (!a) throw new Error("no anchor");
   const tx = await anchorTx(a);
   if (!tx) throw new Error("no anchor transaction");
-  expect((await publicClient().getTransactionReceipt({ hash: tx })).from.toLowerCase()).toBe(owner.evm.toLowerCase());
+  // Sent from the owner's own account as a hybrid-signed native transaction carrying the call: no window opened.
+  const sent = await readCrossVmTx(tx);
+  expect(sent).toMatchObject({ code: 0, sender: owner.address, hybridLayers: 1 });
   const w2 = await readWindow(owner.address);
-  expect(w2.maxTxs).toBe(1n);
   expect(!w2.live || w2.remainingTxs === 0n).toBe(true);
   const paid = before - (await balanceOf(owner.address, DENOMS.QOR.denom));
   expect(paid).toBeGreaterThan(0n);

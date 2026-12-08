@@ -452,7 +452,7 @@ export async function arm(
   confirmed: string[],
   prior: Signed<CapsulePlan> | null,
   onStep: (s: ArmStep) => void,
-): Promise<Hex> {
+): Promise<string> {
   const problems = armProblems(d, confirmed, prior !== null);
   if (problems.length) throw new Error(problems[0]);
   // A new capsule's id must start with its owner's address (CapsuleVault BadId); a draft made before that rule
@@ -566,7 +566,7 @@ export async function arm(
  * post-quantum service is silent, the outage is recorded on CapsuleVault (which checks for itself), so no capsule can
  * open until a day after the service answers again, and the owner is told so.
  */
-async function safetyAction(a: Pick<Account, "owner">, act: () => Promise<Hex>): Promise<Hex> {
+async function safetyAction(a: Pick<Account, "owner">, act: () => Promise<string>): Promise<string> {
   try {
     return await act();
   } catch (e) {
@@ -579,7 +579,7 @@ async function safetyAction(a: Pick<Account, "owner">, act: () => Promise<Hex>):
   }
 }
 
-export async function checkIn(a: Account): Promise<Hex> {
+export async function checkIn(a: Account): Promise<string> {
   const [last, now] = await Promise.all([lastCheckInOf(a.owner.evm), chainNow()]);
   if (last > 0n && now - last < 3600n)
     throw new Error(
@@ -589,7 +589,7 @@ export async function checkIn(a: Account): Promise<Hex> {
 }
 export const reject = (a: Account, id: string) => safetyAction(a, () => rejectCapsuleRequest(a.owner, hexId(id)));
 export const approveNow = (a: Account, id: string) => safetyAction(a, () => releaseCapsuleNow(a.owner, hexId(id)));
-export async function cancel(a: Tokened, id: string): Promise<Hex> {
+export async function cancel(a: Tokened, id: string): Promise<string> {
   const tx = await safetyAction(a, () => cancelCapsuleOnChain(a.owner, hexId(id)));
   await api.post(`/owner/capsules/${id}/cancelled`, {}, T(a));
   return tx;

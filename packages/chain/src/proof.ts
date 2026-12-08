@@ -5,6 +5,7 @@
  * valid and are read alongside: in the first release's AnchorBook, and in the registries from before AnchorBook
  * existed. Everything a certificate shows is read from chain here: the records and the transactions that wrote them.
  */
+import { contractEvents } from "./xvmEvents";
 import { getAddress, hexToBigInt, hexToString, keccak256, parseAbi, type Address, type Hex } from "viem";
 import { parseAddress } from "@qorechain/qoresign";
 import { anchorBookAbi } from "./abi";
@@ -162,24 +163,30 @@ export async function readAnchorBy(sha256Hex: string, account: Address): Promise
   return mine[0] ?? null;
 }
 
-/** The transaction that wrote an anchor: its Anchored log, in the anchor's own block and contract. */
-export async function anchorTx(a: AnchorRecord): Promise<Hex | null> {
-  const where = { args: { contentHash: a.contentHash, by: a.by }, fromBlock: a.blockNumber, toBlock: a.blockNumber };
-  const logs =
-    a.contract === "book"
-      ? await publicClient().getContractEvents({
-          address: a.address,
-          abi: anchorBookAbi,
-          eventName: "Anchored",
-          ...where,
-        })
-      : await publicClient().getContractEvents({
-          address: a.address,
-          abi: REGISTRY_ANCHORED,
-          eventName: "Anchored",
-          ...where,
-        });
-  return logs[0]?.transactionHash ?? null;
+/**
+ * The transaction that wrote an anchor: its Anchored event, in the anchor's own block and contract. A real EVM log for
+ * older anchors, the native transaction for a cross-VM call (ARCHITECTURE 8s).
+ */
+export async function anchorTx(a: AnchorRecord): Promise<string | null> {
+  if (a.contract !== "book") {
+    const logs = await publicClient().getContractEvents({
+      address: a.address,
+      abi: REGISTRY_ANCHORED,
+      eventName: "Anchored",
+      args: { contentHash: a.contentHash, by: a.by },
+      fromBlock: a.blockNumber,
+      toBlock: a.blockNumber,
+    });
+    return logs[0]?.transactionHash ?? null;
+  }
+  const events = await contractEvents({
+    contracts: [a.address],
+    fromBlock: a.blockNumber,
+    toBlock: a.blockNumber,
+    eventName: "Anchored",
+    args: { contentHash: a.contentHash, by: a.by },
+  });
+  return events[0]?.transactionHash ?? null;
 }
 
 /**
@@ -191,7 +198,7 @@ export async function anchorDocument(
   sha256Hex: string,
   kind: AnchorKind,
   onStep?: (step: "sign" | "send") => void,
-): Promise<{ record: AnchorRecord; txHash: Hex | null; fresh: boolean }> {
+): Promise<{ record: AnchorRecord; txHash: string | null; fresh: boolean }> {
   const existing = await readAnchorBy(sha256Hex, owner.evm);
   if (existing) return { record: existing, txHash: await anchorTx(existing), fresh: false };
   const contentHash = toContentHash(sha256Hex);

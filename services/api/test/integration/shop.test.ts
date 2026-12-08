@@ -636,9 +636,11 @@ describe("shop: Instant delivery by the helper", () => {
 });
 
 describe("shop: protections", () => {
-  it("one network address can hold only three unpaid orders with a seller", async () => {
+  it("one network address can hold only three unpaid orders of a scarce product with a seller", async () => {
+    // Limited stock: unpaid orders hold units others cannot buy, so one network address may hold only three. (An
+    // order that holds nothing scarce is not limited, so buyers sharing an address never block each other.)
     const p = await publishProduct(
-      { slug: "hold-test" },
+      { slug: "hold-test", limits: { maxSales: 50, quantity: false, showSales: false } },
       { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "x" }] }] },
     );
     const codes: number[] = [];

@@ -5,16 +5,14 @@
  * transfer.recipient event (memos are not searchable), reads the memo from the
  * transaction body, and links it. Both are checkpointed and idempotent.
  */
-import { decodeEventLog, type Log } from "viem";
 import { and, eq, like, sql } from "drizzle-orm";
 import {
   CONTRACTS,
-  anchorBookAbi,
-  capsuleVaultAbi,
   latestBlock,
-  mizuhikiRegistryAbi,
   publicClient,
+  scanContractEvents,
   searchTxs,
+  type ContractEvent,
   type TxResponse,
 } from "@mizuhiki/chain";
 import { parseMemo } from "@mizuhiki/core";
@@ -22,6 +20,11 @@ import { addressFromBytes } from "@qorechain/qoresign";
 import { capsules, chainEvents, indexCheckpoints, names, pages, payments, type Db } from "@mizuhiki/db";
 
 export const LOG_CHUNK = 5_000n;
+/**
+ * Blocks asked of the event reader at once. It splits its EVM log reads into LOG_CHUNK pieces itself, while the search
+ * for native cross-VM calls covers the whole span in one paged query, so a wide span costs one search, not one a chunk.
+ */
+const SCAN_SPAN = 200_000n;
 const CONFIRMATIONS = 1n;
 
 async function getCheckpoint(db: Db, stream: string): Promise<string | undefined> {
@@ -136,48 +139,46 @@ export async function indexLogs(db: Db, opts: { maxChunks?: number } = {}): Prom
   let cursor = from;
   let chunks = 0;
   while (cursor <= head && chunks < (opts.maxChunks ?? 20)) {
-    const to = cursor + LOG_CHUNK - 1n > head ? head : cursor + LOG_CHUNK - 1n;
-    const logs = await pub.getLogs({ address: contracts, fromBlock: cursor, toBlock: to });
-    await db.transaction(async (tx) => {
-      for (const log of logs) await ingest(tx as unknown as Db, log);
-      await setCheckpoint(tx as unknown as Db, stream, to.toString());
+    const to = cursor + SCAN_SPAN - 1n > head ? head : cursor + SCAN_SPAN - 1n;
+    // Real EVM logs and the events of native cross-VM calls, rebuilt from their call data and the chain's state at
+    // that block (ARCHITECTURE 8s), in chain order. Only as far as both nodes have indexed: the rest waits for the
+    // next pass. Two nodes must agree; a lone node is refused here (there is nobody to ask), and the pass is retried.
+    const { events, scannedTo } = await scanContractEvents({
+      contracts,
+      fromBlock: cursor,
+      toBlock: to,
+      sources: { oneNode: "never" },
     });
+    await db.transaction(async (tx) => {
+      for (const ev of events) await ingest(tx as unknown as Db, ev);
+      await setCheckpoint(tx as unknown as Db, stream, scannedTo.toString());
+    });
+    if (scannedTo < to) {
+      cursor = scannedTo + 1n;
+      break;
+    }
     cursor = to + 1n;
     chunks++;
   }
   return cursor - 1n;
 }
 
-function abiOf(address: string) {
-  const a = address.toLowerCase();
-  if (a === CONTRACTS.registry.toLowerCase()) return mizuhikiRegistryAbi;
-  if (a === CONTRACTS.anchorBook.toLowerCase()) return anchorBookAbi;
-  return capsuleVaultAbi;
-}
-
-async function ingest(db: Db, log: Log): Promise<void> {
-  let decoded: { eventName: string; args: unknown };
-  try {
-    decoded = decodeEventLog({ abi: abiOf(log.address), data: log.data, topics: log.topics });
-  } catch {
-    return; // not one of our events
-  }
-  if (log.transactionHash === null || log.logIndex === null || log.blockNumber === null) return;
-  const args = jsonSafe(decoded.args) as Record<string, unknown>;
+async function ingest(db: Db, ev: ContractEvent): Promise<void> {
+  const args = jsonSafe(ev.args) as Record<string, unknown>;
   const inserted = await db
     .insert(chainEvents)
     .values({
-      contract: log.address,
-      txHash: log.transactionHash,
-      logIndex: log.logIndex,
-      block: log.blockNumber,
-      event: decoded.eventName,
+      contract: ev.address,
+      txHash: ev.transactionHash,
+      logIndex: ev.logIndex,
+      block: ev.blockNumber,
+      event: ev.eventName,
       args,
     })
     .onConflictDoNothing()
     .returning({ tx: chainEvents.txHash });
   if (inserted.length > 0)
-    await materialise(db, { event: decoded.eventName, args, txHash: log.transactionHash, block: log.blockNumber });
+    await materialise(db, { event: ev.eventName, args, txHash: ev.transactionHash, block: ev.blockNumber });
 }
 
 interface MsgSendJson {

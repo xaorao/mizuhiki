@@ -6,7 +6,7 @@
  * has since removed. So when the owner removes one, their device writes a note on QoreChain (notes.ts, scope
  * "page-floor") holding the version of the page published without it; senders refuse a page older than the highest.
  */
-import { hexToBigInt, toHex, type Hex } from "viem";
+import { hexToBigInt, toHex } from "viem";
 import { addNote, readNotes, type Note } from "./notes";
 import type { ReadOpts } from "./nodes";
 import type { Owner } from "./submit";
@@ -22,7 +22,7 @@ export async function pageFloor(owner: string, opts: ReadOpts = {}): Promise<{ v
 }
 
 /** Record a new floor after the owner published page `version` without a removed reader. Nothing is sent if it holds. */
-export async function raisePageFloor(owner: Owner, version: number): Promise<Hex | null> {
+export async function raisePageFloor(owner: Owner, version: number): Promise<string | null> {
   if (version <= (await pageFloor(owner.evm)).version) return null;
   return addNote(owner, PAGE_FLOOR_SCOPE, toHex(BigInt(version), { size: 32 }));
 }

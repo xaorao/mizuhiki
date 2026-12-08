@@ -3,11 +3,11 @@
  * transactions, a transaction's ML-DSA-87 layer checked against the signer's registered key, and the most
  * recent activity on our contracts. Nothing here comes from our own database.
  */
+import { scanContractEvents, type ContractEvent } from "./xvmEvents";
 import { keyFingerprint as fingerprint } from "@mizuhiki/core";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex } from "@noble/hashes/utils.js";
-import { decodeEventLog, keccak256, type Address, type Hex, type Log } from "viem";
-import { anchorBookAbi, capsuleVaultAbi, mizuhikiRegistryAbi } from "./abi";
+import { keccak256, type Address, type Hex } from "viem";
 import { chainRest, NETWORK } from "./config";
 import { CONTRACTS } from "./deployment";
 import { publicClient } from "./evm";
@@ -146,7 +146,10 @@ export interface Activity {
   event: string;
   contract: ContractKey;
   block: bigint;
-  txHash: Hex;
+  /** 0x… for an EVM transaction; 64 hex for a native one carrying a cross-VM call. */
+  txHash: string;
+  /** "native": a hybrid-signed native transaction (quantum-safe); "evm": an EVM transaction. */
+  lane: "native" | "evm";
   /** Only public fields: a claimed name, the account, a fingerprint or id, never content. */
   name?: string;
   account?: Address;
@@ -171,28 +174,22 @@ const KIND: Record<string, ActivityKind> = {
 const KINDS = [...new Set(Object.values(KIND))];
 const CHUNK = 5_000n;
 
-function decode(log: Log): Activity | undefined {
-  const a = log.address.toLowerCase();
+function decode(ev: ContractEvent): Activity | undefined {
+  const a = ev.address.toLowerCase();
   const contract: ContractKey =
     a === CONTRACTS.registry.toLowerCase() ? "registry" : a === CONTRACTS.vault.toLowerCase() ? "vault" : "anchorBook";
-  const abi = contract === "registry" ? mizuhikiRegistryAbi : contract === "vault" ? capsuleVaultAbi : anchorBookAbi;
-  let d: { eventName: string; args: unknown };
-  try {
-    d = decodeEventLog({ abi, data: log.data, topics: log.topics });
-  } catch {
-    return undefined;
-  }
-  const kind = KIND[d.eventName];
-  if (!kind || log.transactionHash === null || log.blockNumber === null) return undefined;
-  const args = d.args as Record<string, unknown>;
+  const kind = KIND[ev.eventName];
+  if (!kind) return undefined;
+  const args = ev.args;
   const account = (args.owner ?? args.by ?? args.guardian) as Address | undefined;
   const ref = (args.contentHash ?? args.roomId ?? args.id) as Hex | undefined;
   return {
     kind,
-    event: d.eventName,
+    event: ev.eventName,
     contract,
-    block: log.blockNumber,
-    txHash: log.transactionHash,
+    block: ev.blockNumber,
+    txHash: ev.transactionHash,
+    lane: ev.lane,
     ...(typeof args.name === "string" ? { name: args.name } : {}),
     ...(account ? { account } : {}),
     ...(ref ? { ref } : {}),
@@ -217,13 +214,14 @@ export async function recentActivity(o: { perKind?: number; maxChunks?: number }
   let chunks = 0;
   while (to >= floor && chunks < (o.maxChunks ?? 12) && KINDS.some((k) => (found.get(k)?.length ?? 0) < per)) {
     const from = to - CHUNK + 1n > floor ? to - CHUNK + 1n : floor;
-    const logs = await pub.getLogs({
-      address: [CONTRACTS.registry, CONTRACTS.vault, CONTRACTS.anchorBook],
+    // Real logs and the events of native cross-VM calls (ARCHITECTURE 8s), in chain order.
+    const { events } = await scanContractEvents({
+      contracts: [CONTRACTS.registry, CONTRACTS.vault, CONTRACTS.anchorBook],
       fromBlock: from,
       toBlock: to,
     });
-    for (const log of [...logs].reverse()) {
-      const a = decode(log);
+    for (const ev of [...events].reverse()) {
+      const a = decode(ev);
       const list = a ? found.get(a.kind) : undefined;
       if (a && list && list.length < per) list.push(a);
     }

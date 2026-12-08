@@ -73,8 +73,10 @@ test("proof: anchor a document, certificate from chain, match and no match, anch
       new RegExp(`recorded by QoreChain in block ${a ? Number(a.blockNumber).toLocaleString("en-US") : "x"}$`),
     ),
   ).toBeVisible();
-  const tx = p.getByRole("link", { name: /^0x[0-9a-f]{16}/ });
-  await expect(tx).toHaveAttribute("href", /\/tx\/0x[0-9a-f]{64}\?network=testnet$/);
+  // A quantum-safe native transaction (ARCHITECTURE 8s), named as such beside its link.
+  const tx = p.getByRole("link", { name: /^[0-9A-F]{16}/ });
+  await expect(tx).toHaveAttribute("href", /\/tx\/[0-9A-F]{64}\?network=testnet$/);
+  await expect(p.getByText(/quantum-safe transaction/).first()).toBeVisible();
   // no content anywhere on the page
   expect(await p.content()).not.toContain("Signed services agreement");
   expect(await p.content()).not.toContain("Kinari x Leaf");

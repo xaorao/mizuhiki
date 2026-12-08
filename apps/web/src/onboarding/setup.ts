@@ -51,8 +51,8 @@ export const SETUP_STEPS: { id: SetupStep; title: string; detail: string }[] = [
 ];
 
 /**
- * Enough for the whole setup and for sending the name claim from the account itself (a window and one EVM action),
- * in uqor: the claim must never depend on the relay for lack of funds (ARCHITECTURE 8l).
+ * Enough for the whole setup and for sending the name claim from the account itself (one native transaction carrying
+ * the call, ARCHITECTURE 8s), in uqor: the claim must never depend on the relay for lack of funds (ARCHITECTURE 8l).
  */
 export const MIN_SETUP_UQOR = 300_000n;
 

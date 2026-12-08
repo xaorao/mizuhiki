@@ -18,6 +18,8 @@ import { NETWORK, chainRest } from "./config";
 import { ChainError, explainRefusal } from "./errors";
 import { accountInfo, timedFetch, waitForTx, type RestOpts, type TxResponse } from "./rest";
 import { noteWriteBlock } from "./nodes";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex } from "@noble/hashes/utils.js";
 
 export interface EncodedMsg {
   typeUrl: string;
@@ -107,7 +109,16 @@ export interface SendOpts extends RestOpts {
    * transaction to provision at least the gas limit its key signed, which a simulation does not account for.
    */
   minGas?: bigint;
+  /** A fixed gas limit: the simulation is skipped and exactly this is provisioned (tests of a starved transaction). */
+  gas?: bigint;
   onStage?: (stage: "simulating" | "signing" | "submitted" | "confirmed", txHash?: string) => void;
+  /**
+   * Called with the hash of each signed transaction just before it is broadcast (64 upper-case hex). A broadcast whose
+   * answer is lost may still have been taken; with the hash the caller can look it up instead of guessing.
+   */
+  onSigned?: (txHash: string) => void;
+  /** How long to wait for the transaction to be included after the node took it (default 60 s). */
+  timeoutMs?: number;
 }
 
 export function sendTx(signer: Signer, messages: EncodedMsg[], memo = "", o: SendOpts = {}): Promise<SendResult> {
@@ -140,27 +151,34 @@ export function sendTx(signer: Signer, messages: EncodedMsg[], memo = "", o: Sen
       }).txBytes;
     o.onStage?.("simulating");
     let gasLimit: bigint;
-    try {
-      const simulated = (await simulateTx({ rest, fetch: timedFetch, txBytes: sign(400_000n, version) }))
-        .suggestedGasLimit;
-      gasLimit = o.minGas !== undefined && o.minGas > simulated ? o.minGas : simulated;
-    } catch (e) {
-      const d = (e as { details?: { codespace?: string; code?: number; log?: string } }).details;
-      const r = explainRefusal(d?.codespace ?? "", d?.code ?? 0, d?.log ?? String(e));
-      throw new ChainError(r.code === "REFUSED" ? "SIMULATION_FAILED" : r.code, r.message, {
-        detail: d?.log ?? String(e),
-      });
+    if (o.gas !== undefined) gasLimit = o.gas;
+    else {
+      try {
+        const simulated = (await simulateTx({ rest, fetch: timedFetch, txBytes: sign(400_000n, version) }))
+          .suggestedGasLimit;
+        gasLimit = o.minGas !== undefined && o.minGas > simulated ? o.minGas : simulated;
+      } catch (e) {
+        const d = (e as { details?: { codespace?: string; code?: number; log?: string } }).details;
+        const r = explainRefusal(d?.codespace ?? "", d?.code ?? 0, d?.log ?? String(e));
+        throw new ChainError(r.code === "REFUSED" ? "SIMULATION_FAILED" : r.code, r.message, {
+          detail: d?.log ?? String(e),
+        });
+      }
     }
     o.onStage?.("signing");
+    const signed = (txBytes: Uint8Array) => {
+      o.onSigned?.(bytesToHex(sha256(txBytes)).toUpperCase());
+      return txBytes;
+    };
     const res =
       mode === "hybrid"
         ? await submitWithSignBytesFallback({
             rest,
             chainId: NETWORK.chainId,
             signBytesVersion: version,
-            sign: (v) => sign(gasLimit, v),
+            sign: (v) => signed(sign(gasLimit, v)),
           })
-        : await broadcastTx({ rest, txBytes: sign(gasLimit, version) });
+        : await broadcastTx({ rest, txBytes: signed(sign(gasLimit, version)) });
     if (res.code !== 0) {
       const r = explainRefusal(res.codespace, res.code, res.log);
       throw new ChainError(r.code, r.message, { detail: res.log });

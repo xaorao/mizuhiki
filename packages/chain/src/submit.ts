@@ -2,16 +2,17 @@
  * Every contract write the product makes goes through `submitCall`. With a relay configured (the web app), the call
  * is signed here and sent by Mizuhiki's relay account, so the owner's account never holds an EVM window (ARCHITECTURE
  * 8j). When the relay answers that it sent nothing and cannot (this copy runs none, it is busy or low on test QOR, or a
- * limit is reached), the owner is asked, with the cost and the risk, whether to send that one action itself, from a
- * window opened for exactly that action and closed after; never without that yes. Without a relay configured (scripts
- * and tests), calls go from the signer's own session window.
+ * limit is reached), the owner is asked, with the cost, whether to send that one action itself, as a hybrid-signed
+ * native transaction from their own account (ARCHITECTURE 8s); never without that yes. Without a relay configured
+ * (scripts and tests), calls go from the signer's own account the same way.
  */
 import { encodeFunctionData, type Abi, type Address, type Hex } from "viem";
 import { CONTRACTS } from "./deployment";
 import { ChainError } from "./errors";
 import { ownSendConsent } from "./hooks";
-import { explainEvmError, publicClient, signAction, writeContract, type SignedAction } from "./evm";
-import type { Signer } from "./native";
+import { explainEvmError, publicClient, signAction, type SignedAction } from "./evm";
+import { sendTx, type Signer } from "./native";
+import { crossVmCallMsg } from "./xvm";
 import { isNameClaim, parseRelayCall, relayClassOf, relayEndpoint, relaySubmit } from "./relay";
 import { bitsOf, mapSlot, noteWriteBlock, snapshot } from "./nodes";
 import { closeWindow, openWindow, readWindow, windowCovers, type EvmWindow } from "./window";
@@ -33,10 +34,11 @@ export async function ensureWindow(owner: Owner, txs = 1, onOpen?: (w: EvmWindow
 }
 
 export interface Submitted {
-  txHash: Hex;
+  /** The native transaction's hash (64 hex) for a hybrid-signed cross-VM call; 0x… from a relay still on EVM. */
+  txHash: string;
   blockNumber: bigint;
   gasUsed: bigint;
-  /** "relay": sent by Mizuhiki's relay, at no cost to the signer; "own": from the signer's own window. */
+  /** "relay": sent by Mizuhiki's relay, at no cost to the signer; "own": from the signer's own account. */
   via: "relay" | "own";
 }
 
@@ -110,29 +112,20 @@ let relayOff = false;
 export { setOwnSendConsent, type OwnSendQuestion } from "./hooks";
 
 /**
- * Send one action from the owner's own account through a window opened for exactly this action: one transaction,
- * this contract only, one action's fee, about two minutes, closed again if anything is left of it.
+ * Send one action from the owner's own account, as a hybrid-signed native transaction carrying the call (ARCHITECTURE
+ * 8s): no EVM window is opened, so nothing a classical key alone could use exists at any moment. Costs the owner the
+ * network fee of one native transaction.
  */
 async function sendOwnOnce(signer: Owner, args: WriteArgs): Promise<Submitted> {
-  // First: would the contract take it (it may have landed already)? A refused step opens no window and costs nothing.
+  // First: would the contract take it (it may have landed already)? A refused step is not sent and costs nothing.
   try {
     await publicClient().simulateContract({ ...args, account: signer.evm } as never);
   } catch (e) {
     throw explainEvmError(e);
   }
-  const w = await readWindow(signer.address);
-  if (!windowCovers(w, [args.address], 1, PER_ACTION_UQOR)) {
-    if (w.found && w.live) await closeWindow(signer);
-    await openWindow(signer, { minutes: 2, maxTxs: 1, maxValueUqor: PER_ACTION_UQOR, targets: [args.address] });
-  }
-  try {
-    const r = await writeContract(signer, args as never);
-    noteWriteBlock(r.blockNumber);
-    return { ...r, via: "own" };
-  } finally {
-    const after = await readWindow(signer.address).catch(() => null);
-    if (after?.live && after.remainingTxs > 0n) await closeWindow(signer).catch(() => undefined);
-  }
+  const data = encodeFunctionData({ abi: args.abi as Abi, functionName: args.functionName, args: args.args });
+  const r = await sendTx(signer, [crossVmCallMsg(signer.address, args.address, data)], "mzk:own");
+  return { txHash: r.txHash, blockNumber: r.height, gasUsed: r.gasUsed, via: "own" };
 }
 
 /**
@@ -153,12 +146,7 @@ export async function submitCall(
   args: WriteArgs,
   resign?: () => Promise<WriteArgs>,
 ): Promise<Submitted> {
-  if (!relayEndpoint()) {
-    await ensureWindow(signer, 1);
-    const r = await writeContract(signer, args as never);
-    noteWriteBlock(r.blockNumber);
-    return { ...r, via: "own" };
-  }
+  if (!relayEndpoint()) return sendOwnOnce(signer, args);
   let refusal = new ChainError("REFUSED", "This copy of Mizuhiki runs no relay. Nothing was sent.", {
     detail: "RELAY_OFF",
   });
@@ -223,7 +211,7 @@ export async function submitCall(
       offered = sent;
     }
   }
-  // Sending it from the owner's own account opens a short window a classical key could use: only on a clear yes.
+  // Sending it from the owner's own account costs them a network fee: only on a clear yes.
   const askOwnSend = ownSendConsent();
   const yes = askOwnSend
     ? await askOwnSend({

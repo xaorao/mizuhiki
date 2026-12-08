@@ -42,7 +42,7 @@ export interface NameReservation {
   /** EVM form of the account the name is reserved for. */
   owner: Address;
   secret: Hex;
-  commitTx: Hex;
+  commitTx: string;
   /** Chain time, in seconds, from which it can be used, and the last second it can. */
   usableAt: bigint;
   expiresAt: bigint;
@@ -72,7 +72,7 @@ export function commitAges(): Promise<{ min: bigint; max: bigint }> {
 export async function reserveName(
   owner: { address: string; evm: Address },
   name: string,
-  send: (call: { to: Address; data: Hex }) => Promise<{ txHash: Hex; blockNumber: bigint }> = submitCommit,
+  send: (call: { to: Address; data: Hex }) => Promise<{ txHash: string; blockNumber: bigint }> = submitCommit,
 ): Promise<NameReservation> {
   const secretBytes = new Uint8Array(32);
   globalThis.crypto.getRandomValues(secretBytes);
@@ -120,7 +120,7 @@ async function usableReservation(
   owner: Owner,
   name: string,
   given: NameReservation | undefined,
-  onStage?: (s: "commit" | "wait", tx?: Hex, secondsLeft?: number) => void,
+  onStage?: (s: "commit" | "wait", tx?: string, secondsLeft?: number) => void,
 ): Promise<NameReservation> {
   const { timestamp } = await publicClient().getBlock({ blockTag: "latest" });
   let r = given;
@@ -148,9 +148,9 @@ export async function registerName(
   owner: Owner,
   name: string,
   cardHash: Hex,
-  onStage?: (s: "commit" | "wait" | "register", tx?: Hex, secondsLeft?: number) => void,
+  onStage?: (s: "commit" | "wait" | "register", tx?: string, secondsLeft?: number) => void,
   reservation?: NameReservation,
-): Promise<{ commitTx: Hex; registerTx: Hex }> {
+): Promise<{ commitTx: string; registerTx: string }> {
   await freeOrYours(owner, name, "That name was just taken. Nothing was charged.");
   const r = await usableReservation(owner, name, reservation, onStage);
   onStage?.("register");
@@ -166,7 +166,7 @@ export async function registerName(
   return { commitTx: r.commitTx, registerTx: done.txHash };
 }
 
-export async function setCardOnChain(owner: Owner, cardHash: Hex): Promise<Hex> {
+export async function setCardOnChain(owner: Owner, cardHash: Hex): Promise<string> {
   return (
     await sendSigned(owner, { ...reg, functionName: "setCard", args: [owner.evm, cardHash] }, Action.setCard(cardHash))
   ).txHash;
@@ -242,9 +242,9 @@ export async function claimNameOnChain(
   owner: Owner,
   name: string,
   makePrimary: boolean,
-  onStage?: (s: "commit" | "wait" | "claim", tx?: Hex, secondsLeft?: number) => void,
+  onStage?: (s: "commit" | "wait" | "claim", tx?: string, secondsLeft?: number) => void,
   reservation?: NameReservation,
-): Promise<{ commitTx: Hex; claimTx: Hex }> {
+): Promise<{ commitTx: string; claimTx: string }> {
   await freeOrYours(owner, name, "That name is taken. Nothing was charged.");
   const r = await usableReservation(owner, name, reservation, onStage);
   onStage?.("claim");
@@ -260,7 +260,7 @@ export async function claimNameOnChain(
   return { commitTx: r.commitTx, claimTx: done.txHash };
 }
 
-export async function setPrimaryNameOnChain(owner: Owner, name: string): Promise<Hex> {
+export async function setPrimaryNameOnChain(owner: Owner, name: string): Promise<string> {
   return (
     await sendSigned(
       owner,
@@ -270,7 +270,7 @@ export async function setPrimaryNameOnChain(owner: Owner, name: string): Promise
   ).txHash;
 }
 
-export async function releaseNameOnChain(owner: Owner, name: string): Promise<Hex> {
+export async function releaseNameOnChain(owner: Owner, name: string): Promise<string> {
   return (
     await sendSigned(
       owner,

@@ -5,9 +5,12 @@
  * the record's hashes against what the chain holds, and lets the page try to open the next message as the removed
  * member, with the keys she kept and her own sealing key, which the record publishes on purpose (a throwaway account).
  */
-import { decodeEventLog, type Hex } from "viem";
+import { decodeEventLog, type Address, type Hex } from "viem";
 import {
+  contractEvents,
+  isNativeHash,
   mizuhikiRegistryAbi,
+  readCrossVmTx,
   pqKeyChecked,
   publicClient,
   readRoom,
@@ -90,36 +93,55 @@ export interface ChainFacts {
   authorKey: PqKey;
 }
 
+/**
+ * The registry's events in one transaction: from its receipt for an EVM transaction, or rebuilt from the call for a
+ * native one carrying a cross-VM call (ARCHITECTURE 8s), read in that transaction's block.
+ */
+async function registryEventsOf(hash: string, registry: Address): Promise<{ eventName: string; args: unknown }[]> {
+  if (isNativeHash(hash)) {
+    const tx = await readCrossVmTx(hash);
+    if (!tx) return [];
+    const evs = await contractEvents({ contracts: [registry], fromBlock: tx.height, toBlock: tx.height });
+    return evs.filter((x) => x.transactionHash === tx.hash);
+  }
+  const receipt = await publicClient().getTransactionReceipt({ hash: hash as Hex });
+  const out: { eventName: string; args: unknown }[] = [];
+  for (const log of receipt.logs) {
+    if (log.address.toLowerCase() !== registry.toLowerCase()) continue;
+    try {
+      out.push(decodeEventLog({ abi: mizuhikiRegistryAbi, data: log.data, topics: log.topics }));
+    } catch {
+      // another event of the same contract: not the room's
+    }
+  }
+  return out;
+}
+
 /** What the page reads from QoreChain: the room's record on both nodes, the two transactions' events, Ana's key. */
 export async function readChainFacts(rec: RecordFile): Promise<ChainFacts> {
   const rid = roomIdBytes32(rec.roomId);
   const [{ key: authorKey, check }, room] = await Promise.all([pqKeyChecked(rec.people[0].address), readRoom(rid)]);
   const events = await Promise.all(
     rec.epochs.map(async (e): Promise<ChainEvent | null> => {
-      const receipt = await publicClient().getTransactionReceipt({ hash: e.txHash as Hex });
-      for (const log of receipt.logs) {
-        if (log.address.toLowerCase() !== rec.registry.toLowerCase()) continue;
-        try {
-          const d = decodeEventLog({ abi: mizuhikiRegistryAbi, data: log.data, topics: log.topics });
-          if (d.eventName === "RoomCreated" && d.args.roomId.toLowerCase() === rid.toLowerCase())
-            return {
-              epoch: 1,
-              membershipHash: d.args.membershipHash,
-              distributionHash: d.args.distributionHash,
-              by: d.args.owner,
-              roomId: d.args.roomId,
-            };
-          if (d.eventName === "RoomEpoch" && d.args.roomId.toLowerCase() === rid.toLowerCase())
-            return {
-              epoch: Number(d.args.epoch),
-              membershipHash: d.args.membershipHash,
-              distributionHash: d.args.distributionHash,
-              by: d.args.by,
-              roomId: d.args.roomId,
-            };
-        } catch {
-          // another event of the same contract: not the room's
-        }
+      for (const d of await registryEventsOf(e.txHash, rec.registry as Address)) {
+        const args = d.args as Record<string, unknown>;
+        if (String(args.roomId).toLowerCase() !== rid.toLowerCase()) continue;
+        if (d.eventName === "RoomCreated")
+          return {
+            epoch: 1,
+            membershipHash: String(args.membershipHash),
+            distributionHash: String(args.distributionHash),
+            by: String(args.owner),
+            roomId: String(args.roomId),
+          };
+        if (d.eventName === "RoomEpoch")
+          return {
+            epoch: Number(args.epoch),
+            membershipHash: String(args.membershipHash),
+            distributionHash: String(args.distributionHash),
+            by: String(args.by),
+            roomId: String(args.roomId),
+          };
       }
       return null;
     }),

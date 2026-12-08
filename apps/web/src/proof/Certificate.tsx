@@ -20,7 +20,7 @@ import {
   Wordmark,
   useToast,
 } from "@mizuhiki/ui";
-import { explorerTx, resolveOnChain, type AnchorRecord } from "@mizuhiki/chain";
+import { explorerTx, isNativeHash, resolveOnChain, type AnchorRecord } from "@mizuhiki/chain";
 import { api } from "@/lib/api";
 import { anchorTx, readAnchors } from "./proof";
 import { HashDrop, type Hashed } from "./HashDrop";
@@ -271,10 +271,13 @@ function Who({ row }: { row: Row }) {
 
 function TxLink({ tx }: { tx: string | null }) {
   return tx ? (
-    <a href={explorerTx(tx)} target="_blank" rel="noreferrer" className={s.mono}>
-      {tx.slice(0, 18)}… <Icon name="link" size={13} />
-    </a>
+    <>
+      <a href={explorerTx(tx)} target="_blank" rel="noreferrer" className={s.mono}>
+        {tx.slice(0, 18)}… <Icon name="link" size={13} />
+      </a>
+      {isNativeHash(tx) ? " · quantum-safe transaction" : null}
+    </>
   ) : (
-    <>Not found in that block&apos;s logs</>
+    <>Not found in that block</>
   );
 }

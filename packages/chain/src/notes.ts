@@ -100,7 +100,7 @@ export async function readNotes(author: string, scope: string, opts: ReadOpts = 
 }
 
 /** Write the author's next note in a scope (the next entry in the current book). */
-export async function addNote(owner: Owner, scope: string, value: Hex): Promise<Hex> {
+export async function addNote(owner: Owner, scope: string, value: Hex): Promise<string> {
   const n = (await bookNotes(await snapshot(), CONTRACTS.anchorBook, owner.evm, scope)).length + 1;
   const contentHash = noteKey(owner.evm, scope, BigInt(n));
   const { txHash } = await sendSigned(

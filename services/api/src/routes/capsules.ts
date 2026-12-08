@@ -315,7 +315,7 @@ export const capsuleRoutes =
       const b = z
         .object({
           plan: SignedShape,
-          txHash: z.string().regex(/^0x[0-9a-f]{64}$/i),
+          txHash: z.string().regex(/^(0x)?[0-9a-f]{64}$/i),
           // The sealed pieces of every file in the recipients' content: kept with the capsule until it opens.
           files: z.array(z.string().regex(HASH)).max(MAX_CHUNKS).default([]),
         })

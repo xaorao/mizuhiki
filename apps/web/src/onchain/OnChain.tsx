@@ -317,6 +317,7 @@ function ActivityList({ attempt, retry }: { attempt: number; retry: () => void }
             </span>
             <span className={s.when}>
               block {n(a.block)} · {n(head - a.block)} blocks ago
+              {a.lane === "native" ? " · quantum-safe transaction" : ""}
             </span>
             <a href={explorerTx(a.txHash)} target="_blank" rel="noreferrer">
               <span className="sr-only">Transaction </span>
@@ -327,7 +328,8 @@ function ActivityList({ attempt, retry }: { attempt: number; retry: () => void }
       </ol>
       <p className={s.note}>
         Read from blocks {n(scannedFrom)} to {n(head)}: the latest three of each kind. Only public fields are shown;
-        what people seal never reaches the chain.
+        what people seal never reaches the chain. A quantum-safe transaction carries both a classical and an ML-DSA-87
+        signature, and the call to our contract runs inside it; older steps were sent as EVM transactions.
       </p>
     </>
   );

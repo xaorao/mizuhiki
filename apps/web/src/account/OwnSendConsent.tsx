@@ -2,8 +2,8 @@
 /**
  * The one place the app asks before an action is sent from the owner's own account (ARCHITECTURE 8j). Mizuhiki's
  * relay normally sends contract actions; when it answers that it cannot (this copy runs none, it is busy, or a limit
- * is reached), the owner may send that one step through a short access window on their own account. That window is
- * the one thing a stolen classical key could use, so it opens only on a clear yes here, with the cost and the risk.
+ * is reached), the owner may send that one step from their own account, as a hybrid-signed native transaction
+ * (ARCHITECTURE 8s). It costs them a network fee, so it is sent only on a clear yes here, with the cost.
  */
 import { useEffect, useRef, useState } from "react";
 import { setOwnSendConsent, type OwnSendQuestion } from "@mizuhiki/chain/hooks";
@@ -53,13 +53,11 @@ export function OwnSendConsent() {
             </p>
           ) : null}
           <p>
-            Sending it yourself opens an access window on your account for this one step: one transaction, to this
-            contract only, for about two minutes, closed straight after. It costs up to about 0.2 test QOR in network
-            fees each time, usually about 0.1.
+            Sending it yourself sends this one step from your account, signed with both your keys. It costs up to about
+            0.2 test QOR in network fees each time, usually about 0.1.
           </p>
           <p className={p.hint}>
-            While it is open, someone holding only your classical key could use that one transaction first. Your step
-            would then not be sent and you could try again; nothing else can be taken.
+            Nothing is opened on your account: a stolen classical key alone still cannot send anything for you.
           </p>
           {q.code === "RELAY_OFF" ? (
             <ToggleRow

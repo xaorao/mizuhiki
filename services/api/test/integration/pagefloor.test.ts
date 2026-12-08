@@ -12,7 +12,7 @@ describe("page floor on QoreChain", () => {
     const before = await pageFloor(owner.address);
     const version = before.version + 1;
     const tx = await raisePageFloor(owner, version);
-    expect(tx).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(tx).toMatch(/^[0-9A-F]{64}$/); // a hybrid-signed native transaction carrying the call (ARCHITECTURE 8s)
     const after = await pageFloor(owner.address);
     expect(after).toEqual({ version, entries: before.entries + 1 });
     // Nothing is sent when the floor already holds.

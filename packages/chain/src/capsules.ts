@@ -328,7 +328,7 @@ export function newCapsuleId(owner: Address): Hex {
 /** Whether a capsule id starts with this owner's address, as CapsuleVault requires. */
 export const capsuleIdOf = (id: Hex, owner: Address): boolean => id.slice(0, 42).toLowerCase() === owner.toLowerCase();
 
-export async function createCapsuleOnChain(owner: Owner, plan: ChainPlan): Promise<Hex> {
+export async function createCapsuleOnChain(owner: Owner, plan: ChainPlan): Promise<string> {
   return (
     await sendSigned(
       owner,
@@ -359,7 +359,7 @@ export async function setCapsuleGuardiansOnChain(
   guardians: Address[],
   threshold: number,
   planHash: Hex,
-): Promise<Hex> {
+): Promise<string> {
   return (
     await sendSigned(
       owner,
@@ -373,34 +373,34 @@ export async function setCapsuleGuardiansOnChain(
   ).txHash;
 }
 
-export async function checkInOnChain(owner: Owner): Promise<Hex> {
+export async function checkInOnChain(owner: Owner): Promise<string> {
   return (await sendSigned(owner, { ...vault, functionName: "checkIn", args: [owner.evm] }, Action.checkIn())).txHash;
 }
 
-export async function rejectCapsuleRequest(owner: Owner, id: Hex): Promise<Hex> {
+export async function rejectCapsuleRequest(owner: Owner, id: Hex): Promise<string> {
   return (await sendSigned(owner, { ...vault, functionName: "reject", args: [owner.evm, id] }, Action.reject(id)))
     .txHash;
 }
 
-export async function releaseCapsuleNow(owner: Owner, id: Hex): Promise<Hex> {
+export async function releaseCapsuleNow(owner: Owner, id: Hex): Promise<string> {
   return (
     await sendSigned(owner, { ...vault, functionName: "releaseNow", args: [owner.evm, id] }, Action.releaseNow(id))
   ).txHash;
 }
 
-export async function cancelCapsuleOnChain(owner: Owner, id: Hex): Promise<Hex> {
+export async function cancelCapsuleOnChain(owner: Owner, id: Hex): Promise<string> {
   return (await sendSigned(owner, { ...vault, functionName: "cancel", args: [owner.evm, id] }, Action.cancel(id)))
     .txHash;
 }
 
-export async function requestCapsuleRelease(guardian: Owner, id: Hex): Promise<Hex> {
+export async function requestCapsuleRelease(guardian: Owner, id: Hex): Promise<string> {
   return (
     await sendSigned(guardian, { ...vault, functionName: "request", args: [guardian.evm, id] }, Action.request(id))
   ).txHash;
 }
 
 /** Record a release whose time has come; anyone may send it. */
-export async function finalizeCapsule(sender: Owner, id: Hex): Promise<Hex> {
+export async function finalizeCapsule(sender: Owner, id: Hex): Promise<string> {
   return (await submitCall(sender, { ...vault, functionName: "finalize", args: [id] })).txHash;
 }
 
@@ -443,6 +443,6 @@ export async function pqcOutageAtOnChain(): Promise<bigint> {
 }
 
 /** Record on CapsuleVault that the precompiles are silent now, so releases wait a day after they answer again. */
-export async function noteOutageOnChain(sender: Owner): Promise<Hex> {
+export async function noteOutageOnChain(sender: Owner): Promise<string> {
   return (await submitCall(sender, { ...vault, functionName: "noteOutage", args: [] })).txHash;
 }

@@ -1165,7 +1165,7 @@ function DataSection({ tokened }: { tokened: () => Promise<Tokened> }) {
   );
 }
 
-// ---- on-chain actions: the relay, and no access window -------------------------------------------
+// ---- on-chain actions: the relay, quantum-safe transactions, no access window ---------------------
 
 function WindowSection() {
   const owner = useOwner();
@@ -1194,16 +1194,16 @@ function WindowSection() {
           {use.enabled ? (
             <p>
               Your names, room changes, capsules and proofs are signed on this device with your post-quantum key, then
-              sent to QoreChain by Mizuhiki&apos;s relay, which pays the fee. The contract checks your signature, so the
-              relay cannot change an action or make one up. Mizuhiki opens no access window on your account, so a stolen
-              classical key has nothing to spend from. If the relay ever cannot send a step, you are asked first before
-              a window is opened for that one step.
+              sent to QoreChain by Mizuhiki&apos;s relay, which pays the fee, in a transaction it signs with both its
+              keys. The contract checks your signature, so the relay cannot change an action or make one up. Nothing is
+              opened on your account, so a stolen classical key has nothing to spend from. If the relay ever cannot send
+              a step, you are asked first before it is sent from your own account.
             </p>
           ) : (
             <p>
-              This copy of Mizuhiki runs no relay, so each on-chain action is sent from your own account, through an
-              access window opened with your post-quantum key for that one action and closed right after. The contracts
-              still check your post-quantum signature on every action.
+              This copy of Mizuhiki runs no relay, so each on-chain action is sent from your own account, in a
+              transaction signed with both your keys. The contracts still check your post-quantum signature on every
+              action.
             </p>
           )}
           <div className={s.relayFacts}>
@@ -1224,11 +1224,11 @@ function WindowSection() {
             {w.found && w.live && w.remainingTxs > 0n ? (
               <div className={s.pushBox}>
                 <span className={s.rowText}>
-                  <b>{use.enabled ? "An access window from before is still open" : "Your access window is open"}</b>
+                  <b>An access window from before is still open</b>
                   <small>
                     {w.remainingTxs.toString()} {w.remainingTxs === 1n ? "action" : "actions"} left · up to{" "}
                     {fromBaseUnits(w.remainingValue, DENOMS.QOR.decimals)} QOR · closes on its own in{" "}
-                    {w.remainingBlocks.toString()} blocks.{use.enabled ? " Mizuhiki no longer needs it." : ""}
+                    {w.remainingBlocks.toString()} blocks. Mizuhiki no longer needs it.
                   </small>
                 </span>
                 <Button

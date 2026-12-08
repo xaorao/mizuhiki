@@ -83,6 +83,7 @@ import {
   configureRelay,
   encodeBody,
   ensureKeys,
+  isNativeHash,
   keyState,
   mizuhikiRegistryAbi,
   msgSend,
@@ -93,6 +94,7 @@ import {
   sendTx,
   signAction,
   timedFetch,
+  waitCrossVmTx,
   waitForTx,
   walletFor,
   type EncodedMsg,
@@ -1278,7 +1280,8 @@ async function relayAttacks(phase: string): Promise<void> {
     "no session, another key's signature",
     () => askRelay(undefined, CONTRACTS.registry, forgedRelease),
   );
-  const claimInput = (await pub.getTransaction({ hash: claimed.claimTx })).input;
+  // The relay's claim is a native transaction carrying the call (ARCHITECTURE 8s): its calldata is read from the body.
+  const claimInput = await calldataOf(claimed.claimTx);
   await record(
     phase,
     "relay",
@@ -1323,13 +1326,33 @@ await attacks(IDLE);
 await relayAttacks(IDLE);
 
 // ---- phase 2: the owner using Mizuhiki's contracts the way the app does, through the relay ---------------------
+/** The calldata of a contract write: from a native transaction's cross-VM call, or an EVM transaction's input. */
+async function calldataOf(hash: string): Promise<Hex> {
+  if (isNativeHash(hash)) {
+    const t = await waitCrossVmTx(hash, 120_000);
+    const data = t?.messages[0]?.call?.data;
+    if (!data) throw new Error(`transaction ${hash} carries no contract call`);
+    return data;
+  }
+  return (await pub.getTransaction({ hash: hash as Hex })).input;
+}
+/** Who sent a contract write: the native signer (qor1…) or the EVM sender (0x…). */
+async function sentBy(hash: string): Promise<{ from: string }> {
+  if (isNativeHash(hash)) {
+    const t = await waitCrossVmTx(hash, 120_000);
+    if (!t) throw new Error(`transaction ${hash} not found`);
+    return { from: t.sender };
+  }
+  return { from: (await pub.getTransaction({ hash: hash as Hex })).from };
+}
+
 const beforeActive = await ownerQor();
 const ownerActions: { what: string; txHash: string; block: string; from: string }[] = [];
 const work = (async () => {
   for (let i = 1; i <= 3; i++) {
     const r = await anchorDocument(owner, sha256Hex(utf8(`q-day drill ${Date.now()} ${i}`)), "document");
     if (!r.txHash) throw new Error("the owner's relayed anchor came back without a transaction");
-    const tx = await pub.getTransaction({ hash: r.txHash });
+    const tx = await sentBy(r.txHash);
     ownerActions.push({
       what: `record a fingerprint, ${i} of 3`,
       txHash: r.txHash,

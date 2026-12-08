@@ -284,6 +284,16 @@ export const algorithms = [
         "file integrity: the whole plaintext's SHA-256 inside the sealed manifest, and one SHA-256 per ciphertext chunk",
       ),
       use(
+        "packages/chain/src/xvmEvents.ts",
+        /\bsha256\(/,
+        "a transaction found by search must hash to the id the two nodes gave for it",
+      ),
+      use(
+        "packages/chain/src/native.ts",
+        /\bsha256\(/,
+        "a native transaction's hash, computed from its signed bytes before broadcast, so a lost answer can be looked up",
+      ),
+      use(
         "packages/core/src/pow.ts",
         /\bsha256\(/,
         "proof-of-work stamp for spam control: SHA-256 with leading zero bits",
@@ -422,7 +432,11 @@ export const algorithms = [
         /\bkeccak256\(/,
         "the hash of a deployed contract's code, compared with the deployment record",
       ),
-      use("services/api/src/routes/relay.ts", /\bkeccak256\(/, "the relay's transaction hash"),
+      use(
+        "packages/chain/src/xvmEvents.ts",
+        /\bkeccak256\(/,
+        "rebuilding a native cross-VM call's events: a name's hash and a name commitment, computed as the registry computes them (ARCHITECTURE 8s)",
+      ),
       use(TESTNET, /\bkeccak256\(/, "deploy, verification and live-test scripts: code hashes and test digests"),
     ],
   ),
@@ -587,11 +601,6 @@ export const algorithms = [
         ["packages/chain/src/evm.ts", "packages/chain/src/attack.ts", "tests/testnet/src/*.ts"],
         /\b(privateKeyToAccount|mnemonicToAccount|generatePrivateKey)\(|\.(signMessage|signAuthorization|signTransaction)\(/,
         "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window",
-      ),
-      use(
-        "services/api/src/routes/relay.ts",
-        /\.signTransaction\(/,
-        "the relay signs the EVM transactions that carry users' signed actions",
       ),
       use(
         [
@@ -894,7 +903,13 @@ export const protocols = [
     "Native-lane transaction signing (hybrid)",
     "Transactions on QoreChain's native lane carry a secp256k1 signature and an ML-DSA-87 signature over the same sign bytes; the chain requires both.",
     ["ecdsa-secp256k1", "ml-dsa-87", "keccak-256"],
-    [use("packages/chain/src/native.ts", /\bsignHybrid\(/, "signing of registration and payment transactions")],
+    [
+      use(
+        "packages/chain/src/native.ts",
+        /\bsignHybrid\(/,
+        "signing of registration, payment and contract-call transactions: every contract write is a cross-VM call in a hybrid-signed native transaction, sent by the relay or by the owner (ARCHITECTURE 8s)",
+      ),
+    ],
   ),
 ];
 

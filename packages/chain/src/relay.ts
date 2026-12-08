@@ -20,6 +20,8 @@ import { CONTRACTS } from "./deployment";
 import { ChainError } from "./errors";
 import { relayEndpoint, relayTokenGetter, type RelayToken } from "./hooks";
 import { publicClient, revertSentence } from "./evm";
+import { getTx } from "./rest";
+import { isNativeHash, notThisCall, waitCrossVmTx, type CrossVmTx } from "./xvm";
 
 export type RelayContract = "registry" | "vault" | "anchorBook";
 
@@ -148,18 +150,20 @@ export function contractErrorName(data: Hex): string | undefined {
 }
 
 export interface RelayResult {
-  txHash: Hex;
+  /** A native hash (64 hex) for a hybrid-signed cross-VM call; a 0x hash from a relay that still sends EVM. */
+  txHash: string;
   blockNumber: bigint;
   gasUsed: bigint;
-  /** The account that sent it (Mizuhiki's relay). */
-  from: Address;
+  /** The account that sent it (Mizuhiki's relay): qor1… on the native lane, 0x… on the EVM lane. */
+  from: string;
+  lane: "native" | "evm";
 }
 
 export { configureRelay, setRelayToken, relayEndpoint, type RelayToken } from "./hooks";
 
 /** How long the browser watches a relayed transaction for its receipt. */
 const RECEIPT_WAIT_MS = 120_000;
-const unknown = (txHash?: Hex) =>
+const unknown = (txHash?: string) =>
   new ChainError(
     "NETWORK",
     txHash
@@ -268,46 +272,74 @@ async function relaySubmitOnce(account: string | null, call: { to: Address; data
     error?: string | { code?: string; message?: string; reason?: string };
   };
 
+  // A relayed step that failed on chain: if the signer's contract nonce moved, the signed step can no longer be used
+  // (it was sent another way, or another of the owner's steps went first); which one happened is read on the screen
+  // that shows the result.
+  const failedOnChain = async (hash: string): Promise<never> => {
+    const after = await nonceOf(call);
+    if (before !== undefined && after !== undefined && after > before)
+      throw new ChainError(
+        "FAILED_IN_BLOCK",
+        "The relay's copy failed and cost you nothing: this signed step can no longer be used, because it was sent another way or another of your steps went first. Check the result before trying again.",
+        { moved: "unknown", txHash: hash },
+      );
+    throw new ChainError(
+      "FAILED_IN_BLOCK",
+      "The step failed on chain. Mizuhiki's relay paid the fee; it cost you nothing.",
+      {
+        txHash: hash,
+      },
+    );
+  };
+  const lied = (hash: string, why: string) =>
+    new ChainError("REFUSED", `Mizuhiki's relay answered with a transaction that is not this step: ${why}.`, {
+      moved: "unknown",
+      txHash: hash,
+      detail: "LIED",
+    });
+  const waitMs = claim ? Math.max(1000, budget - (Date.now() - startedAt)) : RECEIPT_WAIT_MS;
+
+  // The relay's native answer (ARCHITECTURE 8s): a hybrid-signed transaction carrying the call. Read on both public
+  // nodes here, so the relay's word is not taken for it: exactly this call, run, with its ML-DSA-87 layer.
+  if (res.ok && typeof body.txHash === "string" && isNativeHash(body.txHash)) {
+    const hash = body.txHash.toUpperCase();
+    let tx: CrossVmTx | null;
+    try {
+      tx = await waitCrossVmTx(hash, waitMs);
+    } catch {
+      throw unknown(hash);
+    }
+    if (!tx) throw unknown(hash);
+    const wrong = notThisCall(tx, call);
+    if (wrong) throw lied(hash, wrong);
+    if (tx.code !== 0) return failedOnChain(hash);
+    const gas = await getTx(hash)
+      .then((r) => (r ? BigInt(r.gas_used) : 0n))
+      .catch(() => 0n);
+    return { txHash: hash, blockNumber: tx.height, gasUsed: gas, from: tx.sender, lane: "native" };
+  }
+
+  // An EVM answer, from a relay that predates the native lane.
   if (res.ok && typeof body.txHash === "string" && /^0x[0-9a-fA-F]{64}$/.test(body.txHash)) {
     const hash = body.txHash as Hex;
     const pub = publicClient();
     let receipt;
     try {
-      receipt = await pub.waitForTransactionReceipt({
-        hash,
-        timeout: claim ? Math.max(1000, budget - (Date.now() - startedAt)) : RECEIPT_WAIT_MS,
-      });
+      receipt = await pub.waitForTransactionReceipt({ hash, timeout: waitMs });
     } catch {
       throw unknown(hash);
     }
-    // Is this our call? The relay could only lie about it, not change it: the receipt and the transaction are read
-    // from the chain here.
     const tx = await pub.getTransaction({ hash });
     if (receipt.to?.toLowerCase() !== call.to.toLowerCase() || tx.input.toLowerCase() !== call.data.toLowerCase())
-      throw new ChainError("REFUSED", "Mizuhiki's relay answered with a transaction that is not this step.", {
-        moved: "unknown",
-        txHash: hash,
-        detail: "LIED",
-      });
-    if (receipt.status !== "success") {
-      const after = await nonceOf(call);
-      if (before !== undefined && after !== undefined && after > before)
-        // The nonce moved: this signed step was sent another way, or another step of yours went first. Either way
-        // it can no longer be used; which one happened is read on the screen that shows the result.
-        throw new ChainError(
-          "FAILED_IN_BLOCK",
-          "The relay's copy failed and cost you nothing: this signed step can no longer be used, because it was sent another way or another of your steps went first. Check the result before trying again.",
-          { moved: "unknown", txHash: hash },
-        );
-      throw new ChainError(
-        "FAILED_IN_BLOCK",
-        "The step failed on chain. Mizuhiki's relay paid the fee; it cost you nothing.",
-        {
-          txHash: hash,
-        },
-      );
-    }
-    return { txHash: hash, blockNumber: receipt.blockNumber, gasUsed: receipt.gasUsed, from: receipt.from };
+      throw lied(hash, "it calls something else");
+    if (receipt.status !== "success") return failedOnChain(hash);
+    return {
+      txHash: hash,
+      blockNumber: receipt.blockNumber,
+      gasUsed: receipt.gasUsed,
+      from: receipt.from,
+      lane: "evm",
+    };
   }
 
   // The rate limiter answers with a plain `error` string; the relay route with an object.
