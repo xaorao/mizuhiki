@@ -135,7 +135,7 @@ export function EscrowBox({ o, onChange }: { o: OrderView; onChange?: () => void
                       ? ` The seller is paid after ${at(e.refundUntil)}; until then you can take it back, no questions asked.`
                       : " The seller is being paid."
                     : e.status === "refunded" && token === "fUSD"
-                      ? " fUSD comes back in its ERC-20 form: move it to your wallet balance from your wallet screen."
+                      ? " It comes back as fUSD's other form: payments use it on their own, and Settings › Wallet moves it to your balance."
                       : ""}
               </span>
             </p>

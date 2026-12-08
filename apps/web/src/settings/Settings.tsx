@@ -22,7 +22,7 @@ import {
   ToggleRow,
   useToast,
 } from "@mizuhiki/ui";
-import { DENOMS, explorerAddress, fromBaseUnits } from "@mizuhiki/chain";
+import { DENOMS, balanceOf, explorerAddress, fromBaseUnits, moveStableToBank, stableErc20Of } from "@mizuhiki/chain";
 import { nameProblem, passphraseProblem, unlockWithPassphrase, OPEN_END, PERIOD_KINDS } from "@mizuhiki/core";
 import { useAccount } from "@/account/AccountProvider";
 import { useOwner } from "@/owner/OwnerProvider";
@@ -77,6 +77,7 @@ const SECTIONS = [
   { id: "readers", label: "Readers" },
   { id: "display", label: "Display" },
   { id: "data", label: "Data" },
+  { id: "wallet", label: "Wallet" },
   { id: "window", label: "On-chain actions" },
   { id: "legal", label: "Legal" },
 ] as const;
@@ -112,6 +113,7 @@ export function Settings() {
           <ReadersSection tokened={tokened} />
           <DisplaySection />
           <DataSection tokened={tokened} />
+          <WalletSection />
           <WindowSection />
           <LegalSection />
         </div>
@@ -1161,6 +1163,84 @@ function DataSection({ tokened }: { tokened: () => Promise<Tokened> }) {
           <LockLine>You get 10 seconds to undo before anything is sent.</LockLine>
         </div>
       </Sheet>
+    </Section>
+  );
+}
+
+// ---- wallet: what this account holds, and fUSD the escrow paid out --------------------------------
+
+function WalletSection() {
+  const owner = useOwner();
+  const toast = useToast();
+  const { account } = owner;
+  const [bal, setBal] = useState<{ qor: bigint; fusd: bigint; erc20: bigint } | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    setFailed(false);
+    const a = account.owner.address;
+    const [qor, fusd, erc20] = await Promise.all([
+      balanceOf(a, DENOMS.QOR.denom),
+      balanceOf(a, DENOMS.fUSD.denom),
+      stableErc20Of(a),
+    ]);
+    setBal({ qor, fusd, erc20 });
+  }, [account]);
+  useEffect(() => {
+    void load().catch(() => setFailed(true));
+  }, [load]);
+  return (
+    <Section id="wallet" title="Wallet">
+      <p>
+        What your Mizuhiki account holds on QoreChain&apos;s test network, read from the chain now.{" "}
+        <a href={explorerAddress(account.owner.address)} target="_blank" rel="noreferrer">
+          See it on the explorer
+        </a>
+        .
+      </p>
+      {failed ? (
+        <LoadFailed onRetry={() => void load().catch(() => setFailed(true))}>
+          Your balance could not be read from QoreChain just now.
+        </LoadFailed>
+      ) : bal === null ? (
+        <Skeleton lines={2} />
+      ) : (
+        <div className={s.relayFacts} data-testid="wallet-balances">
+          <span className={s.rowText}>
+            <b>{fromBaseUnits(bal.qor, DENOMS.QOR.decimals)} QOR</b>
+            <small>For payments and network fees.</small>
+          </span>
+          <span className={s.rowText}>
+            <b>{fromBaseUnits(bal.fusd + bal.erc20, DENOMS.fUSD.decimals)} fUSD</b>
+            <small>
+              {bal.erc20 > 0n
+                ? `${fromBaseUnits(bal.erc20, DENOMS.fUSD.decimals)} of it came from the shop escrow in fUSD's other form. Payments use it on their own; move it here to see it in other wallets too.`
+                : "Test dollars, for prices set in fUSD."}
+            </small>
+          </span>
+          {bal.erc20 > 0n ? (
+            <Button
+              size="sm"
+              variant="line"
+              busy={busy}
+              onClick={() => {
+                setBusy(true);
+                void moveStableToBank(account.owner, bal.erc20)
+                  .then(() => {
+                    toast.show("Moved to your wallet balance.");
+                    return load();
+                  })
+                  .catch((e: unknown) =>
+                    toast.show(failureText(e, "It could not be moved just now. Nothing changed."), { tone: "error" }),
+                  )
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Move to wallet balance
+            </Button>
+          ) : null}
+        </div>
+      )}
     </Section>
   );
 }

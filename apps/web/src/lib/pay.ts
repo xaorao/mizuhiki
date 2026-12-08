@@ -32,6 +32,7 @@ import {
   fromBaseUnits,
   estimateTx,
   extFee,
+  extGasFor,
   getTx,
   msgSend,
   planSwapPay,
@@ -49,6 +50,10 @@ import {
   escrowPayMessages,
   type EncodedMsg,
   type EscrowTerms,
+  CONTRACTS,
+  msgConvertErc20,
+  sampleEscrowTerms,
+  stableErc20Of,
 } from "@mizuhiki/chain";
 import { getQorexNative, type QorexNativeProvider } from "@qorechain/qorex-types";
 import type { Account } from "@/account/AccountProvider";
@@ -304,21 +309,59 @@ export interface PayReview {
   swap?: SwapPlan | null;
 }
 
+/**
+ * fUSD the escrow paid out arrives as its ERC-20 (a release to a seller, a refund to a buyer). When the wallet's fUSD
+ * coin alone does not cover a payment but the ERC-20 makes up the difference, the payment's transaction first turns
+ * that difference back into the coin (MsgConvertERC20), so nothing has to be moved by hand first.
+ */
+async function stableTopUp(
+  address: string,
+  p: Pick<PreparedPayment, "denom" | "units">,
+): Promise<{
+  have: bigint;
+  erc20: bigint;
+  convert: EncodedMsg | null;
+}> {
+  const have = await balanceOf(address, p.denom.denom);
+  if (p.denom.denom !== DENOMS.fUSD.denom || have >= p.units) return { have, erc20: 0n, convert: null };
+  const erc20 = await stableErc20Of(address).catch(() => 0n);
+  const short = p.units - have;
+  return {
+    have,
+    erc20,
+    convert: erc20 >= short ? msgConvertErc20(address, CONTRACTS.stableToken, short) : null,
+  };
+}
+
 /** What the Mizuhiki wallet would pay: balance check and the simulated network fee. */
-export async function reviewMizuhiki(account: Account, to: string, p: PreparedPayment): Promise<PayReview> {
-  const [balance, qor] = await Promise.all([
-    balanceOf(account.owner.address, p.denom.denom),
+export async function reviewMizuhiki(
+  account: Account,
+  to: string,
+  p: PreparedPayment,
+  /** Into the shop escrow: the fee is estimated on a deposit, which costs more than a transfer. */
+  escrow = false,
+): Promise<PayReview> {
+  const [top, qor] = await Promise.all([
+    stableTopUp(account.owner.address, p),
     balanceOf(account.owner.address, "uqor"),
   ]);
+  const balance = top.have + (top.convert ? top.erc20 : 0n);
   // Check the balance before simulating: a transfer larger than the balance fails simulation with a
   // generic "insufficient funds" that would otherwise read as a fee problem.
   if (balance < p.units)
     return {
       fee: null,
-      problem: `Your Mizuhiki wallet has ${fromBaseUnits(balance, p.denom.decimals)} ${p.token}. Add funds or pay another way. Nothing was sent.`,
+      problem: `Your Mizuhiki wallet has ${fromBaseUnits(top.have + top.erc20, p.denom.decimals)} ${p.token}. Add funds or pay another way. Nothing was sent.`,
       swapHint: p.denom.denom === DENOMS.fUSD.denom && qor > 0n,
     };
-  const { fee } = await estimateTx(account.owner, [msgSend(account.owner.address, to, p.denom.denom, p.units)], p.memo);
+  const sample = escrow
+    ? () => sampleEscrowTerms(account.owner.address, to, p.token, p.units, BigInt(Math.floor(Date.now() / 1000)))
+    : undefined;
+  const { fee } = await estimateTx(
+    account.owner,
+    [...(top.convert ? [top.convert] : []), ...payMessages(account.owner.address, to, p, null, sample)],
+    p.memo,
+  );
   const needQor = p.denom.denom === "uqor" ? p.units + fee : fee;
   if (qor < needQor)
     return {
@@ -420,8 +463,22 @@ export function extProvider(id: ExtWalletId): ExtWallet | undefined {
  * What paying from the wallet account would do: dollars are bought with QOR only for what the account lacks (the same
  * swap as the Mizuhiki wallet), a QOR payment is sent as it is. The network fee is the fixed one the wallet signs.
  */
-export async function reviewExt(link: ExtLink, to: string, p: PreparedPayment): Promise<PayReview> {
-  const fee = extFee();
+export async function reviewExt(
+  link: ExtLink,
+  to: string,
+  p: PreparedPayment,
+  /** Into the shop escrow: the wallet is asked for the gas a deposit needs (extGasFor), so the fee shown is that. */
+  escrow = false,
+): Promise<PayReview> {
+  const fee = extFee(
+    escrow
+      ? extGasFor(
+          payMessages(link.session.address, to, p, null, () =>
+            sampleEscrowTerms(link.session.address, to, p.token, p.units, BigInt(Math.floor(Date.now() / 1000))),
+          ),
+        )
+      : undefined,
+  );
   const who = EXT_NAMES[link.id];
   const qor = await balanceOf(link.session.address, DENOMS.QOR.denom);
   if (p.denom.denom === DENOMS.QOR.denom) {
@@ -545,9 +602,14 @@ export async function payWithMizuhiki(args: {
 }): Promise<PaidResult> {
   try {
     args.onStage("signing");
+    // fUSD the escrow paid out to this wallet (its ERC-20) makes up a shortfall in the same transaction.
+    const top = args.swap ? null : await stableTopUp(args.account.owner.address, args.p);
     const r = await sendTx(
       args.account.owner,
-      payMessages(args.account.owner.address, args.owner, args.p, args.swap, args.escrow),
+      [
+        ...(top?.convert ? [top.convert] : []),
+        ...payMessages(args.account.owner.address, args.owner, args.p, args.swap, args.escrow),
+      ],
       args.p.memo,
       {
         onStage: (st, h) => {

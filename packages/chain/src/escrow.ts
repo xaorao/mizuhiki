@@ -28,9 +28,9 @@ import { DENOMS } from "./config";
 import { CROSSVM_CALL_TYPE_URL, decodeCrossVmCall } from "./crossvmCodec";
 import { CONTRACTS } from "./deployment";
 import { ChainError } from "./errors";
-import { Action, bytes32Text } from "./evm";
+import { Action, bytes32Text, publicClient } from "./evm";
 import { bitsOf, committedTx, mapSlot, plusSlot, snapshot, type ReadOpts } from "./nodes";
-import type { EncodedMsg } from "./native";
+import { sendTx, type EncodedMsg } from "./native";
 import { sendSigned, submitCall, type Owner, type Submitted } from "./submit";
 import { crossVmCallMsg } from "./xvm";
 
@@ -320,3 +320,59 @@ export function claimEscrowRefund(sender: Owner, id: Hex, secret: Hex): Promise<
 
 /** A label for the escrow's reasons (bytes32 strings in its Refunded event). */
 export const refundReason = (r: "guaranteed" | "undelivered" | "seller"): Hex => bytes32Text(r);
+
+// ---- fUSD in its ERC-20 form ---------------------------------------------------------------------------------------
+
+const ERC20_BALANCE = [
+  {
+    type: "function",
+    name: "balanceOf",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ type: "uint256" }],
+  },
+] as const;
+
+/**
+ * fUSD the account holds in its ERC-20 form: what the escrow pays out (a release to a seller, a refund to a buyer)
+ * arrives this way. It is moved back to the bank coin with MsgConvertERC20 (msgConvertErc20).
+ */
+export async function stableErc20Of(address: string): Promise<bigint> {
+  return (await publicClient().readContract({
+    address: CONTRACTS.stableToken,
+    abi: ERC20_BALANCE,
+    functionName: "balanceOf",
+    args: [evmAddressOf(address)],
+  })) as bigint;
+}
+
+/** Move `amount` of fUSD from the account's ERC-20 form back to its bank coin, in a transaction of its own. */
+export async function moveStableToBank(owner: Owner, amount: bigint): Promise<string> {
+  const r = await sendTx(owner, [msgConvertErc20(owner.address, CONTRACTS.stableToken, amount)], "mzk:wallet:fusd");
+  return r.txHash;
+}
+
+/**
+ * Terms shaped like a real deposit, for estimating a payment's network fee before the order exists: the contract
+ * would accept them, so the simulation runs the same code a real deposit runs.
+ */
+export function sampleEscrowTerms(
+  payer: string,
+  seller: string,
+  token: "QOR" | "fUSD",
+  amount: bigint,
+  now: bigint,
+): EscrowTerms {
+  return {
+    orderRef: escrowOrderRef("AAAAAAAAAAAAAAAAAAAAAA"),
+    seller: evmAddressOf(seller),
+    deliverer: ZERO_ADDRESS,
+    token: escrowToken(token),
+    amount,
+    deliverBy: now + 3n * 86_400n,
+    refundSeconds: 0n,
+    refundTo: evmAddressOf(payer),
+    buyerSecretHash: `0x${"00".repeat(32)}`,
+    salt: `0x${"00".repeat(32)}`,
+  };
+}

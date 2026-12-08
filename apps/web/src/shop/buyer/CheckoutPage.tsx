@@ -408,6 +408,11 @@ export function CheckoutPage({ name, seller }: { name: string; seller: { display
                   blocked={blocked ?? (t ? null : "Working out the total…")}
                   onPaid={(o, tx) => done(o, tx)}
                   onManual={(o) => done(o, null)}
+                  escrow={
+                    lineDefs.length > 0 &&
+                    lineDefs.every((d) => d.protection === "escrow") &&
+                    !lineDefs.every((d) => d.kind === "tip")
+                  }
                 />
                 <p className={s.fine}>
                   Paying holds your order for an hour.{" "}

@@ -47,6 +47,12 @@ import {
   balanceOf,
   chainNow,
   claimEscrowRefund,
+  findPool,
+  maxInFor,
+  moveStableToBank,
+  msgSwapExactOut,
+  quoteExactOut,
+  stableErc20Of,
   configureRelay,
   escrowIdOf,
   escrowOrderRef,
@@ -803,6 +809,7 @@ describe("shop: payments held by the escrow (ARCHITECTURE 8s, W7.4)", () => {
     defs: ProductDef[],
     amount: bigint,
     change: Partial<EscrowTerms> = {},
+    token: "QOR" | "fUSD" = "QOR",
   ): Promise<{ tx: string; id: Hex; secret: Hex }> {
     const plan = escrowPlanFor(req, defs);
     const now = await chainNow();
@@ -811,7 +818,7 @@ describe("shop: payments held by the escrow (ARCHITECTURE 8s, W7.4)", () => {
       orderRef: escrowOrderRef(ref),
       seller: evmAddressOf(seller.address),
       deliverer: ZERO_ADDRESS,
-      token: escrowToken("QOR"),
+      token: escrowToken(token),
       amount,
       deliverBy: BigInt(deliverByFor(plan, Number(now))),
       refundSeconds: BigInt(plan.refundSeconds),
@@ -981,5 +988,70 @@ describe("shop: payments held by the escrow (ARCHITECTURE 8s, W7.4)", () => {
     expect(o.escrow[0]?.problem).toContain("less time to deliver");
     // The buyer gets it back after the short deadline; nothing reached the seller (Foundry tests cover the timing).
     expect((await readEscrowEntry(short.id)).status).toBe("held");
+  }, 600_000);
+
+  it("fUSD: held, released to the seller as fUSD's ERC-20, then moved back to the bank coin", async () => {
+    // The buyer buys a little fUSD on the testnet pool first (test personas are funded in QOR).
+    const pool = await findPool(DENOMS.QOR.denom, DENOMS.fUSD.denom);
+    if (!pool) throw new Error("no QOR/fUSD pool on testnet");
+    const want = 60_000n;
+    if ((await balanceOf(buyer.address, DENOMS.fUSD.denom)) < want) {
+      const q = await quoteExactOut(pool.id, DENOMS.fUSD.denom, want);
+      await sendTx(
+        buyer,
+        [
+          msgSwapExactOut({
+            sender: buyer.address,
+            poolId: pool.id,
+            denomIn: DENOMS.QOR.denom,
+            tokenOut: { denom: DENOMS.fUSD.denom, amount: want },
+            maxIn: maxInFor(q.amountIn),
+          }),
+        ],
+        "mzk:test-fund:escrow-fusd",
+      );
+    }
+    const p = await publishProduct(
+      {
+        slug: "dollar-loops",
+        protection: "escrow",
+        deliverDays: 2,
+        price: { token: "fUSD", amount: "50000", pwyw: null },
+      },
+      { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "Dollar loops." }] }] },
+    );
+    const req = request([line(p)], { token: "fUSD" });
+    const placed = (await app.inject({ method: "POST", url: "/orders", payload: { request: req } })).json<{
+      ref: string;
+    }>();
+    const paid = await payIntoEscrow(req, placed.ref, [p.def], 50_000n, {}, "fUSD");
+    await app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: { txHash: paid.tx } });
+    const o = await order(placed.ref);
+    expect(o.status).toBe("paid");
+    const { envelope } = await prepareDelivery({
+      order: o,
+      products: [p.def],
+      keys: new Map([[p.def.id, { key: p.key, content: p.def.content }]]),
+      discount: null,
+      cardOf,
+    });
+    const h = await put(envelope);
+    await app.inject({
+      method: "POST",
+      url: `/orders/${placed.ref}/deliver`,
+      headers: await auth(seller),
+      payload: { envelope: h },
+    });
+    await recordEscrowDelivery(asOwner(seller), paid.id, `0x${h}`);
+    const erc20Before = await stableErc20Of(seller.address);
+    await releaseEscrow(asOwner(buyer), paid.id);
+    expect((await readEscrowEntry(paid.id)).status).toBe("released");
+    // The escrow pays fUSD as its ERC-20; the seller moves it back to the bank coin in one transaction.
+    expect((await stableErc20Of(seller.address)) - erc20Before).toBe(50_000n);
+    const bankBefore = await balanceOf(seller.address, DENOMS.fUSD.denom);
+    const erc20 = await stableErc20Of(seller.address);
+    await moveStableToBank(asOwner(seller), erc20);
+    expect(await stableErc20Of(seller.address)).toBe(0n);
+    expect((await balanceOf(seller.address, DENOMS.fUSD.denom)) - bankBefore).toBe(erc20);
   }, 600_000);
 });

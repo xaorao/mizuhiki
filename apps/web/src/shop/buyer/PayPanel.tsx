@@ -74,6 +74,7 @@ export function PayPanel({
   onManual,
   compact = false,
   allowManual = true,
+  escrow = false,
 }: {
   token: ShopToken;
   /** What is due now, base units (shown before the order exists). */
@@ -91,6 +92,8 @@ export function PayPanel({
   compact?: boolean;
   /** The order page shows the address and memo itself, so it leaves this choice out. */
   allowManual?: boolean;
+  /** Every product in the order is held by the shop escrow: fees are estimated on a deposit. */
+  escrow?: boolean;
 }) {
   const acct = useAccount();
   const here = useHere();
@@ -151,14 +154,14 @@ export function PayPanel({
         ? null
         : viaExt
           ? link && link.id === method
-            ? reviewExt(link, seller, estimate)
+            ? reviewExt(link, seller, estimate, escrow)
             : null
           : !mzkReady || !account
             ? null
             : method === "swap"
               ? reviewSwap(account, seller, estimate)
               : method === "mizuhiki"
-                ? reviewMizuhiki(account, seller, estimate)
+                ? reviewMizuhiki(account, seller, estimate, escrow)
                 : null;
     if (!review) {
       setFee(null);
@@ -174,7 +177,7 @@ export function PayPanel({
     return () => {
       life.alive = false;
     };
-  }, [method, mzkReady, acct.account, estimate, seller, free, link]);
+  }, [method, mzkReady, acct.account, estimate, seller, free, link, escrow]);
 
   const total = formatAmount(units, token);
   const ready =
@@ -293,7 +296,7 @@ export function PayPanel({
           const plan = await confirmSwap(acct.account, placed.payTo, p, shown);
           r = await payWithMizuhiki({ ...common, account: acct.account, swap: plan });
         } else {
-          const check = await reviewMizuhiki(acct.account, placed.payTo, p);
+          const check = await reviewMizuhiki(acct.account, placed.payTo, p, escrow !== null);
           if (check.problem) throw new PayFailure(check.problem, "no");
           r = await payWithMizuhiki({ ...common, account: acct.account });
         }
