@@ -18,8 +18,11 @@ import type { BrowserContext, Page } from "@playwright/test";
 import { fetchCommittedExtensionTypeUrls } from "@qorechain/qoresign/network";
 import { test, expect } from "./fixtures";
 import {
+  CONTRACTS,
   DENOMS,
   balanceOf,
+  readDeposit,
+  readEscrowEntry,
   chainRest,
   extPqState,
   fromBaseUnits,
@@ -307,15 +310,22 @@ test("Keplr at a shop checkout: a returning account types its recovery code back
   expect(tx?.code).toBe(0);
   const { memo, messages } = bodyOf(tx);
   expect(memo).toBe(`mzk:ord:${ref}`);
+  // Shop products are held by the escrow (ARCHITECTURE 8s): the swap, then the fUSD converted into the escrow, then
+  // the deposit, all in the one transaction Keplr signed, with the post-quantum layer.
   expect(messages.map((m) => m["@type"])).toEqual([
     "/qorechain.amm.v1.MsgSwapExactOut",
-    "/cosmos.bank.v1beta1.MsgSend",
+    "/cosmos.evm.erc20.v1.MsgConvertCoin",
+    "/qorechain.crossvm.v1.MsgCrossVMCall",
   ]);
-  expect(messages[1]).toMatchObject({ from_address: k.session.address, to_address: seller.address });
+  expect(messages[1]).toMatchObject({ sender: k.session.address, receiver: CONTRACTS.shopEscrow });
   expect(
     await fetchCommittedExtensionTypeUrls({ rest: chainRest(), fetch: timedFetch, txhash: order.depositTx }),
   ).toContain("/qorechain.pqc.v1.PQCHybridSignature");
-  expect(await balanceOf(seller.address, DENOMS.fUSD.denom)).toBe(payeeBefore + DUE);
+  // The money is held by the contract for this order, not yet with the seller.
+  const d = await readDeposit(order.depositTx);
+  expect(d?.terms.amount).toBe(DUE);
+  expect((await readEscrowEntry(d?.id ?? "0x")).status).toMatch(/^(held|delivered)$/);
+  expect(await balanceOf(seller.address, DENOMS.fUSD.denom)).toBe(payeeBefore);
   await sctx.close();
   await bctx.close();
 });
