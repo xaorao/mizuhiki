@@ -163,7 +163,7 @@ test("proof: someone who anchors a fingerprint first cannot block its author (re
   await expect(items.nth(0)).toContainText(other.address);
   await expect(items.nth(1)).toContainText(author.address);
   await expect(items.nth(1).getByRole("link", { name: `@${NAME}` })).toBeVisible();
-  await expect(list.getByRole("link", { name: /^0x[0-9a-f]{16}/ })).toHaveCount(2);
+  await expect(list.getByRole("link", { name: /^(0x[0-9a-f]{16}|[0-9A-F]{16})/ })).toHaveCount(2);
   await expect(p.getByText("First anchored")).toBeVisible();
   await p.screenshot({ path: info.outputPath("certificate-two.png"), fullPage: true });
   await sctx.close();
@@ -181,7 +181,7 @@ test("proof: an anchor made in the registry before AnchorBook still has its cert
   await page.goto(`/proof/${old!.contentHash.slice(2)}`);
   await expect(page.getByRole("heading", { name: /existed, unchanged/ })).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText("checked by the Mizuhiki registry contract")).toBeVisible();
-  await expect(page.getByRole("link", { name: /^0x[0-9a-f]{16}/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /^(0x[0-9a-f]{16}|[0-9A-F]{16})/ })).toBeVisible();
 });
 
 test("proof on a phone: certificate fits and checks a file", async ({ page }, info) => {

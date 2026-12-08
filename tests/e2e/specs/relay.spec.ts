@@ -76,10 +76,10 @@ test("relay: when it cannot send, the owner is asked; no sends nothing, yes send
   const ask = page.getByRole("dialog", { name: "Send this step yourself?" });
   await expect(ask).toBeVisible({ timeout: 60_000 });
   await expect(ask.getByText("You have reached today's limit of 100 relayed actions. Nothing was sent.")).toBeVisible();
-  await expect(ask.getByText(/one transaction, to this\s+contract only, for about two minutes/)).toBeVisible();
+  await expect(ask.getByText(/sends this one step from your account, signed with both your keys/)).toBeVisible();
   await expect(ask.getByText(/up to about 0\.2 test QOR/)).toBeVisible();
   await expect(
-    ask.getByText(/someone holding only your classical key could use that one transaction first/),
+    ask.getByText(/Nothing is opened on your account: a stolen classical key alone still cannot send anything/),
   ).toBeVisible();
   await ask.screenshot({ path: info.outputPath("01-question.png") });
   await ask.getByRole("button", { name: "Not now" }).click();
