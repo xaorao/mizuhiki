@@ -139,7 +139,7 @@ contract W7AuthorityTest is Base {
     }
 
     function callRefund(uint64 d, bytes memory s) internal view returns (bytes memory) {
-        return abi.encodeCall(esc.refund, (ID, 1_000_000, d, s));
+        return abi.encodeCall(esc.refund, (ID, bob, 1_000_000, d, s));
     }
 
     function test_refund_by_the_seller() public {
@@ -212,7 +212,7 @@ contract W7AuthorityTest is Base {
     }
 
     function callVeto(uint64 d, bytes memory s) internal view returns (bytes memory) {
-        return abi.encodeCall(vault.veto, (ID, d, s));
+        return abi.encodeCall(vault.veto, (ID, alice, d, s));
     }
 
     function test_veto() public {

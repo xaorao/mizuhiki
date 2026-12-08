@@ -207,7 +207,7 @@ export function PricingPanel({ draft, patch, row }: EditorProps) {
           title="Promise refunds for this product"
           detail="Shown to buyers before they pay."
           checked={def.refund !== null}
-          onChange={(on) => patch({ refund: on ? { days: 30, finePrint: "" } : null })}
+          onChange={(on) => patch({ refund: on ? { days: 30, finePrint: "", guaranteed: false } : null })}
         />
         {def.refund ? (
           <div className={[s.indent, s.stack].join(" ")}>

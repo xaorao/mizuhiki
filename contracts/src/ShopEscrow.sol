@@ -111,6 +111,7 @@ contract ShopEscrow is PqAuth {
     error WrongState(Status status);
     error NotArrived(uint256 have, uint256 need);
     error NotSellerOrDeliverer(address account);
+    error NotSeller(address account);
     error TooMuch(uint256 held);
     error NotYet(uint64 at);
     error WindowClosed(uint64 at);
@@ -226,9 +227,14 @@ contract ShopEscrow is PqAuth {
         emit Delivered(id, by, deliveryHash, uint64(block.timestamp));
     }
 
-    /// @notice The seller gives back `amount` (all or part) before release, signed with the seller's key.
-    function refund(bytes32 id, uint256 amount, uint64 deadline, bytes calldata pqSignature) external nonReentrant {
+    /// @notice The seller gives back `amount` (all or part) before release, signed with the seller's key. The seller is
+    /// named in the call, as every signer is, so a relay can tell whose action it carries without reading the entry.
+    function refund(bytes32 id, address seller, uint256 amount, uint64 deadline, bytes calldata pqSignature)
+        external
+        nonReentrant
+    {
         Entry storage e = _open(id);
+        if (seller != e.seller) revert NotSeller(seller);
         if (amount == 0 || amount > e.held) revert TooMuch(e.held);
         _authorise(e.seller, deadline, keccak256(abi.encode(keccak256("refund"), id, amount)), pqSignature);
         _refund(id, e, amount, "seller");

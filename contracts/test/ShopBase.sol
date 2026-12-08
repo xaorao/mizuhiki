@@ -131,7 +131,7 @@ abstract contract ShopBase is ExactLogs {
 
     function _sellerRefund(bytes32 id, uint256 amount) internal {
         uint64 d = _deadline();
-        esc.refund(id, amount, d, _sig(esc, seller, d, _aRefund(id, amount)));
+        esc.refund(id, seller, amount, d, _sig(esc, seller, d, _aRefund(id, amount)));
     }
 
     function _status(bytes32 id) internal view returns (ShopEscrow.Status) {

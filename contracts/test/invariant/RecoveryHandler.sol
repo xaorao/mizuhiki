@@ -265,7 +265,7 @@ contract RecoveryHandler is CommonBase, StdCheats, StdUtils {
         bool ok = _isOpenOrWaiting(a.status) && signer == a.owner;
         uint64 d = _now() + VALID;
         bytes memory sig = _sign(signer, a.owner, d, _aVeto(id));
-        if (_expect(abi.encodeCall(vault.veto, (id, d, sig)), ok)) {
+        if (_expect(abi.encodeCall(vault.veto, (id, a.owner, d, sig)), ok)) {
             a.status = RecoveryVault.Status.Vetoed;
             a.everVetoed = true;
             nonceModel[a.owner]++;
@@ -401,15 +401,15 @@ contract RecoveryHandler is CommonBase, StdCheats, StdUtils {
         bytes32 keyHash = _keyHashOf(id);
         uint64 d = _now() + VALID;
         address contact = contacts[idxSeed % 6];
-        which = uint8(bound(which, 0, 7));
+        which = uint8(bound(which, 0, 9));
         if (which == 0) {
             _attack(
                 abi.encodeCall(vault.approve, (id, contact, d, _sign(eve, contact, d, _aApprove(id, keyHash)))), sender
             );
         } else if (which == 1) {
-            _attack(abi.encodeCall(vault.veto, (id, d, _sign(eve, a.owner, d, _aVeto(id)))), sender);
+            _attack(abi.encodeCall(vault.veto, (id, a.owner, d, _sign(eve, a.owner, d, _aVeto(id)))), sender);
         } else if (which == 2) {
-            _attack(abi.encodeCall(vault.veto, (id, d, _sign(contact, a.owner, d, _aVeto(id)))), sender);
+            _attack(abi.encodeCall(vault.veto, (id, a.owner, d, _sign(contact, a.owner, d, _aVeto(id)))), sender);
         } else if (which == 3) {
             address[] memory list = new address[](1);
             list[0] = eve;
@@ -434,10 +434,17 @@ contract RecoveryHandler is CommonBase, StdCheats, StdUtils {
             );
         } else if (which == 6) {
             // the owner's veto, deadline changed after signing
-            _attack(abi.encodeCall(vault.veto, (id, d + 1, _sign(a.owner, a.owner, d, _aVeto(id)))), sender);
-        } else {
+            _attack(abi.encodeCall(vault.veto, (id, a.owner, d + 1, _sign(a.owner, a.owner, d, _aVeto(id)))), sender);
+        } else if (which == 7) {
             // the owner's veto signature used as a contact's approval
             _attack(abi.encodeCall(vault.approve, (id, contact, d, _sign(a.owner, contact, d, _aVeto(id)))), sender);
+        } else if (which == 8) {
+            // a contact names herself as the owner of the veto and signs it with her own good key
+            _attack(abi.encodeCall(vault.veto, (id, contact, d, _sign(contact, contact, d, _aVeto(id)))), sender);
+        } else {
+            // the owner's own good signature, with the other owner named
+            address other = a.owner == owners[0] ? owners[1] : owners[0];
+            _attack(abi.encodeCall(vault.veto, (id, other, d, _sign(a.owner, a.owner, d, _aVeto(id)))), sender);
         }
     }
 

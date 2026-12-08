@@ -68,6 +68,7 @@ contract RecoveryVault is PqAuth {
     error NoAttempt(bytes32 id);
     error WrongState(Status status);
     error NotContact(address account);
+    error NotOwner(address account);
     error AlreadyApproved(address contact);
     error Superseded(uint32 attemptVersion, uint32 current);
     error AttemptOver(uint64 endedAt);
@@ -136,10 +137,12 @@ contract RecoveryVault is PqAuth {
         emit ContactsSet(owner, version, contacts, threshold);
     }
 
-    /// @notice "It wasn't me": the owner stops an attempt before it is released.
-    function veto(bytes32 id, uint64 deadline, bytes calldata pqSignature) external {
+    /// @notice "It wasn't me": the owner stops an attempt before it is released. The owner is named in the call, as
+    /// every signer is, so a relay can tell whose action it carries.
+    function veto(bytes32 id, address owner, uint64 deadline, bytes calldata pqSignature) external {
         Attempt storage a = _attempts[id];
         if (a.status == Status.None) revert NoAttempt(id);
+        if (owner != a.owner) revert NotOwner(owner);
         if (a.status != Status.Open && a.status != Status.Waiting) revert WrongState(a.status);
         _authorise(a.owner, deadline, keccak256(abi.encode(keccak256("veto"), id)), pqSignature);
         a.status = Status.Vetoed;

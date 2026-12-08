@@ -93,7 +93,7 @@ abstract contract RecoveryBase is ExactLogs {
         uint64 d = _deadline();
         bytes memory s = _sig(v, alice, d, _aVeto(id));
         vm.prank(relayer);
-        v.veto(id, d, s);
+        v.veto(id, alice, d, s);
     }
 
     /// Version 1 set, an attempt opened, bob and carol approved: the wait is running.
@@ -744,19 +744,95 @@ contract RecoveryVaultTest is RecoveryBase {
         bytes memory byBob = _forged(v, alice, d, _aVeto(id), bob);
         vm.prank(bob);
         vm.expectRevert(err);
-        v.veto(id, d, byBob);
+        v.veto(id, alice, d, byBob);
         bytes memory byEve = _forged(v, alice, d, _aVeto(id), eve);
         vm.expectRevert(err);
-        v.veto(id, d, byEve);
+        v.veto(id, alice, d, byEve);
         vm.prank(alice);
         vm.expectRevert(err);
-        v.veto(id, d, byEve);
+        v.veto(id, alice, d, byEve);
         // a contact's veto signed as her own action is not the owner's
         bytes memory bobsOwn = _sig(v, bob, d, _aVeto(id));
         vm.expectRevert(err);
-        v.veto(id, d, bobsOwn);
+        v.veto(id, alice, d, bobsOwn);
         assertEq(uint8(_st(id)), uint8(RecoveryVault.Status.Waiting));
         assertEq(v.nonceOf(alice), 1, "only the setup moved the owner's nonce");
+    }
+
+    /// The relay names the signer in the calldata: naming anyone but the attempt's owner is refused, whether the
+    /// good owner's signature or the other account's own is sent, and nothing changes.
+    function test_a_veto_naming_another_owner_is_refused_and_changes_nothing() public {
+        bytes32 id = _waiting();
+        uint64 d = _deadline();
+        bytes memory byOwner = _sig(v, alice, d, _aVeto(id));
+        // a contact signs the veto as herself and names herself; a stranger does the same
+        bytes memory byBob = _sig(v, bob, d, _aVeto(id));
+        bytes memory byEve = _sig(v, eve, d, _aVeto(id));
+        vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NotOwner.selector, bob));
+        v.veto(id, bob, d, byBob);
+        vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NotOwner.selector, eve));
+        v.veto(id, eve, d, byEve);
+        // the owner's own good signature, with someone else named: a contact, a stranger, the key-less, zero
+        address[4] memory named = [carol, eve, nobody, address(0)];
+        for (uint256 i = 0; i < named.length; i++) {
+            vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NotOwner.selector, named[i]));
+            v.veto(id, named[i], d, byOwner);
+            vm.prank(named[i]);
+            vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NotOwner.selector, named[i]));
+            v.veto(id, named[i], d, byOwner);
+        }
+        // another owner who has an attempt of her own cannot veto this one
+        _splitAs(bob, 1, _list(alice, carol), 1);
+        vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NotOwner.selector, bob));
+        v.veto(id, bob, d, byOwner);
+        // nothing moved
+        assertEq(uint8(_st(id)), uint8(RecoveryVault.Status.Waiting));
+        assertEq(v.nonceOf(alice), 1, "only the setup moved the owner's nonce");
+        assertEq(v.nonceOf(bob), 2, "bob moved his own nonce twice: his approval and his own setup, nothing else");
+        assertEq(v.nonceOf(eve), 0);
+        assertTrue(v.releasesAt(id) != 0, "the wait still runs");
+        // the same signature then lands with the right owner named
+        v.veto(id, alice, d, byOwner);
+        assertEq(uint8(_st(id)), uint8(RecoveryVault.Status.Vetoed));
+    }
+
+    /// The order of the checks in veto: the attempt (NoAttempt), then who is named (NotOwner), then its state, then
+    /// the deadline and the signature.
+    function test_the_order_of_the_checks_in_veto() public {
+        bytes32 none = keccak256("none");
+        uint64 d = _deadline();
+        vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NoAttempt.selector, none));
+        v.veto(none, eve, d, hex"00"); // no attempt: NoAttempt, whoever is named
+
+        bytes32 id = _waiting();
+        // a wrong owner beats the signature and the deadline
+        vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NotOwner.selector, eve));
+        v.veto(id, eve, d, hex"00");
+        vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NotOwner.selector, eve));
+        v.veto(id, eve, _now() - 1, hex"00");
+        vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NotOwner.selector, eve));
+        v.veto(id, eve, _now() + 1 days, hex"00");
+        // the right owner: the deadline, then the signature
+        vm.expectRevert(abi.encodeWithSelector(PqAuth.Expired.selector, _now() - 1));
+        v.veto(id, alice, _now() - 1, hex"00");
+        bytes memory forged = _forged(v, alice, d, _aVeto(id), eve);
+        vm.expectRevert(abi.encodeWithSelector(PqAuth.BadSignature.selector, alice));
+        v.veto(id, alice, d, forged);
+        // a wrong owner beats the state: a vetoed and a released attempt both say NotOwner to a stranger
+        bytes32 released = id;
+        vm.warp(_now() + 48 hours);
+        v.finalize(released);
+        vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NotOwner.selector, eve));
+        v.veto(released, eve, d, hex"00");
+        bytes32 vetoed = v.open(alice, KEY2);
+        _veto(vetoed);
+        vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NotOwner.selector, eve));
+        v.veto(vetoed, eve, d, hex"00");
+        // and the right owner then gets the state
+        vm.expectRevert(_wrong(RecoveryVault.Status.Released));
+        v.veto(released, alice, d, hex"00");
+        vm.expectRevert(_wrong(RecoveryVault.Status.Vetoed));
+        v.veto(vetoed, alice, d, hex"00");
     }
 
     function test_a_veto_after_release_or_twice_is_refused() public {
@@ -766,17 +842,17 @@ contract RecoveryVaultTest is RecoveryBase {
         uint64 d = _deadline();
         bytes memory s = _sig(v, alice, d, _aVeto(id));
         vm.expectRevert(_wrong(RecoveryVault.Status.Released));
-        v.veto(id, d, s);
+        v.veto(id, alice, d, s);
 
         bytes32 id2 = v.open(alice, KEY2);
         _veto(id2);
         bytes memory s2 = _sig(v, alice, d, _aVeto(id2));
         vm.expectRevert(_wrong(RecoveryVault.Status.Vetoed));
-        v.veto(id2, d, s2);
+        v.veto(id2, alice, d, s2);
 
         bytes32 none = keccak256("none");
         vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NoAttempt.selector, none));
-        v.veto(none, d, s2);
+        v.veto(none, alice, d, s2);
     }
 
     function test_a_veto_signature_binds_the_attempt_the_deadline_and_the_nonce() public {
@@ -787,22 +863,22 @@ contract RecoveryVaultTest is RecoveryBase {
         bytes memory err = abi.encodeWithSelector(PqAuth.BadSignature.selector, alice);
         bytes memory forA = _sig(v, alice, d, _aVeto(a));
         vm.expectRevert(err);
-        v.veto(b, d, forA);
+        v.veto(b, alice, d, forA);
         bytes memory approveSig = _sig(v, alice, d, _aApprove(a, KEY));
         vm.expectRevert(err);
-        v.veto(a, d, approveSig);
+        v.veto(a, alice, d, approveSig);
         uint64 past = _now() - 1;
         bytes memory expired = _sig(v, alice, past, _aVeto(a));
         vm.expectRevert(abi.encodeWithSelector(PqAuth.Expired.selector, past));
-        v.veto(a, past, expired);
+        v.veto(a, alice, past, expired);
         uint64 far = _now() + 1 hours + 1;
         bytes memory tooFar = _sig(v, alice, far, _aVeto(a));
         vm.expectRevert(abi.encodeWithSelector(PqAuth.DeadlineTooFar.selector, far, _now() + 1 hours));
-        v.veto(a, far, tooFar);
+        v.veto(a, alice, far, tooFar);
         // a veto held back is stale once the owner's nonce moved
-        v.veto(a, d, forA);
+        v.veto(a, alice, d, forA);
         vm.expectRevert(err);
-        v.veto(b, d, forA); // the replay, even for the matching id it would fail on the signature first
+        v.veto(b, alice, d, forA); // the replay, even for the matching id it would fail on the signature first
         assertEq(uint8(_st(b)), uint8(RecoveryVault.Status.Open));
     }
 
@@ -838,9 +914,9 @@ contract RecoveryVaultTest is RecoveryBase {
         bytes memory keyService = address(0x0A02).code;
         vm.etch(address(0x0A02), hex"");
         vm.expectRevert(abi.encodeWithSelector(PqAuth.NoPqKey.selector, alice));
-        v.veto(id, d, s);
+        v.veto(id, alice, d, s);
         vm.etch(address(0x0A02), keyService);
-        v.veto(id, d, s);
+        v.veto(id, alice, d, s);
         assertEq(uint8(_st(id)), uint8(RecoveryVault.Status.Vetoed));
     }
 
@@ -1439,6 +1515,19 @@ contract RecoveryVaultFuzzTest is RecoveryBase {
         }
         v.approve(id, pool[0], d, s);
         assertEq(uint8(_st(id)), uint8(dt > 7 days ? RecoveryVault.Status.Open : RecoveryVault.Status.Waiting));
+    }
+
+    /// A veto lands only when it names the attempt's own owner (and is signed by her).
+    function testFuzz_a_veto_must_name_the_attempts_owner(uint256 who) public {
+        _split(1, _first(3), 2);
+        bytes32 id = _open();
+        address[5] memory all = [alice, pool[0], pool[1], eve, address(0)];
+        address named = all[bound(who, 0, 4)];
+        uint64 d = _deadline();
+        bytes memory s = _sig(v, alice, d, _aVeto(id));
+        if (named != alice) vm.expectRevert(abi.encodeWithSelector(RecoveryVault.NotOwner.selector, named));
+        v.veto(id, named, d, s);
+        assertEq(uint8(_st(id)), uint8(named == alice ? RecoveryVault.Status.Vetoed : RecoveryVault.Status.Open));
     }
 
     /// A release lands exactly when the wait is over, and never before.

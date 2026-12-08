@@ -18,6 +18,7 @@ export * from "./memo";
 export * from "./forms";
 export * from "./rooms";
 export * from "./shop";
+export * from "./escrow";
 export * from "./passes";
 export * from "./recovery";
 export * from "./capsules";

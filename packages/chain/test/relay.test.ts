@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { encodeFunctionData, erc20Abi, getAddress, type Hex } from "viem";
-import { anchorBookAbi, capsuleVaultAbi, mizuhikiRegistryAbi } from "../src/abi";
+import { anchorBookAbi, capsuleVaultAbi, mizuhikiRegistryAbi, recoveryVaultAbi, shopEscrowAbi } from "../src/abi";
 import { CONTRACTS } from "../src/deployment";
 import { RELAY_CALLS, parseRelayCall, relayClassOf, relayContractOf } from "../src/relay";
 
@@ -62,17 +62,21 @@ describe("parseRelayCall: the calls the relay carries", () => {
     expect(relayClassOf("registry", "commit")).toBe("unsigned");
   });
 
-  it("covers every write function the product makes: all of them except publish, which the app never calls", () => {
+  it("covers every write function the product makes: all except publish, which the app never calls, and the escrow's deposit, which is always the buyer's own transaction", () => {
     for (const [contract, abi] of [
       ["registry", mizuhikiRegistryAbi],
       ["vault", capsuleVaultAbi],
       ["anchorBook", anchorBookAbi],
+      ["shopEscrow", shopEscrowAbi],
+      ["recoveryVault", recoveryVaultAbi],
     ] as const) {
       const writes = (abi as readonly { type: string; name?: string; stateMutability?: string }[])
         .filter((f) => f.type === "function" && f.stateMutability !== "view" && f.stateMutability !== "pure")
         .map((f) => f.name)
         // The registry's `publish` is not used by the app.
         .filter((n) => !(contract === "registry" && n === "publish"))
+        // A deposit carries the buyer's coins in the same transaction: the relay never sends one.
+        .filter((n) => !(contract === "shopEscrow" && n === "deposit"))
         .sort();
       expect(Object.keys(RELAY_CALLS[contract]).sort()).toEqual(writes);
     }

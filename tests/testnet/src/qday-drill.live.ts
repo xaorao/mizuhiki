@@ -170,6 +170,7 @@ const relayInfo = (await (await timedFetch(`${API}/relay`)).json()) as {
 if (!relayInfo.enabled || !relayInfo.address || !relayInfo.evm)
   throw new Error(`Mizuhiki's relay is not running at ${API}. Start the API with RELAY_PHRASE set.`);
 const relayEvm = relayInfo.evm;
+const relayAddress = relayInfo.address;
 async function signIn(who: { address: string; classical: typeof owner.classical; pq?: typeof owner.pq }) {
   const ch = (await (
     await timedFetch(`${API}/auth/challenge`, {
@@ -1217,14 +1218,16 @@ async function attacks(phase: string): Promise<void> {
 // ---- Mizuhiki's relay: the one service that sends contract actions for the owner ----------------------------
 let relaySentForThief = 0;
 async function askRelay(token: string | undefined, to: Address, data: Hex): Promise<Partial<Row>> {
-  const sentBefore = await pub.getTransactionCount({ address: relayEvm });
+  // The relay signs native transactions (ARCHITECTURE 8s): its account's sequence moves with each one it sends.
+  const relaySequence = async () => (await accountInfo(relayAddress)).sequence;
+  const sentBefore = await relaySequence();
   const res = await timedFetch(`${API}/relay`, {
     method: "POST",
     headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ to, data }),
   });
   const j = (await res.json()) as { txHash?: string; error?: { code?: string; message?: string; reason?: string } };
-  const sent = (await pub.getTransactionCount({ address: relayEvm })) - sentBefore;
+  const sent = Number((await relaySequence()) - sentBefore);
   relaySentForThief += sent;
   if (res.ok)
     return { outcome: "WENT THROUGH", stoppedBy: "nothing", chainSays: "the relay sent it", txHash: j.txHash };
@@ -1476,7 +1479,7 @@ check("EVM window open on the owner's account while it used the relay", "no", wi
 check(
   "the owner's actions, recorded on chain and sent by Mizuhiki's relay",
   "3 of 3",
-  `${ownerActions.filter((a) => a.from.toLowerCase() === relayEvm.toLowerCase()).length} of 3`,
+  `${ownerActions.filter((a) => a.from === relayAddress || a.from.toLowerCase() === relayEvm.toLowerCase()).length} of 3`,
 );
 check("test QOR the owner paid while using the relay", "0", (beforeActive - afterActive).toString());
 check(

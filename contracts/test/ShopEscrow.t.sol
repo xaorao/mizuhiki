@@ -886,20 +886,20 @@ contract ShopEscrowTest is ShopBase {
         uint64 d = _deadline();
         bytes memory big = _sig(esc, seller, d, _aRefund(id, AMOUNT + 1));
         vm.expectRevert(abi.encodeWithSelector(ShopEscrow.TooMuch.selector, AMOUNT));
-        esc.refund(id, AMOUNT + 1, d, big);
+        esc.refund(id, seller, AMOUNT + 1, d, big);
         bytes memory zero = _sig(esc, seller, d, _aRefund(id, 0));
         vm.expectRevert(abi.encodeWithSelector(ShopEscrow.TooMuch.selector, AMOUNT));
-        esc.refund(id, 0, d, zero);
+        esc.refund(id, seller, 0, d, zero);
         bytes memory max = _sig(esc, seller, d, _aRefund(id, type(uint256).max));
         vm.expectRevert(abi.encodeWithSelector(ShopEscrow.TooMuch.selector, AMOUNT));
-        esc.refund(id, type(uint256).max, d, max);
+        esc.refund(id, seller, type(uint256).max, d, max);
         assertEq(esc.nonceOf(seller), 0, "a refused refund burns no nonce");
         // after a part, "more than held" means more than what is left
         _sellerRefund(id, AMOUNT - 10);
         uint64 d2 = _deadline();
         bytes memory more = _sig(esc, seller, d2, _aRefund(id, 11));
         vm.expectRevert(abi.encodeWithSelector(ShopEscrow.TooMuch.selector, uint256(10)));
-        esc.refund(id, 11, d2, more);
+        esc.refund(id, seller, 11, d2, more);
         assertEq(esc.entry(id).held, 10);
         assertEq(refundTo.balance, (AMOUNT - 10) * WEI);
     }
@@ -910,7 +910,7 @@ contract ShopEscrowTest is ShopBase {
         bytes memory forged = _forged(esc, seller, d, _aRefund(id, AMOUNT), dave);
         vm.prank(refundTo); // the buyer's own account cannot do it either
         vm.expectRevert(abi.encodeWithSelector(PqAuth.BadSignature.selector, seller));
-        esc.refund(id, AMOUNT, d, forged);
+        esc.refund(id, seller, AMOUNT, d, forged);
         // the delivery helper holds a key, but the seller's refund is the seller's alone
         ShopEscrow.Terms memory t = _terms();
         t.deliverer = agent;
@@ -918,12 +918,110 @@ contract ShopEscrowTest is ShopBase {
         bytes32 id2 = _put(t);
         bytes memory byAgent = _forged(esc, seller, d, _aRefund(id2, AMOUNT), agent);
         vm.expectRevert(abi.encodeWithSelector(PqAuth.BadSignature.selector, seller));
-        esc.refund(id2, AMOUNT, d, byAgent);
+        esc.refund(id2, seller, AMOUNT, d, byAgent);
         bytes memory agentOwn = _sig(esc, agent, d, _aRefund(id2, AMOUNT));
         vm.expectRevert(abi.encodeWithSelector(PqAuth.BadSignature.selector, seller));
-        esc.refund(id2, AMOUNT, d, agentOwn);
+        esc.refund(id2, seller, AMOUNT, d, agentOwn);
         assertEq(esc.entry(id).held, AMOUNT);
         assertEq(refundTo.balance, 0);
+    }
+
+    /// The relay names the signer in the calldata: naming anyone but the entry's seller is refused, with the seller's
+    /// good signature or the other account's own, and nothing changes.
+    function test_a_refund_naming_another_seller_is_refused_and_changes_nothing() public {
+        bytes32 id = _put(_terms());
+        uint64 d = _deadline();
+        // a real other account (dave has a key) signs the refund as himself and names himself
+        bytes memory byDave = _sig(esc, dave, d, _aRefund(id, 1_000_000));
+        vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NotSeller.selector, dave));
+        esc.refund(id, dave, 1_000_000, d, byDave);
+        // the seller's own good signature, with another account named
+        bytes memory bySeller = _sig(esc, seller, d, _aRefund(id, 1_000_000));
+        vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NotSeller.selector, dave));
+        esc.refund(id, dave, 1_000_000, d, bySeller);
+        // the buyer: the refund address, the depositor, and the zero address
+        address[3] memory who = [refundTo, buyer, address(0)];
+        for (uint256 i = 0; i < who.length; i++) {
+            vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NotSeller.selector, who[i]));
+            esc.refund(id, who[i], 1_000_000, d, bySeller);
+            vm.prank(who[i]);
+            vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NotSeller.selector, who[i]));
+            esc.refund(id, who[i], 1_000_000, d, bySeller);
+        }
+        // the delivery helper is not the seller for a refund
+        bytes memory byAgent = _sig(esc, agent, d, _aRefund(id, 1_000_000));
+        vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NotSeller.selector, agent));
+        esc.refund(id, agent, 1_000_000, d, byAgent);
+        // nothing moved: the entry, the books, the coins, the nonces
+        ShopEscrow.Entry memory e = esc.entry(id);
+        assertEq(uint8(e.status), uint8(ShopEscrow.Status.Held));
+        assertEq(e.held, AMOUNT);
+        assertEq(e.refunded, 0);
+        assertEq(esc.heldTotal(address(0)), AMOUNT * WEI);
+        assertEq(address(esc).balance, AMOUNT * WEI);
+        assertEq(refundTo.balance, 0);
+        assertEq(esc.nonceOf(seller), 0);
+        assertEq(esc.nonceOf(dave), 0);
+        assertEq(esc.nonceOf(agent), 0);
+        // the same signatures then land with the right seller named
+        esc.refund(id, seller, 1_000_000, d, bySeller);
+        assertEq(esc.entry(id).refunded, 1_000_000);
+    }
+
+    /// The order of the checks in refund: the entry (NoEntry, WrongState), then who is named (NotSeller), then the
+    /// amount (TooMuch), then the deadline and the signature.
+    function test_the_order_of_the_checks_in_refund() public {
+        bytes32 id = _put(_terms());
+        uint64 d = _deadline();
+        bytes32 none = keccak256("none");
+        // no entry: NoEntry, whoever is named
+        vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NoEntry.selector, none));
+        esc.refund(none, dave, 1, d, hex"00");
+        // a wrong seller beats the amount: too much, zero, and a good amount all say NotSeller
+        vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NotSeller.selector, dave));
+        esc.refund(id, dave, AMOUNT + 1, d, hex"00");
+        vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NotSeller.selector, dave));
+        esc.refund(id, dave, 0, d, hex"00");
+        // and beats the deadline and the signature: expired, too far, garbage
+        vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NotSeller.selector, dave));
+        esc.refund(id, dave, 1, _now() - 1, hex"00");
+        vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NotSeller.selector, dave));
+        esc.refund(id, dave, 1, _now() + 1 days, hex"00");
+        // the right seller: the amount comes next, then the deadline, then the signature
+        vm.expectRevert(abi.encodeWithSelector(ShopEscrow.TooMuch.selector, AMOUNT));
+        esc.refund(id, seller, AMOUNT + 1, _now() - 1, hex"00");
+        vm.expectRevert(abi.encodeWithSelector(PqAuth.Expired.selector, _now() - 1));
+        esc.refund(id, seller, 1, _now() - 1, hex"00");
+        bytes memory forged = _forged(esc, seller, d, _aRefund(id, 1), dave);
+        vm.expectRevert(abi.encodeWithSelector(PqAuth.BadSignature.selector, seller));
+        esc.refund(id, seller, 1, d, forged);
+        // an entry that is finished says so before anyone's name is looked at
+        _sellerRefund(id, AMOUNT);
+        vm.expectRevert(_wrong(ShopEscrow.Status.Refunded));
+        esc.refund(id, dave, 1, d, hex"00");
+        ShopEscrow.Terms memory t = _terms();
+        t.salt = bytes32(uint256(2));
+        bytes32 id2 = _put(t);
+        _deliver(id2);
+        esc.release(id2);
+        vm.expectRevert(_wrong(ShopEscrow.Status.Released));
+        esc.refund(id2, dave, 1, d, hex"00");
+        assertEq(esc.nonceOf(dave), 0);
+    }
+
+    /// An entry whose seller is a contract: the contract's address is the one to name.
+    function test_a_refund_names_the_entrys_own_seller_whoever_that_is() public {
+        RejectsEth contractSeller = new RejectsEth();
+        _key(address(contractSeller));
+        ShopEscrow.Terms memory t = _terms();
+        t.seller = address(contractSeller);
+        bytes32 id = _put(t);
+        uint64 d = _deadline();
+        bytes memory s = _sig(esc, address(contractSeller), d, _aRefund(id, 1));
+        vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NotSeller.selector, seller));
+        esc.refund(id, seller, 1, d, s);
+        esc.refund(id, address(contractSeller), 1, d, s);
+        assertEq(esc.entry(id).refunded, 1);
     }
 
     function test_a_refund_signature_binds_the_amount_the_entry_and_the_nonce() public {
@@ -934,12 +1032,12 @@ contract ShopEscrowTest is ShopBase {
         uint64 d = _deadline();
         bytes memory forTen = _sig(esc, seller, d, _aRefund(id, 10));
         vm.expectRevert(abi.encodeWithSelector(PqAuth.BadSignature.selector, seller));
-        esc.refund(id, 11, d, forTen);
+        esc.refund(id, seller, 11, d, forTen);
         vm.expectRevert(abi.encodeWithSelector(PqAuth.BadSignature.selector, seller));
-        esc.refund(id2, 10, d, forTen);
-        esc.refund(id, 10, d, forTen);
+        esc.refund(id2, seller, 10, d, forTen);
+        esc.refund(id, seller, 10, d, forTen);
         vm.expectRevert(abi.encodeWithSelector(PqAuth.BadSignature.selector, seller));
-        esc.refund(id, 10, d, forTen); // the same signature, again
+        esc.refund(id, seller, 10, d, forTen); // the same signature, again
         assertEq(esc.entry(id).held, AMOUNT - 10);
     }
 
@@ -948,11 +1046,11 @@ contract ShopEscrowTest is ShopBase {
         uint64 past = _now() - 1;
         bytes memory expired = _sig(esc, seller, past, _aRefund(id, 1));
         vm.expectRevert(abi.encodeWithSelector(PqAuth.Expired.selector, past));
-        esc.refund(id, 1, past, expired);
+        esc.refund(id, seller, 1, past, expired);
         uint64 far = _now() + 1 hours + 1;
         bytes memory tooFar = _sig(esc, seller, far, _aRefund(id, 1));
         vm.expectRevert(abi.encodeWithSelector(PqAuth.DeadlineTooFar.selector, far, _now() + 1 hours));
-        esc.refund(id, 1, far, tooFar);
+        esc.refund(id, seller, 1, far, tooFar);
     }
 
     function test_the_seller_may_refund_after_delivery_until_release() public {
@@ -976,7 +1074,7 @@ contract ShopEscrowTest is ShopBase {
         uint64 d = _deadline();
         bytes memory s = _sig(esc, seller, d, _aRefund(id, 1));
         vm.expectRevert(_wrong(ShopEscrow.Status.Released));
-        esc.refund(id, 1, d, s);
+        esc.refund(id, seller, 1, d, s);
 
         ShopEscrow.Terms memory t = _terms();
         t.salt = bytes32(uint256(2));
@@ -984,11 +1082,11 @@ contract ShopEscrowTest is ShopBase {
         _sellerRefund(id2, AMOUNT);
         bytes memory s2 = _sig(esc, seller, d, _aRefund(id2, 1));
         vm.expectRevert(_wrong(ShopEscrow.Status.Refunded));
-        esc.refund(id2, 1, d, s2);
+        esc.refund(id2, seller, 1, d, s2);
 
         bytes32 none = keccak256("none");
         vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NoEntry.selector, none));
-        esc.refund(none, 1, d, s2);
+        esc.refund(none, seller, 1, d, s2);
         assertEq(seller.balance, AMOUNT * WEI, "only the first entry paid the seller");
     }
 
@@ -1363,7 +1461,7 @@ contract ShopEscrowTest is ShopBase {
         // the seller can still give it back, signed: the money is not lost
         uint64 d = _deadline();
         bytes memory s = _sig(esc, address(rej), d, _aRefund(id, AMOUNT));
-        esc.refund(id, AMOUNT, d, s);
+        esc.refund(id, address(rej), AMOUNT, d, s);
         assertEq(refundTo.balance, AMOUNT * WEI);
     }
 
@@ -1376,7 +1474,7 @@ contract ShopEscrowTest is ShopBase {
         uint64 d = _deadline();
         bytes memory s = _sig(esc, seller, d, _aRefund(id, 1));
         vm.expectRevert(ShopEscrow.PayoutFailed.selector);
-        esc.refund(id, 1, d, s);
+        esc.refund(id, seller, 1, d, s);
         assertEq(esc.nonceOf(seller), 0);
         assertEq(esc.entry(id).held, AMOUNT);
         // delivery and release are not held up by a buyer whose refund address refuses coins
@@ -1496,7 +1594,7 @@ contract ShopEscrowTest is ShopBase {
         ShopEscrow.Terms memory t = _terms();
         t.salt = bytes32(uint256(99));
         c = new ReentrantActor.Call[](5);
-        c[0] = ReentrantActor.Call(address(e), abi.encodeCall(e.refund, (id, 1, _now() + 1, hex"00")));
+        c[0] = ReentrantActor.Call(address(e), abi.encodeCall(e.refund, (id, seller, 1, _now() + 1, hex"00")));
         c[1] = ReentrantActor.Call(address(e), abi.encodeCall(e.release, (id)));
         c[2] = ReentrantActor.Call(address(e), abi.encodeCall(e.claimRefund, (id, SECRET)));
         c[3] = ReentrantActor.Call(address(e), abi.encodeCall(e.refundUndelivered, (id)));
@@ -1639,7 +1737,7 @@ contract ShopEscrowTest is ShopBase {
         vm.etch(address(0x0A02), hex"");
         vm.etch(address(0x0A01), hex"");
         vm.expectRevert(abi.encodeWithSelector(PqAuth.NoPqKey.selector, seller));
-        esc.refund(idUndelivered, 1, d, s);
+        esc.refund(idUndelivered, seller, 1, d, s);
         vm.expectRevert(abi.encodeWithSelector(PqAuth.NoPqKey.selector, seller));
         esc.deliver(idUndelivered, seller, DELIVERY, d, s);
 
@@ -2039,6 +2137,18 @@ contract ShopEscrowFuzzTest is ShopBase {
         assertEq(_bal(token, seller) + _bal(token, refundTo), _units(token, amount));
         assertEq(_bal(token, address(esc)), 0);
         assertEq(esc.heldTotal(token), 0);
+    }
+
+    /// A refund lands only when it names the entry's own seller (and is signed by that seller).
+    function testFuzz_a_refund_must_name_the_entrys_seller(address named, uint256 amount) public {
+        amount = bound(amount, 1, AMOUNT);
+        bytes32 id = _put(_terms());
+        uint64 d = _deadline();
+        bytes memory s = _sig(esc, seller, d, _aRefund(id, amount));
+        if (named != seller) vm.expectRevert(abi.encodeWithSelector(ShopEscrow.NotSeller.selector, named));
+        esc.refund(id, named, amount, d, s);
+        assertEq(esc.entry(id).refunded, named == seller ? amount : 0);
+        assertEq(esc.nonceOf(seller), named == seller ? 1 : 0);
     }
 
     /// Only the seller and the named helper may record a delivery, whoever else holds a key.

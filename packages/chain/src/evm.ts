@@ -129,6 +129,15 @@ export const Action = {
     keccak256(
       enc(["bytes32", "bytes32", "bytes32", "bytes32", "bool"], [tag("publish"), kind, id, contentHash, active]),
     ),
+  escrowDeliver: (id: Hex, deliveryHash: Hex) =>
+    keccak256(enc(["bytes32", "bytes32", "bytes32"], [tag("deliver"), id, deliveryHash])),
+  escrowRefund: (id: Hex, amount: bigint) =>
+    keccak256(enc(["bytes32", "bytes32", "uint256"], [tag("refund"), id, amount])),
+  recoverySetContacts: (version: number, contacts: readonly Address[], threshold: number) =>
+    keccak256(enc(["bytes32", "uint32", "address[]", "uint8"], [tag("setContacts"), version, contacts, threshold])),
+  recoveryApprove: (id: Hex, keyHash: Hex) =>
+    keccak256(enc(["bytes32", "bytes32", "bytes32"], [tag("approve"), id, keyHash])),
+  recoveryVeto: (id: Hex) => keccak256(enc(["bytes32", "bytes32"], [tag("veto"), id])),
   capsuleCreate: (a: CapsulePlan) =>
     keccak256(
       enc(

@@ -15,7 +15,7 @@ import {
   type Address,
   type Hex,
 } from "viem";
-import { anchorBookAbi, capsuleVaultAbi, mizuhikiRegistryAbi } from "./abi";
+import { anchorBookAbi, capsuleVaultAbi, mizuhikiRegistryAbi, recoveryVaultAbi, shopEscrowAbi } from "./abi";
 import { CONTRACTS } from "./deployment";
 import { ChainError } from "./errors";
 import { relayEndpoint, relayTokenGetter, type RelayToken } from "./hooks";
@@ -23,7 +23,7 @@ import { publicClient, revertSentence } from "./evm";
 import { getTx } from "./rest";
 import { isNativeHash, notThisCall, waitCrossVmTx, type CrossVmTx } from "./xvm";
 
-export type RelayContract = "registry" | "vault" | "anchorBook";
+export type RelayContract = "registry" | "vault" | "anchorBook" | "shopEscrow" | "recoveryVault";
 
 /**
  * Every write the product makes, by contract. `signer` names the argument holding the account whose ML-DSA-87
@@ -57,7 +57,38 @@ export const RELAY_CALLS: Record<RelayContract, Record<string, { signer: string 
     noteOutage: { signer: null },
   },
   anchorBook: { anchor: { signer: "by" } },
+  // ARCHITECTURE 8s, W7.4. A deposit is never relayed: it is the buyer's own transaction, with the coins in it.
+  shopEscrow: {
+    deliver: { signer: "by" },
+    refund: { signer: "seller" },
+    release: { signer: null },
+    refundUndelivered: { signer: null },
+    claimRefund: { signer: null },
+  },
+  // ARCHITECTURE 8s, W7.5.
+  recoveryVault: {
+    setContacts: { signer: "owner" },
+    open: { signer: null },
+    approve: { signer: "contact" },
+    veto: { signer: "owner" },
+    finalize: { signer: null },
+    noteOutage: { signer: null },
+  },
 };
+
+/**
+ * Calls the relay takes without a session, each on a small per-network budget: a name reservation (it reveals
+ * nothing); the escrow's three calls that can pay only the party the entry names (the seller on release, the buyer's
+ * refund address otherwise), which a buyer may need with no account; and opening a recovery attempt, made from a new
+ * device that has no session yet and gives nobody anything until the owner's contacts approve and the wait passes.
+ */
+export const ANONYMOUS_CALLS: ReadonlySet<string> = new Set([
+  "registry.commit",
+  "shopEscrow.release",
+  "shopEscrow.refundUndelivered",
+  "shopEscrow.claimRefund",
+  "recoveryVault.open",
+]);
 
 /**
  * How the relay budgets a call. "protect": the safety actions on a time capsule (check in, refuse a release, cancel,
@@ -66,10 +97,13 @@ export const RELAY_CALLS: Record<RelayContract, Record<string, { signer: string 
  */
 export type RelayClass = "protect" | "unsigned" | "signed";
 const PROTECT = new Set(["checkIn", "reject", "cancel", "releaseNow", "finalize", "noteOutage"]);
+const RECOVERY_PROTECT = new Set(["veto", "finalize", "noteOutage"]);
 export function relayClassOf(contract: RelayContract, functionName: string): RelayClass {
   // Finalising a capsule and recording a precompile outage carry no signature, but a relay that turned them away
   // could keep a release from being recorded or an outage from counting: they are safety actions too.
   if (contract === "vault" && PROTECT.has(functionName)) return "protect";
+  // The owner's veto of a recovery attempt, and recording its outcome, are safety actions like a capsule's.
+  if (contract === "recoveryVault" && RECOVERY_PROTECT.has(functionName)) return "protect";
   if (RELAY_CALLS[contract][functionName]?.signer === null) return "unsigned";
   return "signed";
 }
@@ -78,21 +112,22 @@ const ABIS: Record<RelayContract, Abi> = {
   registry: mizuhikiRegistryAbi,
   vault: capsuleVaultAbi,
   anchorBook: anchorBookAbi,
+  shopEscrow: shopEscrowAbi,
+  recoveryVault: recoveryVaultAbi,
 };
+
+const RELAY_CONTRACTS: readonly RelayContract[] = ["registry", "vault", "anchorBook", "shopEscrow", "recoveryVault"];
 
 export function relayContractOf(address: string): RelayContract | undefined {
   const a = address.toLowerCase();
-  return (Object.keys(CONTRACTS) as (keyof typeof CONTRACTS)[]).find(
-    (k): k is RelayContract =>
-      (k === "registry" || k === "vault" || k === "anchorBook") && CONTRACTS[k].toLowerCase() === a,
-  );
+  return RELAY_CONTRACTS.find((k) => CONTRACTS[k].toLowerCase() === a);
 }
 
 export interface RelayCall {
   contract: RelayContract;
   to: Address;
   functionName: string;
-  /** The account whose signature authorises the call, or null for the three unsigned calls. */
+  /** The account whose signature authorises the call, or null for an unsigned call. */
   signer: Address | null;
   data: Hex;
 }
@@ -137,11 +172,13 @@ export function parseRelayCall(to: string, data: string): RelayCall {
   return { contract, to: CONTRACTS[contract], functionName: decoded.functionName, signer, data: data as Hex };
 }
 
-/** The name of a contract error from its revert data, against our three contracts' errors. */
+/** The name of a contract error from its revert data, against our contracts' errors. */
 export function contractErrorName(data: Hex): string | undefined {
   try {
     return decodeErrorResult({
-      abi: [...mizuhikiRegistryAbi, ...capsuleVaultAbi, ...anchorBookAbi].filter((x) => x.type === "error"),
+      abi: [...mizuhikiRegistryAbi, ...capsuleVaultAbi, ...anchorBookAbi, ...shopEscrowAbi, ...recoveryVaultAbi].filter(
+        (x) => x.type === "error",
+      ),
       data,
     }).errorName;
   } catch {

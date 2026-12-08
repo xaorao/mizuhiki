@@ -433,6 +433,11 @@ export const algorithms = [
         "the hash of a deployed contract's code, compared with the deployment record",
       ),
       use(
+        "packages/chain/src/escrow.ts",
+        /\bkeccak256\(/,
+        "the shop escrow: an entry's id (the hash of its terms), the order reference it holds, and the hash of the buyer's refund secret, computed as ShopEscrow computes them (ARCHITECTURE 8s, W7.4)",
+      ),
+      use(
         "packages/chain/src/xvmEvents.ts",
         /\bkeccak256\(/,
         "rebuilding a native cross-VM call's events: a name's hash and a name commitment, computed as the registry computes them (ARCHITECTURE 8s)",

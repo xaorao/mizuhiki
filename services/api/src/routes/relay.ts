@@ -23,12 +23,15 @@ import {
   sendTx,
   DENOMS,
   PER_ACTION_UQOR,
+  ANONYMOUS_CALLS,
   anchorBookAbi,
   balanceOf,
   capsuleVaultAbi,
   closeWindow,
   explainEvmError,
   mizuhikiRegistryAbi,
+  recoveryVaultAbi,
+  shopEscrowAbi,
   chainNow,
   lastCheckInOf,
   parseRelayCall,
@@ -53,6 +56,8 @@ const ABIS: Record<RelayContract, Abi> = {
   registry: mizuhikiRegistryAbi,
   vault: capsuleVaultAbi,
   anchorBook: anchorBookAbi,
+  shopEscrow: shopEscrowAbi,
+  recoveryVault: recoveryVaultAbi,
 };
 
 /** Safety actions are sent down to this balance: a few native calls, with room. */
@@ -330,11 +335,12 @@ export const relayRoutes =
           const why = e instanceof ChainError ? e.message : "The call data does not match the contract.";
           return fail(reply, 400, "NOT_RELAYED", `${why} Nothing was sent.`);
         }
-        // Without a session the relay takes one call only: a name reservation, which carries no signature and reveals
-        // nothing, so sign-up can reserve a name the moment it is chosen, before the account has a key on chain. It is
-        // counted per network address (`anon:<network>`), on its own small limit.
+        // Without a session the relay takes only the calls in ANONYMOUS_CALLS: a name reservation (sign-up reserves the
+        // name before the account has a key on chain), the escrow's calls that can pay only the party the entry names,
+        // and opening a recovery attempt from a new device. They are counted per network address (`anon:<network>`),
+        // on their own small limit.
         const anonymous = !session;
-        if (anonymous && !(call.contract === "registry" && call.functionName === "commit"))
+        if (anonymous && !ANONYMOUS_CALLS.has(`${call.contract}.${call.functionName}`))
           return fail(reply, 401, "SIGN_IN", "Sign in again to send this. Nothing was sent.");
         const account = session ?? `anon:${createHmac("sha256", ipKey).update(networkOf(req.ip)).digest("hex")}`;
         // A signed call is relayed only for the account that signed it, so a session cannot spend another

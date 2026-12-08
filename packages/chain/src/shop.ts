@@ -11,6 +11,9 @@ import {
   Purpose,
   balanceRef,
   deliveryPayload,
+  escrowPlanFor,
+  escrowTermsProblem,
+  type EscrowPlan,
   orderRef,
   orderTotal,
   sealItem,
@@ -24,7 +27,8 @@ import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { MsgSend } from "cosmjs-types/cosmos/bank/v1beta1/tx";
 import { committedTx } from "./nodes";
 import { resolveOwner } from "./recipients";
-import { hexToBytes } from "viem";
+import { hexToBytes, type Hex } from "viem";
+import { escrowOrderRef, evmAddressOf, readDeposit, readEscrowEntry, tokenOfEscrow, type EscrowStatus } from "./escrow";
 
 export interface DeliverableOrder {
   ref: string;
@@ -42,17 +46,30 @@ export class DeliveryRefused extends Error {
   }
 }
 
+/** What a payment transaction did for an order: the sum it paid, when, and the escrow entry when it went there. */
+export interface OrderPayment {
+  sum: bigint;
+  at: Date | null;
+  /** Set when the payment went into the shop escrow (ARCHITECTURE 8s, W7.4) and still counts. */
+  escrow?: { id: Hex; deliverBy: bigint; status: EscrowStatus };
+  /** Why an escrow deposit does not count for this order (terms not honouring the offer, refunded), when it does not. */
+  refused?: string;
+}
+
 /**
- * The amount of `token` sent to `seller` with memo `mzk:ord:<ref>` in one transaction, and when. Read from both
- * QoreChain nodes, the committed bytes hashed to the id and decoded here (committedTx), so neither one node nor our
- * server decides that an order was paid.
+ * What one transaction paid towards an order: `token` sent to `seller` with memo `mzk:ord:<ref>`, or deposited into
+ * the shop escrow with that memo under terms that honour the seller's offer (escrowTermsProblem) and still held there.
+ * Read from both QoreChain nodes, the committed bytes hashed to the id and decoded here (committedTx), and the
+ * escrow's entry read from both nodes too, so neither one node nor our server decides that an order was paid.
+ * `offer` is needed to count an escrow deposit: without it only a direct payment counts.
  */
 export async function paidOnChain(
   txHash: string,
   seller: string,
   token: "QOR" | "fUSD",
   ref: string,
-): Promise<{ sum: bigint; at: Date | null }> {
+  offer?: { plan: EscrowPlan; due: bigint },
+): Promise<OrderPayment> {
   const t = await committedTx(txHash);
   if (!t || t.code !== 0) return { sum: 0n, at: null };
   const body = TxBody.decode(TxRaw.decode(t.bytes).bodyBytes);
@@ -65,7 +82,36 @@ export async function paidOnChain(
     if (send.toAddress !== seller) continue;
     for (const c of send.amount) if (c.denom === denom) sum += BigInt(c.amount);
   }
-  return { sum, at: t.time };
+  if (sum > 0n || !offer) return { sum, at: t.time };
+  // Not sent to the seller: was it deposited into the escrow for this order?
+  const d = await readDeposit(txHash);
+  if (!d) return { sum: 0n, at: null };
+  const dTok = tokenOfEscrow(d.terms.token);
+  if (!dTok || d.terms.orderRef.toLowerCase() !== escrowOrderRef(ref).toLowerCase()) return { sum: 0n, at: null };
+  const problem = escrowTermsProblem(
+    {
+      seller: d.terms.seller,
+      deliverer: d.terms.deliverer,
+      token: dTok,
+      amount: d.terms.amount,
+      deliverBy: Number(d.terms.deliverBy),
+      refundSeconds: Number(d.terms.refundSeconds),
+      refundTo: d.terms.refundTo,
+    },
+    {
+      plan: offer.plan,
+      seller: evmAddressOf(seller),
+      token,
+      due: offer.due,
+      agent: offer.plan.agent ? evmAddressOf(offer.plan.agent) : null,
+    },
+    Math.floor(t.time.getTime() / 1000),
+  );
+  if (problem) return { sum: 0n, at: null, refused: problem };
+  const entry = await readEscrowEntry(d.id);
+  if (entry.status === "none" || entry.status === "refunded")
+    return { sum: 0n, at: null, refused: "the deposit was given back to the buyer" };
+  return { sum: entry.held, at: t.time, escrow: { id: d.id, deliverBy: entry.deliverBy, status: entry.status } };
 }
 
 /** How long an unpaid order may keep the price it was given (the server's hold). */
@@ -100,7 +146,7 @@ export async function prepareDelivery(args: {
    * the newer version was published: a server cannot sell at an old, lower price.
    */
   current?: ProductDef[];
-}): Promise<{ envelope: Uint8Array }> {
+}): Promise<{ envelope: Uint8Array; escrow: Hex[] }> {
   const { order } = args;
   if (orderRef(order.request) !== order.ref)
     throw new DeliveryRefused("This order's details do not match its reference. Nothing was sealed.");
@@ -109,9 +155,24 @@ export async function prepareDelivery(args: {
   const token = order.request.token;
   const total = orderTotal(order.request, args.products, args.discount);
   if (!order.depositTx) throw new DeliveryRefused("No payment for this order is known yet.");
-  const deposit = await paidOnChain(order.depositTx, order.seller, token, order.ref);
+  const plan = escrowPlanFor(order.request, args.products);
+  const deposit = await paidOnChain(order.depositTx, order.seller, token, order.ref, { plan, due: total.dueNow });
   if (deposit.sum < total.dueNow)
-    throw new DeliveryRefused("QoreChain does not show the full payment for this order. Nothing was sealed.");
+    throw new DeliveryRefused(
+      deposit.refused
+        ? `The payment into escrow does not count for this order: ${deposit.refused}. Nothing was sealed.`
+        : "QoreChain does not show the full payment for this order. Nothing was sealed.",
+    );
+  if (deposit.escrow) {
+    if (deposit.escrow.status !== "held")
+      throw new DeliveryRefused("This order's escrow entry is no longer waiting for a delivery. Nothing was sealed.");
+    // The delivery must be recorded by deliverBy, or the buyer may take the money back: leave room to record it.
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    if (deposit.escrow.deliverBy <= now + ESCROW_RECORD_MARGIN_SECONDS)
+      throw new DeliveryRefused(
+        "The time to deliver this order has passed, so the buyer can take the payment back. Nothing was sealed.",
+      );
+  }
   for (const p of args.products) {
     const now = args.current?.find((c) => c.id === p.id);
     if (
@@ -124,9 +185,14 @@ export async function prepareDelivery(args: {
         `This order was priced with an old version of “${p.title}” and paid long after it changed. Nothing was sealed.`,
       );
   }
+  let restEscrow: OrderPayment["escrow"];
   if (total.dueLater > 0n) {
     if (!order.balanceTx) throw new DeliveryRefused("The rest of this commission has not been paid yet.");
-    const rest = await paidOnChain(order.balanceTx, order.seller, token, balanceRef(order.ref));
+    const rest = await paidOnChain(order.balanceTx, order.seller, token, balanceRef(order.ref), {
+      plan,
+      due: total.dueLater,
+    });
+    restEscrow = rest.escrow;
     if (rest.sum < total.dueLater)
       throw new DeliveryRefused("QoreChain does not show the rest of this commission. Nothing was sealed.");
   }
@@ -150,5 +216,10 @@ export async function prepareDelivery(args: {
     plaintext: deliveryPayload(order.ref, keys),
     anonymous: true,
   });
-  return { envelope: sealed.envelope };
+  // The escrow entries this delivery settles: the deliverer records the delivery on each, with the envelope's hash.
+  const escrow = [deposit.escrow, restEscrow].filter((x): x is NonNullable<typeof x> => x !== undefined);
+  return { envelope: sealed.envelope, escrow: escrow.map((e) => e.id) };
 }
+
+/** A delivery recorded this close to `deliverBy` might land after it; the deliverer does not start one. */
+export const ESCROW_RECORD_MARGIN_SECONDS = 600n;

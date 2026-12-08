@@ -386,7 +386,8 @@ contract ShopHandler is CommonBase, StdCheats, StdUtils {
         bool ok = open && amount >= 1 && amount <= e.held && _canReceive(e.refundTo, e.token);
         uint64 d = _now() + VALID;
         bytes memory sig = _sign(e.seller, e.seller, d, _aRefund(id, amount));
-        if (_paying(id, e.refundTo, amount, abi.encodeCall(esc.refund, (id, amount, d, sig)), ok, address(0))) {
+        if (_paying(id, e.refundTo, amount, abi.encodeCall(esc.refund, (id, e.seller, amount, d, sig)), ok, address(0)))
+        {
             e.held -= amount;
             e.refunded += amount;
             if (e.held == 0) e.status = ShopEscrow.Status.Refunded;
@@ -411,7 +412,7 @@ contract ShopHandler is CommonBase, StdCheats, StdUtils {
         bytes32 id = ids[idxSeed % ids.length];
         M storage e = m[id];
         uint64 d = _now() + VALID;
-        which = uint8(bound(which, 0, 7));
+        which = uint8(bound(which, 0, 9));
         address from = sender == address(0) ? e.seller : sender;
         if (which == 0) {
             _attack(
@@ -421,10 +422,10 @@ contract ShopHandler is CommonBase, StdCheats, StdUtils {
                 from
             );
         } else if (which == 1) {
-            _attack(abi.encodeCall(esc.refund, (id, 1, d, _sign(eve, e.seller, d, _aRefund(id, 1)))), from);
+            _attack(abi.encodeCall(esc.refund, (id, e.seller, 1, d, _sign(eve, e.seller, d, _aRefund(id, 1)))), from);
         } else if (which == 2) {
             // the helper signs a refund as if it were the seller
-            _attack(abi.encodeCall(esc.refund, (id, 1, d, _sign(helper, e.seller, d, _aRefund(id, 1)))), from);
+            _attack(abi.encodeCall(esc.refund, (id, e.seller, 1, d, _sign(helper, e.seller, d, _aRefund(id, 1)))), from);
         } else if (which == 3) {
             // an outsider with a valid key signs a delivery in their own name
             _attack(
@@ -435,7 +436,10 @@ contract ShopHandler is CommonBase, StdCheats, StdUtils {
             );
         } else if (which == 4) {
             uint64 past = _now() - 1;
-            _attack(abi.encodeCall(esc.refund, (id, 1, past, _sign(e.seller, e.seller, past, _aRefund(id, 1)))), from);
+            _attack(
+                abi.encodeCall(esc.refund, (id, e.seller, 1, past, _sign(e.seller, e.seller, past, _aRefund(id, 1)))),
+                from
+            );
         } else if (which == 5) {
             uint64 far = _now() + 1 hours + 1;
             _attack(
@@ -447,14 +451,27 @@ contract ShopHandler is CommonBase, StdCheats, StdUtils {
         } else if (which == 6) {
             // the seller's own good signature for more than is held
             uint256 more = e.held + 1;
-            _attack(abi.encodeCall(esc.refund, (id, more, d, _sign(e.seller, e.seller, d, _aRefund(id, more)))), from);
-        } else {
+            _attack(
+                abi.encodeCall(esc.refund, (id, e.seller, more, d, _sign(e.seller, e.seller, d, _aRefund(id, more)))),
+                from
+            );
+        } else if (which == 7) {
             // a good delivery signature, deadline changed after signing
             _attack(
                 abi.encodeCall(
                     esc.deliver, (id, e.seller, bytes32("x"), d + 1, _sign(e.seller, e.seller, d, _aDeliver(id, "x")))
                 ),
                 from
+            );
+        } else if (which == 8) {
+            // someone else names themselves as the seller of the refund and signs it with their own good key
+            _attack(
+                abi.encodeCall(esc.refund, (id, outsider, 1, d, _sign(outsider, outsider, d, _aRefund(id, 1)))), from
+            );
+        } else {
+            // the seller's own good signature, with the buyer's address named as the seller
+            _attack(
+                abi.encodeCall(esc.refund, (id, e.refundTo, 1, d, _sign(e.seller, e.seller, d, _aRefund(id, 1)))), from
             );
         }
     }

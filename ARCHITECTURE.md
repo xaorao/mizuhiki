@@ -1321,6 +1321,51 @@ timing, re-entrancy, commission pairs), fuzz on amounts and times, invariant "he
 contract tests with real ML-DSA signatures. Integration and e2e: buy, deliver, release; buy, no delivery, buyer
 refund; guaranteed refund; seller partial refund; commission; manual path unchanged. QCAI audit on `ShopEscrow`.
 
+**Built and proven so far (2026-12-08/09).** `contracts/src/ShopEscrow.sol` deployed at
+`0xf6b66ea6934e5a1e812e8a55c9d87c1b34da3833` (tx `0x38b7d813…`), code equal to the build on both nodes. One
+hybrid-signed native transaction paid 1,000 units into it for each token and called `deposit` (QOR `6571C2FF…`, fUSD
+`9239CBF6…`, both tier `pqc`); a seller refund signed with ML-DSA-87 sent each back (`7DA86BAD…`, `2F5B4BBB…`), and
+`heldTotal` returned to 0. 120 Foundry tests plus invariants; the review's one finding (a delivery recorded after
+`deliverBy` could block the undelivered refund) is fixed: `deliver` refuses after `deliverBy`.
+
+**Implementation decisions.**
+
+- **Product record.** Two new fields, signed with the rest: `protection: "escrow" | "direct"` and, inside `refund`,
+  `guaranteed: boolean` and `deliverDays` (how long the seller promises to deliver; default 3, at most 90). A record
+  without `protection` is read as `"direct"`, so every product published before this keeps exactly its old meaning.
+  New products default to `"escrow"`. The editor says in one line what each choice means for the buyer.
+- **Terms.** Every reader (buyer's browser, server, deliverer) computes the deposit terms from the signed record and
+  the order with one shared function (`escrowTerms`, beside `orderTotal`): `orderRef = keccak256("mzk:ord:" ++ ref)`,
+  seller's EVM address, the named delivery agent for instant delivery or none, token, the total, `deliverBy`
+  (deposit time + `deliverDays`, read from the chain's clock), `refundSeconds` (`refund.days` when guaranteed, else 0),
+  `refundTo` (the paying account's EVM address), `buyerSecretHash` and `salt` (random, made in the buyer's browser and
+  kept with the order on that device, like the review secret). The server's answer is checked against them.
+- **Paying.** The buyer's browser builds `[MsgSend to the escrow | MsgConvertCoin to the escrow, MsgCrossVMCall
+deposit]` (with the "pay with QOR" swap in front when chosen) and signs it with whichever wallet is paying: the
+  Mizuhiki wallet (`sendTx`), Keplr or Leap (`sendViaWallet`, our own hybrid encoding) or QoreX (`signAndBroadcast`;
+  its adapter refuses only key and account-authority messages; NOT VERIFIED on the real extension until checked).
+  The memo stays `mzk:ord:<ref>`. A hand-sent payment cannot call the contract, so that path is a direct payment and
+  the checkout says so.
+- **Knowing it was paid** (`paidOnChain`, escrow form): the deposit transaction read on both nodes holds the transfer
+  to the escrow and the `deposit` call whose terms equal the recomputed ones, code 0; then the entry is read from the
+  contract on both nodes: status Held (or later), held amount, seller. The indexer finds escrow payments with one
+  `tx_search` for cross-VM calls to the escrow per pass and links them by memo, as it links direct payments.
+- **Delivering.** After the sealed delivery is posted, the deliverer records `deliver(id, deliveryHash)` through the
+  relay, signed with the seller's or the agent's key. An order shows "delivered" to the buyer only once the chain
+  has the record; a record that cannot be made before `deliverBy` is reported to the seller.
+- **Releasing.** `release` needs nobody's key and pays only the seller: the API's keeper calls it through the relay for
+  due entries (and the seller's dashboard and the delivery agent do too when they see one), on the relay's unsigned
+  budget.
+- **Refunds.** The seller's refund sheet signs `refund(id, amount)` for escrow orders (the old `-r` transfer stays for
+  direct ones). The buyer's receipt shows "Get my money back" when the contract allows it: `refundUndelivered` after
+  `deliverBy`, or `claimRefund(id, secret)` in a guaranteed window. Both pay only `refundTo`, so the relay carries them
+  without a session, on a small per-network budget; the buyer can also send it themselves.
+- **fUSD comes back as its ERC-20.** A refund or release in fUSD credits the ERC-20 form. The wallet screens show both
+  forms as one fUSD balance and turn the ERC-20 part back into the bank coin (`MsgConvertERC20`) in the account's
+  next transaction, or on "Move to wallet balance".
+- **Old orders and commissions.** Orders paid before this keep the direct flow. A commission makes two entries (deposit
+  and the rest) with the same terms otherwise; a call releases after its booked time plus any guaranteed window.
+
 ### W7.5 The spare key's wait kept by a contract
 
 **Today.** The 48-hour wait and the owner's cancel are a timestamp in our database; the server releases the pieces

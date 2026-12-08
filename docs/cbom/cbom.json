@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:40401ab4-3cf4-576d-8d03-c4b259a8443e",
+  "serialNumber": "urn:uuid:15ed38af-01e4-5494-b727-95caf6920edd",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-08T19:16:16Z",
+    "timestamp": "2026-12-08T19:57:58Z",
     "tools": {
       "components": [
         {
@@ -184,7 +184,7 @@
       },
       {
         "name": "qorescan:chain:protocol-features",
-        "value": "353 enabled at height 11521399 (33 PQC-related listed)"
+        "value": "353 enabled at height 11523116 (33 PQC-related listed)"
       },
       {
         "name": "qorescan:chain:pqc:hybrid-signature-mode",
@@ -345,15 +345,15 @@
       "properties": [
         {
           "name": "mizuhiki:address",
-          "value": "0x833bb56fbed6cf95a87b81298e2cf537de876639"
+          "value": "0x2072bbcc6feed42ce1c92a0d54769b6794eadb38"
         },
         {
           "name": "mizuhiki:deploy-tx",
-          "value": "0xca1902dfd2b8802349b2e415224d383023ad3d1d4d0390963fc6a72531829e4e"
+          "value": "0xdd837274ff9f9f311b1fcf9ead08f2ba3da5d829d91dc71c8c09c3370de116d3"
         },
         {
           "name": "mizuhiki:runtime-code-keccak256",
-          "value": "0x60b0fda92e7d4306876b03b7509334c7d9fcec5c51f6c9fc34e341aa5de3f536"
+          "value": "0xfac116b541c10039fc9894953c6392b807882261778a8c9144220d32d6987371"
         },
         {
           "name": "mizuhiki:compiler",
@@ -373,15 +373,15 @@
       "properties": [
         {
           "name": "mizuhiki:address",
-          "value": "0xf6b66ea6934e5a1e812e8a55c9d87c1b34da3833"
+          "value": "0x3d3045ab651025a40fc1b042669d582a6cc2f670"
         },
         {
           "name": "mizuhiki:deploy-tx",
-          "value": "0x38b7d813511bb7b930bdb6b0e70558fb83a72b8387c48b06fb9b62f39933b037"
+          "value": "0xb511a22ed5a2efc870e38038616253b805b3ed6d8d6a43adcf72f7bbb09ae4cc"
         },
         {
           "name": "mizuhiki:runtime-code-keccak256",
-          "value": "0xfc2a51d0274386486bfa79bbb7809d5b74a2bd2a4188cd077a79b773ffa6efd1"
+          "value": "0x7da8fbbe0264c98950fbc40f4ca47d2fe11f6f6fa7fa4611974407adaef7ba61"
         },
         {
           "name": "mizuhiki:compiler",
@@ -584,25 +584,25 @@
           },
           {
             "location": "packages/core/src/shop.ts",
-            "line": 164,
+            "line": 179,
             "symbol": "\"AES-GCM\"",
-            "additionalContext": "encrypts a product's content under a per-product key; the key is sealed to each buyer"
-          },
-          {
-            "location": "packages/core/src/shop.ts",
-            "line": 168,
-            "symbol": "name: \"AES-GCM\"",
             "additionalContext": "encrypts a product's content under a per-product key; the key is sealed to each buyer"
           },
           {
             "location": "packages/core/src/shop.ts",
             "line": 183,
+            "symbol": "name: \"AES-GCM\"",
+            "additionalContext": "encrypts a product's content under a per-product key; the key is sealed to each buyer"
+          },
+          {
+            "location": "packages/core/src/shop.ts",
+            "line": 198,
             "symbol": "\"AES-GCM\"",
             "additionalContext": "encrypts a product's content under a per-product key; the key is sealed to each buyer"
           },
           {
             "location": "packages/core/src/shop.ts",
-            "line": 186,
+            "line": 201,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "encrypts a product's content under a per-product key; the key is sealed to each buyer"
           },
@@ -861,7 +861,7 @@
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 162,
+            "line": 167,
             "symbol": "randomUUID(",
             "additionalContext": "ids of relay log entries"
           },
@@ -909,13 +909,13 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 446,
+            "line": 447,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 1068,
+            "line": 1069,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
@@ -1274,7 +1274,7 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 266,
+            "line": 267,
             "symbol": "signHybrid(",
             "additionalContext": "the classical half of every native-lane transaction signature"
           },
@@ -1292,37 +1292,37 @@
           },
           {
             "location": "packages/chain/src/evm.ts",
-            "line": 242,
+            "line": 251,
             "symbol": "privateKeyToAccount(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 447,
+            "line": 448,
             "symbol": "privateKeyToAccount(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 454,
+            "line": 455,
             "symbol": ".signMessage(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 742,
+            "line": 743,
             "symbol": "privateKeyToAccount(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 744,
+            "line": 745,
             "symbol": ".signTransaction(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 1115,
+            "line": 1116,
             "symbol": ".signAuthorization(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
@@ -1601,23 +1601,23 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11521400"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11523118"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 1070,
+            "line": 1071,
             "symbol": "ed25519.getPublicKey(",
             "additionalContext": "Q-Day Drill attacker: a fresh Ed25519 key tries to link itself to the owner's account; the chain refuses it"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 1071,
+            "line": 1072,
             "symbol": "signMessage(m:",
             "additionalContext": "Q-Day Drill attacker: a fresh Ed25519 key tries to link itself to the owner's account; the chain refuses it"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 1072,
+            "line": 1073,
             "symbol": "ed25519.sign(",
             "additionalContext": "Q-Day Drill attacker: a fresh Ed25519 key tries to link itself to the owner's account; the chain refuses it"
           }
@@ -1840,13 +1840,13 @@
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 161,
+            "line": 166,
             "symbol": "createHmac(\"sha256\"",
             "additionalContext": "keyed hash of a network address, so abuse limits can count a network without storing its address"
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 339,
+            "line": 345,
             "symbol": "createHmac(\"sha256\"",
             "additionalContext": "keyed hash of a network address, so abuse limits can count a network without storing its address"
           }
@@ -2077,49 +2077,49 @@
           },
           {
             "location": "contracts/src/RecoveryVault.sol",
-            "line": 90,
+            "line": 91,
             "symbol": "keccak256",
             "additionalContext": "Keccak-256 hash"
           },
           {
             "location": "contracts/src/RecoveryVault.sol",
-            "line": 127,
+            "line": 128,
             "symbol": "keccak256",
             "additionalContext": "Keccak-256 hash"
           },
           {
             "location": "contracts/src/RecoveryVault.sol",
-            "line": 144,
+            "line": 147,
             "symbol": "keccak256",
             "additionalContext": "Keccak-256 hash"
           },
           {
             "location": "contracts/src/RecoveryVault.sol",
-            "line": 183,
+            "line": 186,
             "symbol": "keccak256",
             "additionalContext": "Keccak-256 hash"
           },
           {
             "location": "contracts/src/ShopEscrow.sol",
-            "line": 137,
+            "line": 138,
             "symbol": "keccak256",
             "additionalContext": "Keccak-256 hash"
           },
           {
             "location": "contracts/src/ShopEscrow.sol",
-            "line": 196,
+            "line": 197,
             "symbol": "keccak256",
             "additionalContext": "Keccak-256 hash"
           },
           {
             "location": "contracts/src/ShopEscrow.sol",
-            "line": 222,
+            "line": 223,
             "symbol": "keccak256",
             "additionalContext": "Keccak-256 hash"
           },
           {
             "location": "contracts/src/ShopEscrow.sol",
-            "line": 233,
+            "line": 239,
             "symbol": "keccak256",
             "additionalContext": "Keccak-256 hash"
           },
@@ -2220,25 +2220,31 @@
           },
           {
             "location": "packages/chain/src/evm.ts",
-            "line": 151,
+            "line": 135,
             "symbol": "keccak256(",
             "additionalContext": "the action digests the ML-DSA-87 key signs, byte for byte what the contracts compute, and name hashes"
           },
           {
             "location": "packages/chain/src/evm.ts",
-            "line": 157,
+            "line": 137,
             "symbol": "keccak256(",
             "additionalContext": "the action digests the ML-DSA-87 key signs, byte for byte what the contracts compute, and name hashes"
           },
           {
             "location": "packages/chain/src/evm.ts",
-            "line": 158,
+            "line": 139,
             "symbol": "keccak256(",
             "additionalContext": "the action digests the ML-DSA-87 key signs, byte for byte what the contracts compute, and name hashes"
           },
           {
             "location": "packages/chain/src/evm.ts",
-            "line": 159,
+            "line": 140,
+            "symbol": "keccak256(",
+            "additionalContext": "the action digests the ML-DSA-87 key signs, byte for byte what the contracts compute, and name hashes"
+          },
+          {
+            "location": "packages/chain/src/evm.ts",
+            "line": 142,
             "symbol": "keccak256(",
             "additionalContext": "the action digests the ML-DSA-87 key signs, byte for byte what the contracts compute, and name hashes"
           },
@@ -2250,19 +2256,43 @@
           },
           {
             "location": "packages/chain/src/evm.ts",
-            "line": 161,
+            "line": 166,
             "symbol": "keccak256(",
             "additionalContext": "the action digests the ML-DSA-87 key signs, byte for byte what the contracts compute, and name hashes"
           },
           {
             "location": "packages/chain/src/evm.ts",
-            "line": 176,
+            "line": 167,
             "symbol": "keccak256(",
             "additionalContext": "the action digests the ML-DSA-87 key signs, byte for byte what the contracts compute, and name hashes"
           },
           {
             "location": "packages/chain/src/evm.ts",
-            "line": 194,
+            "line": 168,
+            "symbol": "keccak256(",
+            "additionalContext": "the action digests the ML-DSA-87 key signs, byte for byte what the contracts compute, and name hashes"
+          },
+          {
+            "location": "packages/chain/src/evm.ts",
+            "line": 169,
+            "symbol": "keccak256(",
+            "additionalContext": "the action digests the ML-DSA-87 key signs, byte for byte what the contracts compute, and name hashes"
+          },
+          {
+            "location": "packages/chain/src/evm.ts",
+            "line": 170,
+            "symbol": "keccak256(",
+            "additionalContext": "the action digests the ML-DSA-87 key signs, byte for byte what the contracts compute, and name hashes"
+          },
+          {
+            "location": "packages/chain/src/evm.ts",
+            "line": 185,
+            "symbol": "keccak256(",
+            "additionalContext": "the action digests the ML-DSA-87 key signs, byte for byte what the contracts compute, and name hashes"
+          },
+          {
+            "location": "packages/chain/src/evm.ts",
+            "line": 203,
             "symbol": "keccak256(",
             "additionalContext": "the action digests the ML-DSA-87 key signs, byte for byte what the contracts compute, and name hashes"
           },
@@ -2301,6 +2331,24 @@
             "line": 50,
             "symbol": "keccak256(",
             "additionalContext": "the hash of a deployed contract's code, compared with the deployment record"
+          },
+          {
+            "location": "packages/chain/src/escrow.ts",
+            "line": 73,
+            "symbol": "keccak256(",
+            "additionalContext": "the shop escrow: an entry's id (the hash of its terms), the order reference it holds, and the hash of the buyer's refund secret, computed as ShopEscrow computes them (ARCHITECTURE 8s, W7.4)"
+          },
+          {
+            "location": "packages/chain/src/escrow.ts",
+            "line": 76,
+            "symbol": "keccak256(",
+            "additionalContext": "the shop escrow: an entry's id (the hash of its terms), the order reference it holds, and the hash of the buyer's refund secret, computed as ShopEscrow computes them (ARCHITECTURE 8s, W7.4)"
+          },
+          {
+            "location": "packages/chain/src/escrow.ts",
+            "line": 79,
+            "symbol": "keccak256(",
+            "additionalContext": "the shop escrow: an entry's id (the hash of its terms), the order reference it holds, and the hash of the buyer's refund secret, computed as ShopEscrow computes them (ARCHITECTURE 8s, W7.4)"
           },
           {
             "location": "packages/chain/src/xvmEvents.ts",
@@ -2571,7 +2619,7 @@
           },
           {
             "location": "packages/chain/src/evm.ts",
-            "line": 238,
+            "line": 247,
             "symbol": "pqSign(",
             "additionalContext": "signs a contract action digest; the contracts verify it with the pqcVerify precompile (PqAuth, ARCHITECTURE 8l)"
           },
@@ -2631,7 +2679,7 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 266,
+            "line": 267,
             "symbol": "signHybrid(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
@@ -2697,7 +2745,7 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 181,
+            "line": 182,
             "symbol": "signSiwq(",
             "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
           },
@@ -3522,13 +3570,13 @@
           },
           {
             "location": "packages/core/src/shop.ts",
-            "line": 247,
+            "line": 262,
             "symbol": "sha256(",
             "additionalContext": "order request ids and review hashes"
           },
           {
             "location": "packages/core/src/shop.ts",
-            "line": 380,
+            "line": 395,
             "symbol": "sha256(",
             "additionalContext": "order request ids and review hashes"
           },
@@ -4600,7 +4648,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11521400"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11523118"
           }
         ]
       },
@@ -4919,7 +4967,7 @@
           },
           {
             "location": "packages/chain/src/evm.ts",
-            "line": 238,
+            "line": 247,
             "symbol": "pqSign(",
             "additionalContext": "the app's signing side"
           },
@@ -6317,6 +6365,12 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "packages/chain/src/escrow.ts",
+            "line": 25,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "packages/chain/src/evm.ts",
             "line": 26,
             "symbol": "@qorechain/qoresign",
@@ -6468,7 +6522,7 @@
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 50,
+            "line": 53,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -7308,6 +7362,12 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "packages/chain/src/escrow.ts",
+            "line": 24,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "packages/chain/src/evm.ts",
             "line": 24,
             "symbol": "viem",
@@ -7369,7 +7429,7 @@
           },
           {
             "location": "packages/chain/src/shop.ts",
-            "line": 27,
+            "line": 30,
             "symbol": "viem",
             "additionalContext": "imported here"
           },
@@ -7571,19 +7631,19 @@
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 161,
+            "line": 166,
             "symbol": "createHmac(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 162,
+            "line": 167,
             "symbol": "randomUUID(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 339,
+            "line": 345,
             "symbol": "createHmac(",
             "additionalContext": "a node:crypto call"
           },
@@ -7607,13 +7667,13 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 446,
+            "line": 447,
             "symbol": "randomBytes(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 1068,
+            "line": 1069,
             "symbol": "randomBytes(",
             "additionalContext": "a node:crypto call"
           },
@@ -7845,25 +7905,25 @@
           },
           {
             "location": "packages/core/src/shop.ts",
-            "line": 164,
+            "line": 179,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "packages/core/src/shop.ts",
-            "line": 167,
+            "line": 182,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "packages/core/src/shop.ts",
-            "line": 183,
+            "line": 198,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },
           {
             "location": "packages/core/src/shop.ts",
-            "line": 185,
+            "line": 200,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },

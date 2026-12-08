@@ -100,9 +100,24 @@ export const ProductDefSchema = z.object({
     })
     .default({ maxSales: null, quantity: false, showSales: false }),
   refund: z
-    .object({ days: z.number().int().min(1).max(365), finePrint: z.string().max(500).default("") })
+    .object({
+      days: z.number().int().min(1).max(365),
+      finePrint: z.string().max(500).default(""),
+      /**
+       * With escrow: the buyer can take the payment back alone, no questions, within `days` (the contract enforces it).
+       * Without it the refund is the seller's promise, as before.
+       */
+      guaranteed: z.boolean().default(false),
+    })
     .nullable()
     .default(null),
+  /**
+   * "escrow": the payment is held by the ShopEscrow contract until the seller records delivery (ARCHITECTURE 8s, W7.4);
+   * "direct": it goes straight to the seller. A record from before this field reads as "direct", as it was signed.
+   */
+  protection: z.enum(["escrow", "direct"]).default("direct"),
+  /** With escrow: the days the seller promises to deliver in; after them the buyer can take the money back. */
+  deliverDays: z.number().int().min(1).max(90).default(3),
   tips: z.boolean().default(false),
   discountField: z.enum(["available", "never"]).default("available"),
   receipt: z
