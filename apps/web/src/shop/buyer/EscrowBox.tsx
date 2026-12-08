@@ -120,11 +120,11 @@ export function EscrowBox({ o, onChange }: { o: OrderView; onChange?: () => void
                   {e.status === "held"
                     ? `${amount} held by the contract`
                     : e.status === "delivered"
-                      ? `Delivered on ${at(e.deliveredAt)}`
+                      ? `Delivered ${at(e.deliveredAt)}`
                       : e.status === "released"
                         ? `Paid to the seller`
                         : `${formatAmount(e.refunded, token)} sent back to you`}
-                  {r.part === "rest" ? " (the rest of the commission)" : ""}
+                  {r.part === "rest" ? " (the rest of the commission)" : ""}.
                 </b>
                 {e.status === "held"
                   ? late

@@ -154,6 +154,8 @@ function ReceiptBody({
         hash={o.depositTx ?? undefined}
       />
 
+      <EscrowBox o={o} />
+
       <div className={s.card}>
         <ul className={s.receiptItems}>
           {items.map(({ l, d }, i) => (
@@ -230,7 +232,9 @@ function ReceiptBody({
           </div>
           <div>
             <dt>Paid to</dt>
-            <dd className={s.mono}>{o.seller}</dd>
+            <dd className={s.mono}>
+              {(o.escrow ?? []).some((e) => e.counts) ? "The shop escrow, which pays the seller on delivery" : o.seller}
+            </dd>
           </div>
           <div>
             <dt>Memo</dt>
@@ -279,8 +283,6 @@ function ReceiptBody({
           Message @{name}
         </ButtonLink>
       </div>
-
-      <EscrowBox o={o} />
 
       {refundable?.d.refund && paid && o.status !== "refunded" && !(o.escrow ?? []).some((e) => e.counts) ? (
         <div className={[s.card, s.refundNote].join(" ")}>

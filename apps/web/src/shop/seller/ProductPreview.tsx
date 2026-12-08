@@ -124,9 +124,18 @@ export function ProductPreview({ def, name, displayName }: { def: ProductDef; na
             ))}
           </dl>
         ) : null}
+        {def.protection === "escrow" && def.kind !== "tip" ? (
+          <p className={s.pvFact}>
+            <Icon name="lock" size={15} /> Payment held by a contract until delivered, within {def.deliverDays}{" "}
+            {def.deliverDays === 1 ? "day" : "days"}
+          </p>
+        ) : null}
         {def.refund ? (
           <p className={s.pvFact}>
-            <Icon name="undo" size={15} /> {def.refund.days}-day refund promise from {displayName || `@${name}`}
+            <Icon name="undo" size={15} />{" "}
+            {def.protection === "escrow" && def.refund.guaranteed
+              ? `${String(def.refund.days)}-day refund, guaranteed by the contract`
+              : `${String(def.refund.days)}-day refund promise from ${displayName || `@${name}`}`}
             {def.refund.finePrint ? <small className={s.pvFine}>{def.refund.finePrint}</small> : null}
           </p>
         ) : null}
