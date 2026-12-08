@@ -299,17 +299,17 @@ export async function registerPqKeyViaWallet(
 
 /**
  * Gas for a transaction signed in Keplr or Leap, which cannot be simulated first (the wallet signs once). A plain
- * payment, or a swap and a payment, fits EXT_GAS_LIMIT; a payment into the shop escrow needs more, measured on
- * testnet on 2026-12-08: QOR into the escrow 523,451 gas (a bank send and the deposit call), fUSD 834,671 (the
- * conversion and the deposit call). Each heavy message adds its measured share, with a quarter more as margin.
+ * payment, or a swap and a payment, fits EXT_GAS_LIMIT. A payment into the shop escrow needs more; whole transactions
+ * measured on testnet on 2026-12-08/09 (gas used): QOR into the escrow, a bank send and the deposit call, 523,451; fUSD,
+ * the conversion and the deposit call, 834,671; a swap on its own 267,733, of which about 120,000 is the swap itself
+ * (the rest is the transaction's own signature checks). The limit asked for is the measured total with a quarter more.
  */
 export function extGasFor(messages: readonly EncodedMsg[]): bigint {
-  const share: Record<string, bigint> = {
-    "/qorechain.crossvm.v1.MsgCrossVMCall": 425_000n,
-    "/cosmos.evm.erc20.v1.MsgConvertCoin": 410_000n,
-  };
-  const extra = messages.reduce((n, m) => n + (share[m.typeUrl] ?? 0n), 0n);
-  return extra === 0n ? EXT_GAS_LIMIT : ((EXT_GAS_LIMIT + extra) * 5n) / 4n;
+  const has = (t: string) => messages.some((m) => m.typeUrl === t);
+  if (!has("/qorechain.crossvm.v1.MsgCrossVMCall")) return EXT_GAS_LIMIT;
+  const base = has("/cosmos.evm.erc20.v1.MsgConvertCoin") ? 834_671n : 523_451n;
+  const swap = has("/qorechain.amm.v1.MsgSwapExactOut") ? 120_000n : 0n;
+  return ((base + swap) * 5n) / 4n;
 }
 
 /** Sign `messages` with the wallet and the account's ML-DSA-87 key, broadcast, and wait until QoreChain commits it. */

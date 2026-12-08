@@ -93,7 +93,8 @@ test("Keplr: connect, set up the post-quantum key from a recovery code, refuse a
 }, info) => {
   test.setTimeout(480_000);
   const owner = await ensureOwner("e2e-editor", OWNER);
-  const label = `pay-ext-e2e-${info.project.name}`;
+  // "-2": the first accounts' recovery codes were kept on another machine (var/ext-codes.json is not committed).
+  const label = `pay-ext-e2e-2-${info.project.name}`;
   const k = keplrAccount(label);
   await topUp(k.session.address, DENOMS.QOR.denom, 30_000_000n, label);
   const stored = recall(label);
@@ -222,7 +223,7 @@ test("Keplr at a shop checkout: a returning account types its recovery code back
   test.setTimeout(600_000);
   const SELLER = "mzk-shop-e2e";
   const seller = await ensureOwner("shop-e2e-seller", SELLER);
-  const label = `pay-ext-e2e-${info.project.name}`;
+  const label = `pay-ext-e2e-2-${info.project.name}`;
   const k = keplrAccount(label);
   const code = recall(label);
   test.skip(!code, "the first test registers this account and keeps its code; run it first");
@@ -283,7 +284,9 @@ test("Keplr at a shop checkout: a returning account types its recovery code back
   await B.getByLabel("Recovery code").fill(code ?? "");
   await B.getByRole("button", { name: "Use this code" }).click();
   await expect(B.getByText("You buy")).toBeVisible({ timeout: 60_000 });
-  await expect(B.getByText("About 0.04 QOR, paid by you")).toBeVisible();
+  // Shop products are held by the escrow (ARCHITECTURE 8s): the fee shown is for a swap, a conversion and a deposit,
+  // the gas Keplr is asked for (extGasFor) at the chain's price.
+  await expect(B.getByText(/^About 0\.1[0-9]* QOR, paid by you$/)).toBeVisible();
   await B.screenshot({ path: info.outputPath("checkout.png"), fullPage: true });
   const payBtn = B.getByRole("button", { name: "Swap and pay 0.02 fUSD" });
   await expect(payBtn).toBeEnabled();
