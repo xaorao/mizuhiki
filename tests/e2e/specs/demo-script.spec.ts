@@ -137,7 +137,11 @@ function track(page: Page, problems: string[]) {
 /** Every line the script says you will see for a beat, on the page or inside `within` (a region of it). */
 async function onScreen(page: Page, b: Beat, within: Locator | null = null) {
   for (const text of b.see)
-    await expect((within ?? page).getByText(text).first(), `Beat ${String(b.n)}: "${text}"`).toBeVisible();
+    // The first visible match: a phone hides some labels (the judge page's section menu shows numbers only).
+    await expect(
+      (within ?? page).getByText(text).filter({ visible: true }).first(),
+      `Beat ${String(b.n)}: "${text}"`,
+    ).toBeVisible();
 }
 
 test("the main path, as the script has it: every beat ready inside its cutoff, every line of it on screen", async ({

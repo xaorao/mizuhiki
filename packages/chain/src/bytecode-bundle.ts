@@ -1,9 +1,13 @@
-export { mizuhikiRegistryAbi, capsuleVaultAbi, anchorBookAbi } from "./abi";
+export { mizuhikiRegistryAbi, capsuleVaultAbi, anchorBookAbi, shopEscrowAbi, recoveryVaultAbi } from "./abi";
 export {
   mizuhikiRegistryBytecode,
   capsuleVaultBytecode,
   anchorBookBytecode,
+  shopEscrowBytecode,
+  recoveryVaultBytecode,
   mizuhikiRegistryRuntime,
   capsuleVaultRuntime,
   anchorBookRuntime,
+  shopEscrowRuntime,
+  recoveryVaultRuntime,
 } from "./bytecode";

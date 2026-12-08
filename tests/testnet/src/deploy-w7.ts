@@ -73,7 +73,7 @@ await openWindow(dev, { minutes: 20, maxTxs: 2, maxValueUqor: 320_000_000n, targ
 const wallet = walletFor(dev);
 
 async function deploy(name: string, abi: Abi, bytecode: Hex, runtime: Hex, args: readonly unknown[]) {
-  const hash = await wallet.deployContract({ abi, bytecode, args } as never);
+  const hash = await wallet.deployContract({ abi, bytecode, args });
   const r = await pub.waitForTransactionReceipt({ hash, timeout: 180_000 });
   if (r.status !== "success" || !r.contractAddress) throw new Error(`${name} deploy failed: ${hash}`);
   const address = r.contractAddress.toLowerCase() as Address;

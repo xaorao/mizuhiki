@@ -38,7 +38,7 @@
  * deployment's three contracts (older releases only have their EVM logs).
  */
 import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
-import { qorechainTypes } from "@qorechain/sdk";
+import { CROSSVM_CALL_TYPE_URL, decodeCrossVmCall } from "./crossvmCodec";
 import {
   decodeEventLog,
   decodeFunctionData,
@@ -153,20 +153,8 @@ export const XVM_DETAIL = {
 
 // ---- the cross-VM message -----------------------------------------------------------------------------------------
 
-const CROSSVM_CALL_TYPE_URL = "/qorechain.crossvm.v1.MsgCrossVMCall";
-interface CrossVmCallFields {
-  sender: string;
-  sourceVm: string;
-  targetVm: string;
-  targetContract: string;
-  payload: Uint8Array;
-  funds: { denom: string; amount: string }[];
-  async: boolean;
-}
-// The SDK exports its generated codecs under `qorechainTypes`; the namespace is not in the package's public types.
-const crossVmCodec = (
-  qorechainTypes as unknown as { crossvm: { MsgCrossVMCall: { decode(b: Uint8Array): CrossVmCallFields } } }
-).crossvm.MsgCrossVMCall;
+// The codec is written out in crossvmCodec.ts, so this module does not load the whole SDK.
+const crossVmCodec = { decode: decodeCrossVmCall };
 
 // ---- small helpers ------------------------------------------------------------------------------------------------
 

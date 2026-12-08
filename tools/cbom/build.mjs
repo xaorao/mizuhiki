@@ -484,6 +484,8 @@ export function loadInputs(root, inventory = defaultInventory) {
       registry: dep.registry,
       vault: dep.vault,
       anchorBook: dep.anchorBook,
+      shopEscrow: dep.shopEscrow,
+      recoveryVault: dep.recoveryVault,
       deployedAt: dep.deployedAt,
       runtimeCodeHash: dep.runtimeCodeHash,
       compiler: dep.compiler,

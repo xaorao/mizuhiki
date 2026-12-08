@@ -13,6 +13,18 @@ import type { Ctx } from "../server";
 import { fail } from "../lib/http";
 
 const MODEL = "claude-opus-5-5";
+
+/** What the API said, for the server's log: its status, error type and request id, never the person's words. */
+function aiFailure(e: unknown) {
+  const x = e as { status?: unknown; error?: { error?: { type?: unknown } }; requestID?: unknown };
+  return { status: x.status, type: x.error?.error?.type, requestId: x.requestID };
+}
+/** The account behind the helper has no credit left: not the person's fault and not worth retrying now. */
+function outOfCredit(e: unknown): boolean {
+  const x = e as { status?: unknown; message?: unknown };
+  return x.status === 400 && typeof x.message === "string" && /credit balance/i.test(x.message);
+}
+
 const Body = z.object({
   displayName: z.string().trim().max(60).default(""),
   goal: z.enum(["creator", "business", "personal", "team"]).default("creator"),
@@ -117,8 +129,17 @@ export const aiRoutes =
           return fail(reply, 429, "AI_BUSY", "The helper is busy. Try again in a minute.");
         if (e instanceof Anthropic.AuthenticationError)
           return fail(reply, 503, "AI_OFF", "The form helper is not switched on for this server.");
-        if (e instanceof Anthropic.APIError)
+        if (e instanceof Anthropic.APIError) {
+          req.log.warn(aiFailure(e), "form helper failed");
+          if (outOfCredit(e))
+            return fail(
+              reply,
+              503,
+              "AI_UNAVAILABLE",
+              "The form helper is not available right now. Nothing was created. Start from a template instead.",
+            );
           return fail(reply, 502, "AI_ERROR", "The helper did not answer. Nothing was created.");
+        }
         throw e;
       }
     });
@@ -158,8 +179,17 @@ export const aiRoutes =
           return fail(reply, 429, "AI_BUSY", "The helper is busy. Try again in a minute.");
         if (e instanceof Anthropic.AuthenticationError)
           return fail(reply, 503, "AI_OFF", "The bio helper is not switched on for this server.");
-        if (e instanceof Anthropic.APIError)
+        if (e instanceof Anthropic.APIError) {
+          req.log.warn(aiFailure(e), "bio helper failed");
+          if (outOfCredit(e))
+            return fail(
+              reply,
+              503,
+              "AI_UNAVAILABLE",
+              "The bio helper is not available right now. Your bio was not changed. Write it in your own words.",
+            );
           return fail(reply, 502, "AI_ERROR", "The helper did not answer. Your bio was not changed.");
+        }
         throw e;
       }
       if (msg.stop_reason === "refusal")

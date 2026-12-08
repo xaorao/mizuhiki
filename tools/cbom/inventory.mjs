@@ -1134,7 +1134,7 @@ export const lockIgnore = {
   "@cosmjs/math": "numbers",
 };
 
-/** The three deployed contracts, from packages/chain/src/deployment.testnet.json, and the algorithms each relies on. */
+/** The deployed contracts, from packages/chain/src/deployment.testnet.json, and the algorithms each relies on. */
 export const contracts = [
   {
     key: "registry",
@@ -1152,6 +1152,18 @@ export const contracts = [
     key: "anchorBook",
     name: "AnchorBook",
     source: "contracts/src/AnchorBook.sol",
+    algorithms: ["keccak-256", "ml-dsa-87"],
+  },
+  {
+    key: "shopEscrow",
+    name: "ShopEscrow",
+    source: "contracts/src/ShopEscrow.sol",
+    algorithms: ["keccak-256", "ml-dsa-87"],
+  },
+  {
+    key: "recoveryVault",
+    name: "RecoveryVault",
+    source: "contracts/src/RecoveryVault.sol",
     algorithms: ["keccak-256", "ml-dsa-87"],
   },
 ];

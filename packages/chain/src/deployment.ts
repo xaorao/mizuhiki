@@ -14,6 +14,14 @@ export const CONTRACTS = {
   registry: d.registry as Address,
   vault: d.vault as Address,
   anchorBook: d.anchorBook as Address,
+  /** Holds a buyer's payment until delivery (ARCHITECTURE 8s, W7.4). */
+  shopEscrow: d.shopEscrow as Address,
+  /** The spare key's wait and veto (ARCHITECTURE 8s, W7.5). */
+  recoveryVault: d.recoveryVault as Address,
+  /** The ERC-20 the escrow holds besides QOR (fUSD). */
+  stableToken: d.stableToken as Address,
+  /** The block the escrow and recovery vault were deployed in. */
+  w7Block: BigInt(d.deployedAt.w7Block),
   deployBlock: BigInt(d.deployedAt.block),
   registryTx: d.deployedAt.registryTx as Hex,
   vaultTx: d.deployedAt.vaultTx as Hex,

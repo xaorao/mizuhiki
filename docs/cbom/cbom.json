@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:62ee1048-6a75-5c2c-b35b-3302ce43c7e7",
+  "serialNumber": "urn:uuid:40401ab4-3cf4-576d-8d03-c4b259a8443e",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-01T07:19:07Z",
+    "timestamp": "2026-12-08T19:16:16Z",
     "tools": {
       "components": [
         {
@@ -14,7 +14,7 @@
             "name": "QoreChain Association"
           },
           "name": "qorescan",
-          "version": "0.1.0",
+          "version": "dev",
           "externalReferences": [
             {
               "type": "vcs",
@@ -184,7 +184,7 @@
       },
       {
         "name": "qorescan:chain:protocol-features",
-        "value": "353 enabled at height 11074648 (33 PQC-related listed)"
+        "value": "353 enabled at height 11521399 (33 PQC-related listed)"
       },
       {
         "name": "qorescan:chain:pqc:hybrid-signature-mode",
@@ -236,7 +236,7 @@
       },
       {
         "name": "qorescan:solidity:files",
-        "value": "4"
+        "value": "6"
       },
       {
         "name": "mizuhiki:cbom:scope",
@@ -338,6 +338,62 @@
       ]
     },
     {
+      "type": "application",
+      "bom-ref": "contract/RecoveryVault",
+      "name": "RecoveryVault",
+      "description": "Solidity contract on qorechain-diana (EVM chain id 9800), source contracts/src/RecoveryVault.sol",
+      "properties": [
+        {
+          "name": "mizuhiki:address",
+          "value": "0x833bb56fbed6cf95a87b81298e2cf537de876639"
+        },
+        {
+          "name": "mizuhiki:deploy-tx",
+          "value": "0xca1902dfd2b8802349b2e415224d383023ad3d1d4d0390963fc6a72531829e4e"
+        },
+        {
+          "name": "mizuhiki:runtime-code-keccak256",
+          "value": "0x60b0fda92e7d4306876b03b7509334c7d9fcec5c51f6c9fc34e341aa5de3f536"
+        },
+        {
+          "name": "mizuhiki:compiler",
+          "value": "solc 0.8.28, via-IR, optimizer 200 runs, EVM cancun (contracts/foundry.toml)"
+        },
+        {
+          "name": "mizuhiki:source",
+          "value": "inventory"
+        }
+      ]
+    },
+    {
+      "type": "application",
+      "bom-ref": "contract/ShopEscrow",
+      "name": "ShopEscrow",
+      "description": "Solidity contract on qorechain-diana (EVM chain id 9800), source contracts/src/ShopEscrow.sol",
+      "properties": [
+        {
+          "name": "mizuhiki:address",
+          "value": "0xf6b66ea6934e5a1e812e8a55c9d87c1b34da3833"
+        },
+        {
+          "name": "mizuhiki:deploy-tx",
+          "value": "0x38b7d813511bb7b930bdb6b0e70558fb83a72b8387c48b06fb9b62f39933b037"
+        },
+        {
+          "name": "mizuhiki:runtime-code-keccak256",
+          "value": "0xfc2a51d0274386486bfa79bbb7809d5b74a2bd2a4188cd077a79b773ffa6efd1"
+        },
+        {
+          "name": "mizuhiki:compiler",
+          "value": "solc 0.8.28, via-IR, optimizer 200 runs, EVM cancun (contracts/foundry.toml)"
+        },
+        {
+          "name": "mizuhiki:source",
+          "value": "inventory"
+        }
+      ]
+    },
+    {
       "type": "cryptographic-asset",
       "bom-ref": "crypto/algorithm/aes-128-gcm",
       "name": "AES-128-GCM",
@@ -349,12 +405,12 @@
             "additionalContext": "TLS_AES_128_GCM_SHA256"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "cipher-suite",
             "additionalContext": "TLS_AES_128_GCM_SHA256"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "cipher-suite",
             "additionalContext": "TLS_AES_128_GCM_SHA256"
           },
@@ -853,13 +909,13 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 444,
+            "line": 446,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 1066,
+            "line": 1068,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
@@ -957,22 +1013,22 @@
             "additionalContext": "presented by the server"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "certificate[0]",
             "additionalContext": "presented by the server"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "certificate[1]",
             "additionalContext": "presented by the server"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "certificate[0]",
             "additionalContext": "presented by the server"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "certificate[1]",
             "additionalContext": "presented by the server"
           },
@@ -1062,12 +1118,12 @@
             "additionalContext": "presented by the server"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "certificate[2]",
             "additionalContext": "presented by the server"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "certificate[2]",
             "additionalContext": "presented by the server"
           },
@@ -1218,7 +1274,7 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 264,
+            "line": 266,
             "symbol": "signHybrid(",
             "additionalContext": "the classical half of every native-lane transaction signature"
           },
@@ -1242,31 +1298,31 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 445,
+            "line": 447,
             "symbol": "privateKeyToAccount(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 452,
+            "line": 454,
             "symbol": ".signMessage(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 740,
+            "line": 742,
             "symbol": "privateKeyToAccount(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 742,
+            "line": 744,
             "symbol": ".signTransaction(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 1113,
+            "line": 1115,
             "symbol": ".signAuthorization(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
@@ -1406,12 +1462,12 @@
             "additionalContext": "presented by the server"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "certificate[0]",
             "additionalContext": "presented by the server"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "certificate[0]",
             "additionalContext": "presented by the server"
           },
@@ -1477,12 +1533,12 @@
             "additionalContext": "presented by the server"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "certificate[1]",
             "additionalContext": "presented by the server"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "certificate[1]",
             "additionalContext": "presented by the server"
           },
@@ -1545,23 +1601,23 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11074649"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11521400"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 1068,
+            "line": 1070,
             "symbol": "ed25519.getPublicKey(",
             "additionalContext": "Q-Day Drill attacker: a fresh Ed25519 key tries to link itself to the owner's account; the chain refuses it"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 1069,
+            "line": 1071,
             "symbol": "signMessage(m:",
             "additionalContext": "Q-Day Drill attacker: a fresh Ed25519 key tries to link itself to the owner's account; the chain refuses it"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 1070,
+            "line": 1072,
             "symbol": "ed25519.sign(",
             "additionalContext": "Q-Day Drill attacker: a fresh Ed25519 key tries to link itself to the owner's account; the chain refuses it"
           }
@@ -1620,12 +1676,12 @@
             "additionalContext": "TLS_AES_128_GCM_SHA256"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "cipher-suite",
             "additionalContext": "TLS_AES_128_GCM_SHA256"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "cipher-suite",
             "additionalContext": "TLS_AES_128_GCM_SHA256"
           },
@@ -2020,6 +2076,54 @@
             "additionalContext": "Keccak-256 hash"
           },
           {
+            "location": "contracts/src/RecoveryVault.sol",
+            "line": 90,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "contracts/src/RecoveryVault.sol",
+            "line": 127,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "contracts/src/RecoveryVault.sol",
+            "line": 144,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "contracts/src/RecoveryVault.sol",
+            "line": 183,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "contracts/src/ShopEscrow.sol",
+            "line": 137,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "contracts/src/ShopEscrow.sol",
+            "line": 196,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "contracts/src/ShopEscrow.sol",
+            "line": 222,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "contracts/src/ShopEscrow.sol",
+            "line": 233,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
             "location": "https://api-testnet.qore.host/cosmos/evm/vm/v1/params",
             "symbol": "evm",
             "additionalContext": "EVM lane: transactions signed with ECDSA secp256k1 over Keccak-256; ecrecover (0x01), sha256 (0x02) and ripemd160 (0x03) precompiles"
@@ -2200,19 +2304,19 @@
           },
           {
             "location": "packages/chain/src/xvmEvents.ts",
-            "line": 261,
+            "line": 249,
             "symbol": "keccak256(",
             "additionalContext": "rebuilding a native cross-VM call's events: a name's hash and a name commitment, computed as the registry computes them (ARCHITECTURE 8s)"
           },
           {
             "location": "packages/chain/src/xvmEvents.ts",
-            "line": 569,
+            "line": 557,
             "symbol": "keccak256(",
             "additionalContext": "rebuilding a native cross-VM call's events: a name's hash and a name commitment, computed as the registry computes them (ARCHITECTURE 8s)"
           },
           {
             "location": "packages/chain/src/xvmEvents.ts",
-            "line": 608,
+            "line": 596,
             "symbol": "keccak256(",
             "additionalContext": "rebuilding a native cross-VM call's events: a name's hash and a name commitment, computed as the registry computes them (ARCHITECTURE 8s)"
           },
@@ -2279,6 +2383,12 @@
           {
             "location": "tests/testnet/src/deploy-v2.ts",
             "line": 110,
+            "symbol": "keccak256(",
+            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
+          },
+          {
+            "location": "tests/testnet/src/deploy-w7.ts",
+            "line": 90,
             "symbol": "keccak256(",
             "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
           },
@@ -2521,7 +2631,7 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 264,
+            "line": 266,
             "symbol": "signHybrid(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
@@ -2587,7 +2697,7 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 179,
+            "line": 181,
             "symbol": "signSiwq(",
             "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
           },
@@ -2773,7 +2883,7 @@
           },
           {
             "location": "apps/web/src/judge/roomsRecord.ts",
-            "line": 238,
+            "line": 260,
             "symbol": "sealKeysFromSeed(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
@@ -3182,12 +3292,12 @@
             "additionalContext": "presented by the server"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "certificate[2]",
             "additionalContext": "presented by the server"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "certificate[2]",
             "additionalContext": "presented by the server"
           },
@@ -3278,12 +3388,12 @@
             "additionalContext": "TLS_AES_128_GCM_SHA256"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "cipher-suite",
             "additionalContext": "TLS_AES_128_GCM_SHA256"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "cipher-suite",
             "additionalContext": "TLS_AES_128_GCM_SHA256"
           },
@@ -3334,7 +3444,7 @@
           },
           {
             "location": "packages/chain/src/xvmEvents.ts",
-            "line": 1108,
+            "line": 1096,
             "symbol": "sha256(",
             "additionalContext": "a transaction found by search must hash to the id the two nodes gave for it"
           },
@@ -3820,12 +3930,12 @@
             "additionalContext": "hybrid key exchange X25519MLKEM768"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "key-exchange",
             "additionalContext": "hybrid key exchange X25519MLKEM768"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "key-exchange",
             "additionalContext": "hybrid key exchange X25519MLKEM768"
           },
@@ -3888,6 +3998,46 @@
     },
     {
       "type": "cryptographic-asset",
+      "bom-ref": "crypto/certificate/1324a2c6dcbce405",
+      "name": "Certificate trycloudflare.com",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
+            "symbol": "certificate[0]",
+            "additionalContext": "presented by the server"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=trycloudflare.com",
+          "issuerName": "CN=WE1,O=Google Trust Services,C=US",
+          "notValidBefore": "2026-12-03T22:13:51Z",
+          "notValidAfter": "2027-03-03T23:00:34Z",
+          "signatureAlgorithmRef": "crypto/algorithm/ecdsa-sha256",
+          "subjectPublicKeyRef": "crypto/key/certificate/ead44695f16bed19",
+          "certificateFormat": "X.509"
+        }
+      },
+      "properties": [
+        {
+          "name": "qorescan:certificate:sha256",
+          "value": "1324a2c6dcbce4052b02d005348affc70b64c059d916b28c2b8bf78c8acd6ac7"
+        },
+        {
+          "name": "qorescan:certificate:chain",
+          "value": "verified against the system roots"
+        },
+        {
+          "name": "qorescan:source",
+          "value": "tls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
       "bom-ref": "crypto/certificate/1dfc1605fbad358d",
       "name": "Certificate WE1",
       "evidence": {
@@ -3898,12 +4048,12 @@
             "additionalContext": "presented by the server"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "certificate[1]",
             "additionalContext": "presented by the server"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "certificate[1]",
             "additionalContext": "presented by the server"
           },
@@ -3999,46 +4149,6 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "crypto/certificate/3385c173e2896fb8",
-      "name": "Certificate trycloudflare.com",
-      "evidence": {
-        "occurrences": [
-          {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
-            "symbol": "certificate[0]",
-            "additionalContext": "presented by the server"
-          }
-        ]
-      },
-      "cryptoProperties": {
-        "assetType": "certificate",
-        "certificateProperties": {
-          "subjectName": "CN=trycloudflare.com",
-          "issuerName": "CN=WE1,O=Google Trust Services,C=US",
-          "notValidBefore": "2026-10-05T20:58:33Z",
-          "notValidAfter": "2027-01-03T21:58:20Z",
-          "signatureAlgorithmRef": "crypto/algorithm/ecdsa-sha256",
-          "subjectPublicKeyRef": "crypto/key/certificate/b97b0f8d5c1a0f13",
-          "certificateFormat": "X.509"
-        }
-      },
-      "properties": [
-        {
-          "name": "qorescan:certificate:sha256",
-          "value": "3385c173e2896fb809e26acdb51a973e5eb4f00b0e49448b0bc87c1743e33125"
-        },
-        {
-          "name": "qorescan:certificate:chain",
-          "value": "verified against the system roots"
-        },
-        {
-          "name": "qorescan:source",
-          "value": "tls"
-        }
-      ]
-    },
-    {
-      "type": "cryptographic-asset",
       "bom-ref": "crypto/certificate/3ee0278df71fa3c1",
       "name": "Certificate GTS Root R1",
       "evidence": {
@@ -4085,12 +4195,12 @@
             "additionalContext": "presented by the server"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "certificate[2]",
             "additionalContext": "presented by the server"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "certificate[2]",
             "additionalContext": "presented by the server"
           },
@@ -4490,7 +4600,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11074649"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11521400"
           }
         ]
       },
@@ -4584,12 +4694,12 @@
             "additionalContext": "presented by the server"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "certificate[1]",
             "additionalContext": "presented by the server"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "certificate[1]",
             "additionalContext": "presented by the server"
           },
@@ -4634,12 +4744,12 @@
             "additionalContext": "presented by the server"
           },
           {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
+            "location": "evm-testnet.qore.host:443",
             "symbol": "certificate[2]",
             "additionalContext": "presented by the server"
           },
           {
-            "location": "evm-testnet.qore.host:443",
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
             "symbol": "certificate[2]",
             "additionalContext": "presented by the server"
           },
@@ -4662,36 +4772,6 @@
           "id": "spki-sha256:9847e5653e5e9e847516e5cb818606aa7544a19be67fd7366d506988e8d84347",
           "algorithmRef": "crypto/algorithm/ecdsa-p384",
           "size": 384,
-          "format": "X.509 SubjectPublicKeyInfo"
-        }
-      },
-      "properties": [
-        {
-          "name": "qorescan:source",
-          "value": "tls"
-        }
-      ]
-    },
-    {
-      "type": "cryptographic-asset",
-      "bom-ref": "crypto/key/certificate/b97b0f8d5c1a0f13",
-      "name": "Certificate public key (ECDSA P-256)",
-      "evidence": {
-        "occurrences": [
-          {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
-            "symbol": "certificate[0]",
-            "additionalContext": "presented by the server"
-          }
-        ]
-      },
-      "cryptoProperties": {
-        "assetType": "related-crypto-material",
-        "relatedCryptoMaterialProperties": {
-          "type": "public-key",
-          "id": "spki-sha256:b97b0f8d5c1a0f13b8bc8c4505831cd7080f5c5d1537f284c5dfc7aef0680f06",
-          "algorithmRef": "crypto/algorithm/ecdsa-p256",
-          "size": 256,
           "format": "X.509 SubjectPublicKeyInfo"
         }
       },
@@ -4767,6 +4847,36 @@
           "id": "spki-sha256:c83bbda20db9e4d3791847fe0706bdad3aea150d04c9d674af514287d4dd016e",
           "algorithmRef": "crypto/algorithm/rsa-2048",
           "size": 2048,
+          "format": "X.509 SubjectPublicKeyInfo"
+        }
+      },
+      "properties": [
+        {
+          "name": "qorescan:source",
+          "value": "tls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/key/certificate/ead44695f16bed19",
+      "name": "Certificate public key (ECDSA P-256)",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
+            "symbol": "certificate[0]",
+            "additionalContext": "presented by the server"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "id": "spki-sha256:ead44695f16bed1980fdbf66a89c10d7131750b3a3bd7a3310a3dd5f2c828730",
+          "algorithmRef": "crypto/algorithm/ecdsa-p256",
+          "size": 256,
           "format": "X.509 SubjectPublicKeyInfo"
         }
       },
@@ -5136,65 +5246,6 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "crypto/protocol/tls/clusters-jan-sharp-bike.trycloudflare.com:443",
-      "name": "TLS 1.3 at clusters-jan-sharp-bike.trycloudflare.com:443",
-      "evidence": {
-        "occurrences": [
-          {
-            "location": "clusters-jan-sharp-bike.trycloudflare.com:443",
-            "symbol": "tls-handshake",
-            "additionalContext": "negotiated by QoreScan's client with default key exchange preferences (hybrid ML-KEM groups offered first)"
-          }
-        ]
-      },
-      "cryptoProperties": {
-        "assetType": "protocol",
-        "protocolProperties": {
-          "type": "tls",
-          "version": "1.3",
-          "cipherSuites": [
-            {
-              "name": "TLS_AES_128_GCM_SHA256",
-              "algorithms": [
-                "crypto/algorithm/x25519mlkem768",
-                "crypto/algorithm/aes-128-gcm",
-                "crypto/algorithm/hkdf-sha256",
-                "crypto/algorithm/sha-256"
-              ],
-              "identifiers": [
-                "0x1301"
-              ]
-            }
-          ],
-          "cryptoRefArray": [
-            "crypto/algorithm/x25519mlkem768",
-            "crypto/certificate/3385c173e2896fb8",
-            "crypto/certificate/1dfc1605fbad358d",
-            "crypto/certificate/76b27b80a58027dc",
-            "crypto/algorithm/aes-128-gcm",
-            "crypto/algorithm/hkdf-sha256",
-            "crypto/algorithm/sha-256",
-            "crypto/algorithm/ecdsa-p256"
-          ]
-        }
-      },
-      "properties": [
-        {
-          "name": "qorescan:source",
-          "value": "tls"
-        },
-        {
-          "name": "qorescan:tls:key-exchange-group",
-          "value": "X25519MLKEM768"
-        },
-        {
-          "name": "qorescan:tls:server-name",
-          "value": "clusters-jan-sharp-bike.trycloudflare.com"
-        }
-      ]
-    },
-    {
-      "type": "cryptographic-asset",
       "bom-ref": "crypto/protocol/tls/evm-testnet.qore.host:443",
       "name": "TLS 1.3 at evm-testnet.qore.host:443",
       "evidence": {
@@ -5249,6 +5300,65 @@
         {
           "name": "qorescan:tls:server-name",
           "value": "evm-testnet.qore.host"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/protocol/tls/jonathan-lawsuit-mark-images.trycloudflare.com:443",
+      "name": "TLS 1.3 at jonathan-lawsuit-mark-images.trycloudflare.com:443",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "jonathan-lawsuit-mark-images.trycloudflare.com:443",
+            "symbol": "tls-handshake",
+            "additionalContext": "negotiated by QoreScan's client with default key exchange preferences (hybrid ML-KEM groups offered first)"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "protocol",
+        "protocolProperties": {
+          "type": "tls",
+          "version": "1.3",
+          "cipherSuites": [
+            {
+              "name": "TLS_AES_128_GCM_SHA256",
+              "algorithms": [
+                "crypto/algorithm/x25519mlkem768",
+                "crypto/algorithm/aes-128-gcm",
+                "crypto/algorithm/hkdf-sha256",
+                "crypto/algorithm/sha-256"
+              ],
+              "identifiers": [
+                "0x1301"
+              ]
+            }
+          ],
+          "cryptoRefArray": [
+            "crypto/algorithm/x25519mlkem768",
+            "crypto/certificate/1324a2c6dcbce405",
+            "crypto/certificate/1dfc1605fbad358d",
+            "crypto/certificate/76b27b80a58027dc",
+            "crypto/algorithm/aes-128-gcm",
+            "crypto/algorithm/hkdf-sha256",
+            "crypto/algorithm/sha-256",
+            "crypto/algorithm/ecdsa-p256"
+          ]
+        }
+      },
+      "properties": [
+        {
+          "name": "qorescan:source",
+          "value": "tls"
+        },
+        {
+          "name": "qorescan:tls:key-exchange-group",
+          "value": "X25519MLKEM768"
+        },
+        {
+          "name": "qorescan:tls:server-name",
+          "value": "jonathan-lawsuit-mark-images.trycloudflare.com"
         }
       ]
     },
@@ -5927,7 +6037,7 @@
           },
           {
             "location": "apps/web/src/judge/roomsRecord.ts",
-            "line": 19,
+            "line": 22,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           },
@@ -6508,18 +6618,6 @@
           {
             "location": "packages/chain/src/window.ts",
             "line": 25,
-            "symbol": "@qorechain/sdk",
-            "additionalContext": "imported here"
-          },
-          {
-            "location": "packages/chain/src/xvm.ts",
-            "line": 10,
-            "symbol": "@qorechain/sdk",
-            "additionalContext": "imported here"
-          },
-          {
-            "location": "packages/chain/src/xvmEvents.ts",
-            "line": 41,
             "symbol": "@qorechain/sdk",
             "additionalContext": "imported here"
           },
@@ -7324,6 +7422,12 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "tests/testnet/src/deploy-w7.ts",
+            "line": 11,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "tests/testnet/src/devwallet.ts",
             "line": 8,
             "symbol": "viem",
@@ -7503,13 +7607,13 @@
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 444,
+            "line": 446,
             "symbol": "randomBytes(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
-            "line": 1066,
+            "line": 1068,
             "symbol": "randomBytes(",
             "additionalContext": "a node:crypto call"
           },
@@ -7810,6 +7914,8 @@
         "contract/AnchorBook",
         "contract/CapsuleVault",
         "contract/MizuhikiRegistry",
+        "contract/RecoveryVault",
+        "contract/ShopEscrow",
         "crypto/algorithm/aes-128-gcm",
         "crypto/algorithm/aes-256-gcm",
         "crypto/algorithm/bip39",
@@ -7838,9 +7944,9 @@
         "crypto/algorithm/shamir-gf256",
         "crypto/algorithm/x25519",
         "crypto/algorithm/x25519mlkem768",
+        "crypto/certificate/1324a2c6dcbce405",
         "crypto/certificate/1dfc1605fbad358d",
         "crypto/certificate/22cd45c412254fa4",
-        "crypto/certificate/3385c173e2896fb8",
         "crypto/certificate/3ee0278df71fa3c1",
         "crypto/certificate/76b27b80a58027dc",
         "crypto/certificate/b10b6f00e609509e",
@@ -7858,9 +7964,9 @@
         "crypto/key/certificate/871a9194f4eed5b3",
         "crypto/key/certificate/908769e8d34477cc",
         "crypto/key/certificate/9847e5653e5e9e84",
-        "crypto/key/certificate/b97b0f8d5c1a0f13",
         "crypto/key/certificate/c2ace7bc11323391",
         "crypto/key/certificate/c83bbda20db9e4d3",
+        "crypto/key/certificate/ead44695f16bed19",
         "crypto/protocol/contract-action-authority",
         "crypto/protocol/device-vault",
         "crypto/protocol/native-lane-signing",
@@ -7868,8 +7974,8 @@
         "crypto/protocol/sign-in-with-qorechain",
         "crypto/protocol/signed-records",
         "crypto/protocol/tls/api-testnet.qore.host:443",
-        "crypto/protocol/tls/clusters-jan-sharp-bike.trycloudflare.com:443",
         "crypto/protocol/tls/evm-testnet.qore.host:443",
+        "crypto/protocol/tls/jonathan-lawsuit-mark-images.trycloudflare.com:443",
         "crypto/protocol/tls/mizuhiki-app.vercel.app:443",
         "crypto/protocol/tls/rpc-testnet-2.qore.host:443",
         "crypto/protocol/tls/rpc-testnet.qore.host:443",
@@ -7919,6 +8025,27 @@
       ]
     },
     {
+      "ref": "contract/RecoveryVault",
+      "dependsOn": [
+        "crypto/algorithm/keccak-256",
+        "crypto/algorithm/ml-dsa-87"
+      ]
+    },
+    {
+      "ref": "contract/ShopEscrow",
+      "dependsOn": [
+        "crypto/algorithm/keccak-256",
+        "crypto/algorithm/ml-dsa-87"
+      ]
+    },
+    {
+      "ref": "crypto/certificate/1324a2c6dcbce405",
+      "dependsOn": [
+        "crypto/algorithm/ecdsa-sha256",
+        "crypto/key/certificate/ead44695f16bed19"
+      ]
+    },
+    {
       "ref": "crypto/certificate/1dfc1605fbad358d",
       "dependsOn": [
         "crypto/algorithm/ecdsa-sha384",
@@ -7930,13 +8057,6 @@
       "dependsOn": [
         "crypto/algorithm/ecdsa-sha256",
         "crypto/key/certificate/c2ace7bc11323391"
-      ]
-    },
-    {
-      "ref": "crypto/certificate/3385c173e2896fb8",
-      "dependsOn": [
-        "crypto/algorithm/ecdsa-sha256",
-        "crypto/key/certificate/b97b0f8d5c1a0f13"
       ]
     },
     {
@@ -8046,12 +8166,6 @@
       ]
     },
     {
-      "ref": "crypto/key/certificate/b97b0f8d5c1a0f13",
-      "dependsOn": [
-        "crypto/algorithm/ecdsa-p256"
-      ]
-    },
-    {
       "ref": "crypto/key/certificate/c2ace7bc11323391",
       "dependsOn": [
         "crypto/algorithm/ecdsa-p256"
@@ -8061,6 +8175,12 @@
       "ref": "crypto/key/certificate/c83bbda20db9e4d3",
       "dependsOn": [
         "crypto/algorithm/rsa-2048"
+      ]
+    },
+    {
+      "ref": "crypto/key/certificate/ead44695f16bed19",
+      "dependsOn": [
+        "crypto/algorithm/ecdsa-p256"
       ]
     },
     {
@@ -8129,10 +8249,10 @@
       ]
     },
     {
-      "ref": "crypto/protocol/tls/clusters-jan-sharp-bike.trycloudflare.com:443",
+      "ref": "crypto/protocol/tls/evm-testnet.qore.host:443",
       "dependsOn": [
         "crypto/algorithm/x25519mlkem768",
-        "crypto/certificate/3385c173e2896fb8",
+        "crypto/certificate/22cd45c412254fa4",
         "crypto/certificate/1dfc1605fbad358d",
         "crypto/certificate/76b27b80a58027dc",
         "crypto/algorithm/aes-128-gcm",
@@ -8142,10 +8262,10 @@
       ]
     },
     {
-      "ref": "crypto/protocol/tls/evm-testnet.qore.host:443",
+      "ref": "crypto/protocol/tls/jonathan-lawsuit-mark-images.trycloudflare.com:443",
       "dependsOn": [
         "crypto/algorithm/x25519mlkem768",
-        "crypto/certificate/22cd45c412254fa4",
+        "crypto/certificate/1324a2c6dcbce405",
         "crypto/certificate/1dfc1605fbad358d",
         "crypto/certificate/76b27b80a58027dc",
         "crypto/algorithm/aes-128-gcm",

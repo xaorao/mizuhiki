@@ -4,10 +4,10 @@
  * ML-DSA-87 signature, so QoreChain's explorer reads it as quantum-safe, and the call runs inside it (a call the
  * contract refuses fails the whole transaction). Checked on testnet with tx 019A6365…1FE0 (tier pqc, verified).
  *
- * The message is built here from the SDK's own codec; `readCrossVmTx` reads a committed one back on both public
+ * The message is built with crossvmCodec.ts (checked against the SDK's own codec in a test); `readCrossVmTx` reads a committed one back on both public
  * nodes, so the browser can check what a relay sent without taking its word for it.
  */
-import { qorechainTypes } from "@qorechain/sdk";
+import { CROSSVM_CALL_TYPE_URL, decodeCrossVmCall, encodeCrossVmCall } from "./crossvmCodec";
 import { PQC_HYBRID_TYPE_URL } from "@qorechain/qoresign";
 import { TxBody, TxRaw } from "cosmjs-types/cosmos/tx/v1beta1/tx";
 import { bytesToHex, hexToBytes, type Address, type Hex } from "viem";
@@ -15,44 +15,23 @@ import { ChainError } from "./errors";
 import { committedTx } from "./nodes";
 import type { EncodedMsg } from "./native";
 
-export const CROSSVM_CALL_TYPE_URL = "/qorechain.crossvm.v1.MsgCrossVMCall";
-
-interface CrossVmCallFields {
-  sender: string;
-  sourceVm: string;
-  targetVm: string;
-  targetContract: string;
-  payload: Uint8Array;
-  funds: { denom: string; amount: string }[];
-  async: boolean;
-}
-interface Codec {
-  fromPartial(v: Partial<CrossVmCallFields>): CrossVmCallFields;
-  encode(v: CrossVmCallFields): { finish(): Uint8Array };
-  decode(b: Uint8Array): CrossVmCallFields;
-}
-// The SDK exports its generated codecs under `qorechainTypes`; the namespace is not in the package's public types.
-const codec = (qorechainTypes as unknown as { crossvm: { MsgCrossVMCall: Codec } }).crossvm.MsgCrossVMCall;
+export { CROSSVM_CALL_TYPE_URL };
 
 /**
  * One synchronous call of `data` on the EVM contract `to`, sent by the native account `sender`. Never async (a queued
  * call has not run when its transaction commits) and never with funds (the EVM lane refuses them).
  */
 export function crossVmCallMsg(sender: string, to: Address, data: Hex): EncodedMsg {
-  const value = codec
-    .encode(
-      codec.fromPartial({
-        sender,
-        // Ignored by the chain (it derives the origin lane itself); set because the SDK and the chain refuse equal VMs.
-        sourceVm: "cosmwasm",
-        targetVm: "evm",
-        targetContract: to.toLowerCase(),
-        payload: hexToBytes(data),
-        funds: [],
-        async: false,
-      }),
-    )
-    .finish();
+  const value = encodeCrossVmCall({
+    sender,
+    // Ignored by the chain (it derives the origin lane itself); set because the SDK and the chain refuse equal VMs.
+    sourceVm: "cosmwasm",
+    targetVm: "evm",
+    targetContract: to.toLowerCase(),
+    payload: hexToBytes(data),
+    funds: [],
+    async: false,
+  });
   return { typeUrl: CROSSVM_CALL_TYPE_URL, value };
 }
 
@@ -80,7 +59,7 @@ export async function readCrossVmTx(hash: string): Promise<CrossVmTx | null> {
   let sender = "";
   const messages = body.messages.map((m) => {
     if (m.typeUrl !== CROSSVM_CALL_TYPE_URL) return { typeUrl: m.typeUrl };
-    const c = codec.decode(m.value);
+    const c = decodeCrossVmCall(m.value);
     if (!sender) sender = c.sender;
     return {
       typeUrl: m.typeUrl,
