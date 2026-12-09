@@ -29,15 +29,7 @@ import {
   type ProductDef,
   type Signed,
 } from "@mizuhiki/core";
-import {
-  CONTRACTS,
-  DENOMS,
-  escrowOrderRef,
-  evmAddressOf,
-  getTx,
-  shopEscrowAbi,
-  waitCrossVmTx,
-} from "@mizuhiki/chain";
+import { CONTRACTS, DENOMS, escrowOrderRef, evmAddressOf, getTx, shopEscrowAbi, waitCrossVmTx } from "@mizuhiki/chain";
 import { refreshDeposit, storeDeposit, storePayments } from "@mizuhiki/indexer";
 import { decodeFunctionData } from "viem";
 import {

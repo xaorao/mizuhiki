@@ -151,7 +151,7 @@ Twelve blocks can go on a page; each one that takes something in seals it before
 | Receipts and proof | A receipt for every seal; anchor a document's fingerprint and get a certificate anyone can check                                                                  |
 | Insights           | Views, taps and payments, counted without reading anything                                                                                                        |
 
-Since the first submission, four of the product's promises moved from our server onto QoreChain itself:
+Since the first submission, these promises moved from our server onto QoreChain itself:
 
 - **Every write is quantum-safe on the explorer.** Every contract action is a native transaction carrying the
   account's ML-DSA-87 signature, so the explorer marks each one post-quantum.
@@ -170,7 +170,7 @@ Behind the page: the **public page** itself, checked against your key on QoreCha
 
 ## Seal to @name from anywhere
 
-You do not need the app to send someone with a Mizuhiki page a sealed message or file. [`@mizuhiki/send`](packages/send) makes the same QoreChain checks the app makes (the name's owner, the page's ML-DSA-87 signature, the card, the sealing key, each on both nodes), refuses with the reason if any fails, then seals on your machine and drops it in their inbox.
+You do not need the app to send someone with a Mizuhiki page a sealed message or file. [`@mizuhiki/send`](packages/send) makes the same QoreChain checks the app makes (the name's owner, the page's ML-DSA-87 signature, the card, the sealing key, each on both nodes), refuses with the reason if any fails, then seals on your machine and drops it in their inbox. It also takes any QoreChain address (`mizuhiki send qor1… --message …`): one with no Mizuhiki account is sealed to the ML-KEM-1024 key it registered on chain.
 
 ```sh
 pnpm --filter @mizuhiki/send build
