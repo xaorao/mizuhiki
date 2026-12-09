@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:4a340751-5c0c-50b4-9c13-29f226827c8a",
+  "serialNumber": "urn:uuid:73fcd551-5a61-5181-bae4-9c19cb3a1e92",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-09T13:43:36Z",
@@ -2434,7 +2434,7 @@
           },
           {
             "location": "packages/chain/src/onchain.ts",
-            "line": 50,
+            "line": 52,
             "symbol": "keccak256(",
             "additionalContext": "the hash of a deployed contract's code, compared with the deployment record"
           },
@@ -2548,13 +2548,13 @@
           },
           {
             "location": "tests/testnet/src/verify-contracts.ts",
-            "line": 34,
+            "line": 62,
             "symbol": "keccak256(",
             "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
           },
           {
             "location": "tests/testnet/src/verify-contracts.ts",
-            "line": 37,
+            "line": 65,
             "symbol": "keccak256(",
             "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
           },
@@ -3777,7 +3777,7 @@
           },
           {
             "location": "packages/chain/src/onchain.ts",
-            "line": 101,
+            "line": 105,
             "symbol": "sha256(",
             "additionalContext": "a transaction fetched from a QoreChain node is hashed and compared with the hash asked for, so a node cannot swap it"
           },
@@ -6729,7 +6729,7 @@
           },
           {
             "location": "packages/chain/src/onchain.ts",
-            "line": 108,
+            "line": 112,
             "symbol": "@qorechain/qoresign/network",
             "additionalContext": "imported here"
           },
@@ -7810,7 +7810,7 @@
           },
           {
             "location": "services/api/src/routes/shop.ts",
-            "line": 42,
+            "line": 34,
             "symbol": "viem",
             "additionalContext": "imported here"
           },

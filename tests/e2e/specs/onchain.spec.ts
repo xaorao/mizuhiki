@@ -27,8 +27,8 @@ test("proof page: contracts, keys, a signature verified here, and live activity"
   await expect(page.getByRole("heading", { level: 1, name: "Proof on QoreChain" })).toBeVisible();
 
   const contracts = page.getByRole("region", { name: "Our contracts" });
-  await expect(contracts.getByText("Deployed, receipt confirms")).toHaveCount(3, { timeout: 90_000 });
-  for (const name of ["MizuhikiRegistry", "CapsuleVault", "AnchorBook"])
+  await expect(contracts.getByText("Deployed, receipt confirms")).toHaveCount(5, { timeout: 90_000 });
+  for (const name of ["MizuhikiRegistry", "CapsuleVault", "AnchorBook", "ShopEscrow", "RecoveryVault"])
     await expect(contracts.getByText(name)).toBeVisible();
 
   const keys = page.getByRole("region", { name: "Post-quantum keys of @aria" });
@@ -83,6 +83,6 @@ test("proof page with QoreChain unreachable says so, shows nothing made up, and 
   await expect(page.getByText("Verified in your browser")).toHaveCount(0);
   await page.unroute(CHAIN);
   await page.getByRole("button", { name: "Try again" }).first().click();
-  await expect(page.getByText("Deployed, receipt confirms")).toHaveCount(3, { timeout: 90_000 });
+  await expect(page.getByText("Deployed, receipt confirms")).toHaveCount(5, { timeout: 90_000 });
   await expect(page.getByText("Verified in your browser")).toBeVisible({ timeout: 120_000 });
 });

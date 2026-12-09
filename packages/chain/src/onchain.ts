@@ -18,7 +18,7 @@ import { timedFetch, type Fetch } from "./rest";
 
 // ---- contracts ------------------------------------------------------------------------------------
 
-export type ContractKey = "registry" | "vault" | "anchorBook";
+export type ContractKey = "registry" | "vault" | "anchorBook" | "shopEscrow" | "recoveryVault";
 
 export interface ContractFacts {
   key: ContractKey;
@@ -39,6 +39,8 @@ const DEPLOYS: { key: ContractKey; address: Address; tx: Hex }[] = [
   { key: "registry", address: CONTRACTS.registry, tx: CONTRACTS.registryTx },
   { key: "vault", address: CONTRACTS.vault, tx: CONTRACTS.vaultTx },
   { key: "anchorBook", address: CONTRACTS.anchorBook, tx: CONTRACTS.anchorBookTx },
+  { key: "shopEscrow", address: CONTRACTS.shopEscrow, tx: CONTRACTS.shopEscrowTx },
+  { key: "recoveryVault", address: CONTRACTS.recoveryVault, tx: CONTRACTS.recoveryVaultTx },
 ];
 
 export async function contractFacts(): Promise<ContractFacts[]> {
@@ -53,6 +55,8 @@ export async function contractFacts(): Promise<ContractFacts[]> {
         address: d.address,
         codeBytes: (code.length - 2) / 2,
         codeHash,
+        // ShopEscrow's code carries a deploy-time value (the stable token), so its build is compared through the hash
+        // checked on both nodes when it was deployed, as every contract's is here; `pnpm verify:contracts` rebuilds it.
         matchesBuild: code !== "0x" && codeHash === CONTRACTS.runtimeCodeHash[d.key],
         deployTx: d.tx,
         deployBlock: receipt.blockNumber,

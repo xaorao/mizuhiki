@@ -13,12 +13,32 @@ import { CONTRACTS, snapshot } from "@mizuhiki/chain";
 
 const root = new URL("../../../contracts/", import.meta.url);
 execSync("forge build", { cwd: root, stdio: ["ignore", "ignore", "inherit"] });
-const built = (name: string): Hex =>
+interface Built {
+  object: Hex;
+  /** Values written into the code at deploy time (Solidity `immutable`): byte ranges, by variable. */
+  immutableReferences?: Record<string, { start: number; length: number }[]>;
+}
+const built = (name: string): Built =>
   (
     JSON.parse(readFileSync(new URL(`out/${name}.sol/${name}.json`, root), "utf8")) as {
-      deployedBytecode: { object: Hex };
+      deployedBytecode: Built;
     }
-  ).deployedBytecode.object;
+  ).deployedBytecode;
+
+/**
+ * The code with its deploy-time values blanked, and those values as deployed. ShopEscrow writes the stable token's
+ * address into its code when it is deployed; everything else must equal this build byte for byte.
+ */
+function split(code: Hex, refs: Built["immutableReferences"]): { masked: string; values: string[] } {
+  const bytes = code.slice(2).split("");
+  const values: string[] = [];
+  for (const ranges of Object.values(refs ?? {}))
+    for (const { start, length } of ranges) {
+      values.push(code.slice(2 + start * 2, 2 + (start + length) * 2));
+      for (let i = start * 2; i < (start + length) * 2; i++) bytes[i] = "0";
+    }
+  return { masked: bytes.join("").toLowerCase(), values };
+}
 
 const snap = await snapshot({ oneNode: "never" });
 console.log(`QoreChain testnet, block ${snap.height}, read on both nodes (${snap.check.nodes} answered identically)`);
@@ -27,10 +47,18 @@ for (const [name, address, recorded] of [
   ["MizuhikiRegistry", CONTRACTS.registry, CONTRACTS.runtimeCodeHash.registry],
   ["CapsuleVault", CONTRACTS.vault, CONTRACTS.runtimeCodeHash.vault],
   ["AnchorBook", CONTRACTS.anchorBook, CONTRACTS.runtimeCodeHash.anchorBook],
+  ["ShopEscrow", CONTRACTS.shopEscrow, CONTRACTS.runtimeCodeHash.shopEscrow],
+  ["RecoveryVault", CONTRACTS.recoveryVault, CONTRACTS.runtimeCodeHash.recoveryVault],
 ] as [string, Address, Hex][]) {
   const onChain = await snap.code(address);
   const mine = built(name);
-  const same = onChain.toLowerCase() === mine.toLowerCase();
+  const a = split(onChain, mine.immutableReferences);
+  const b = split(mine.object, mine.immutableReferences);
+  // ShopEscrow's one deploy-time value is the stable token it holds: it must be the one this app uses.
+  const valuesOk =
+    name !== "ShopEscrow" ||
+    a.values.every((v) => v.toLowerCase().endsWith(CONTRACTS.stableToken.slice(2).toLowerCase()));
+  const same = a.masked.length > 0 && a.masked === b.masked && valuesOk;
   const asRecorded = keccak256(onChain) === recorded;
   ok &&= same && asRecorded;
   console.log(

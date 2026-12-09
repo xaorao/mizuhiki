@@ -72,6 +72,14 @@ const CONTRACT_TEXT: Record<ContractFacts["key"], { name: string; does: string }
     name: "AnchorBook",
     does: "Document fingerprints: one record per account per fingerprint, so anyone can check when a file existed.",
   },
+  shopEscrow: {
+    name: "ShopEscrow",
+    does: "Shop payments held until the seller records the delivery; undelivered orders and guaranteed refunds go back to the buyer.",
+  },
+  recoveryVault: {
+    name: "RecoveryVault",
+    does: "Spare-key recoveries: contacts approve, a 48-hour wait the owner can stop, then the release contacts' devices check for.",
+  },
 };
 
 const EVENT_TEXT: Record<string, string> = {

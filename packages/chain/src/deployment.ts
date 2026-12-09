@@ -22,6 +22,8 @@ export const CONTRACTS = {
   stableToken: d.stableToken as Address,
   /** The block the escrow and recovery vault were deployed in. */
   w7Block: BigInt(d.deployedAt.w7Block),
+  shopEscrowTx: d.deployedAt.shopEscrowTx as Hex,
+  recoveryVaultTx: d.deployedAt.recoveryVaultTx as Hex,
   deployBlock: BigInt(d.deployedAt.block),
   registryTx: d.deployedAt.registryTx as Hex,
   vaultTx: d.deployedAt.vaultTx as Hex,
@@ -31,6 +33,8 @@ export const CONTRACTS = {
     registry: d.runtimeCodeHash.registry as Hex,
     vault: d.runtimeCodeHash.vault as Hex,
     anchorBook: d.runtimeCodeHash.anchorBook as Hex,
+    shopEscrow: d.runtimeCodeHash.shopEscrow as Hex,
+    recoveryVault: d.runtimeCodeHash.recoveryVault as Hex,
   },
   v1: {
     registry: d.v1.registry as Address,
