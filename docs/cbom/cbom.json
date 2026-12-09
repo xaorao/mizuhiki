@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:128cf185-eae2-5f1f-86e4-ed3d0f586e7a",
+  "serialNumber": "urn:uuid:4a340751-5c0c-50b4-9c13-29f226827c8a",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-09T13:43:36Z",
@@ -1410,7 +1410,7 @@
           },
           {
             "location": "apps/web/src/account/AccountProvider.tsx",
-            "line": 296,
+            "line": 314,
             "symbol": "signSiwq(",
             "additionalContext": "the classical half of the Sign In With QoreChain signature"
           },
@@ -2821,7 +2821,7 @@
           },
           {
             "location": "apps/web/src/account/AccountProvider.tsx",
-            "line": 296,
+            "line": 314,
             "symbol": "signSiwq(",
             "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
           },
