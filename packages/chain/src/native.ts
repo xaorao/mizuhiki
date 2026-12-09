@@ -51,8 +51,15 @@ function protoBytesField(field: number, bytes: Uint8Array): Uint8Array {
   return Uint8Array.from([...out, ...bytes]);
 }
 
-function ethPubAny(publicKey: Uint8Array) {
-  return { typeUrl: "/cosmos.evm.crypto.v1.ethsecp256k1.PubKey", value: protoBytesField(1, publicKey) };
+/**
+ * The signer's public key as the chain expects it: an eth_secp256k1 key (coin 60, every Mizuhiki account) or a plain
+ * secp256k1 key (coin 118, what QoreX and Keplr hold).
+ */
+function pubAny(key: Pick<ClassicalKey, "publicKey" | "type">) {
+  return {
+    typeUrl: key.type === "secp256k1" ? "/cosmos.crypto.secp256k1.PubKey" : "/cosmos.evm.crypto.v1.ethsecp256k1.PubKey",
+    value: protoBytesField(1, key.publicKey),
+  };
 }
 
 export function encodeBody(messages: EncodedMsg[], memo = ""): Uint8Array {
@@ -61,13 +68,13 @@ export function encodeBody(messages: EncodedMsg[], memo = ""): Uint8Array {
   return TxBody.encode(TxBody.fromPartial({ messages, memo })).finish();
 }
 
-function authInfo(pub: Uint8Array, sequence: bigint, gasLimit: bigint): Uint8Array {
+function authInfo(pub: Pick<ClassicalKey, "publicKey" | "type">, sequence: bigint, gasLimit: bigint): Uint8Array {
   const fee = (gasLimit * BigInt(Math.round(NETWORK.minGasPrice * 10)) + 9n) / 10n;
   return AuthInfo.encode(
     AuthInfo.fromPartial({
       signerInfos: [
         SignerInfo.fromPartial({
-          publicKey: ethPubAny(pub),
+          publicKey: pubAny(pub),
           modeInfo: { single: { mode: SignMode.SIGN_MODE_DIRECT } },
           sequence,
         }),
@@ -143,7 +150,7 @@ export function sendTx(signer: Signer, messages: EncodedMsg[], memo = "", o: Sen
         chainId: NETWORK.chainId,
         accountNumber: acct.accountNumber,
         bodyBytes,
-        authInfoBytes: authInfo(signer.classical.publicKey, acct.sequence, gas),
+        authInfoBytes: authInfo(signer.classical, acct.sequence, gas),
         classicalKey: signer.classical,
         pqKey: signer.pq,
         mode,
@@ -222,7 +229,7 @@ export async function estimateTx(
     chainId: NETWORK.chainId,
     accountNumber: acct.accountNumber,
     bodyBytes,
-    authInfoBytes: authInfo(signer.classical.publicKey, acct.sequence, 400_000n),
+    authInfoBytes: authInfo(signer.classical, acct.sequence, 400_000n),
     classicalKey: signer.classical,
     pqKey: signer.pq,
     mode: "hybrid",
