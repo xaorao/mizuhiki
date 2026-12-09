@@ -223,7 +223,8 @@ const LIES = [
     verdict: "Your browser refused the lie",
     differs: 2,
     messages: [
-      /This page's sealing key does not match the key on QoreChain\. Nothing was sent\./,
+      // Caught first by the card hash the owner recorded on the registry (W7.3), before the keys are compared.
+      /The sealing card Mizuhiki's server gave is not the one this account recorded on QoreChain\. Nothing was sent\./,
       /the card is for qor1/,
     ],
   },
@@ -233,7 +234,8 @@ const LIES = [
     verdict: "Your browser refused the lie",
     differs: 1,
     messages: [
-      /This page's sealing key does not match the key on QoreChain\. Nothing was sent\./,
+      // Caught first by the card hash the owner recorded on the registry (W7.3), before the keys are compared.
+      /The sealing card Mizuhiki's server gave is not the one this account recorded on QoreChain\. Nothing was sent\./,
       /the card names a different ML-KEM-1024 key than the registered one/,
     ],
   },

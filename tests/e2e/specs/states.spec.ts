@@ -53,8 +53,10 @@ async function mainText(page: Page) {
 
 test.describe("owner screens without the server, and offline", () => {
   test.describe.configure({ mode: "serial" });
-  // The browser logs each aborted request itself; the screens are the thing under test.
-  test.use({ allowFailedUrls: /127\.0\.0\.1:4091|localhost:4091|qore\.host/ });
+  // The browser logs each aborted request itself; the screens are the thing under test. Offline, a screen that shows a
+  // character not drawn before asks for that font subset and cannot get it (the text falls back to the system font):
+  // the site's own font files are forgiven here too.
+  test.use({ allowFailedUrls: /127\.0\.0\.1:4091|localhost:4091|qore\.host|mizuhiki-app\.vercel\.app\/fonts\// });
 
   test("each screen says what happened, in plain words, and is not blank", async ({ page, context }, info) => {
     test.skip(info.project.name !== "phone", "the phone is the narrowest layout");

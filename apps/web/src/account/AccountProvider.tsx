@@ -76,6 +76,13 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const signingIn = useRef<{ address: string; promise: Promise<string> } | undefined>(undefined);
   const releaseLock = useRef<(() => void) | undefined>(undefined);
   const statusRef = useRef<AccountStatus>("loading");
+  /** Whether this tab holds the one-tab lock (or will): awaited before the account is opened here. */
+  const grantedRef = useRef<Promise<boolean>>(Promise.resolve(true));
+  const needLock = useCallback(async () => {
+    if (await grantedRef.current) return;
+    setStatus("elsewhere");
+    throw new Error("Mizuhiki is open in another tab of this browser. Use it there, or choose to use it here.");
+  }, []);
   statusRef.current = status;
 
   /**
@@ -146,14 +153,20 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       return;
     }
     const life = { alive: true };
+    const stillHere = () => life.alive;
     const hold = holdTabLock(false);
+    grantedRef.current = hold.granted;
     void (async () => {
-      const got = await hold.granted;
+      // The screen does not wait for the one-tab lock: a reload's previous page can hold it for up to two seconds, and
+      // nothing on the unlock or restore screen needs it until the account is opened (needLock). If the lock is not
+      // granted, the screen then says "Open elsewhere".
       const raw = await idb.get<string>(VAULT_KEY).catch(() => undefined);
       if (!life.alive) return;
       const v = raw ? parseVault(raw) : undefined;
       setVault(v);
-      setStatus(!got ? "elsewhere" : v ? "locked" : "none");
+      setStatus((s) => (s === "loading" ? (v ? "locked" : "none") : s));
+      const got = await hold.granted;
+      if (!got && stillHere()) setStatus("elsewhere");
     })();
     return () => {
       life.alive = false;
@@ -183,15 +196,19 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     };
   }, [status, lock]);
 
-  const finishUnlock = useCallback(async (phrase: string, v: Vault): Promise<Account> => {
-    const keys = (await ops()).deriveAccount(phrase);
-    if (keys.address.bech32 !== v.address)
-      throw new Error("This phrase belongs to a different account than this device's.");
-    const a = toAccount(keys);
-    setAccount(a);
-    setStatus("unlocked");
-    return a;
-  }, []);
+  const finishUnlock = useCallback(
+    async (phrase: string, v: Vault): Promise<Account> => {
+      await needLock();
+      const keys = (await ops()).deriveAccount(phrase);
+      if (keys.address.bech32 !== v.address)
+        throw new Error("This phrase belongs to a different account than this device's.");
+      const a = toAccount(keys);
+      setAccount(a);
+      setStatus("unlocked");
+      return a;
+    },
+    [needLock],
+  );
 
   const store = useCallback(async (v: Vault) => {
     await idb.set(VAULT_KEY, JSON.stringify(v));
@@ -200,6 +217,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
 
   const create = useCallback(
     async (phrase: string, passphrase: string) => {
+      await needLock();
       const k = await ops();
       const keys = k.deriveAccount(phrase);
       const v = await k.createVault({ address: keys.address.bech32, phrase: keys.phrase, passphrase });
@@ -209,7 +227,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       setStatus("unlocked");
       return a;
     },
-    [store],
+    [store, needLock],
   );
 
   const unlock = useCallback(

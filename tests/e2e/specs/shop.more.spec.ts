@@ -9,7 +9,7 @@
  */
 import { test, expect } from "./fixtures";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
-import { getTx } from "@mizuhiki/chain";
+import { CONTRACTS, getTx } from "@mizuhiki/chain";
 import { personaPhrase } from "@mizuhiki/testnet";
 import { API, ensureOwner, restoreInBrowser } from "./owner";
 
@@ -238,7 +238,14 @@ test("shop: instant delivery as a gift, a booked call refunded, a commission in 
   await sheet.getByRole("button", { name: "Send refund" }).click();
   await untilStatus(callRef, "refunded", 180_000);
   const refunded = await order(callRef);
-  expect((await getTx(refunded.refundTx ?? ""))?.tx?.body?.memo).toBe(`mzk:ord:${callRef}-r`);
+  // A direct payment is refunded by a send marked "-r"; a payment held by the escrow (the default for new products,
+  // W7.4) is refunded by the contract, in a call signed by the seller.
+  const refundTx = await getTx(refunded.refundTx ?? "");
+  const kinds = (refundTx?.tx?.body?.messages ?? []).map((m) => String(m["@type"]));
+  if (kinds.includes("/qorechain.crossvm.v1.MsgCrossVMCall")) {
+    const call = (refundTx?.tx?.body?.messages ?? [])[0] as { target_contract?: string; targetContract?: string };
+    expect((call.target_contract ?? call.targetContract ?? "").toLowerCase()).toBe(CONTRACTS.shopEscrow.toLowerCase());
+  } else expect(refundTx?.tx?.body?.memo).toBe(`mzk:ord:${callRef}-r`);
   await S2.page.screenshot({ path: info.outputPath("4-seller-sales.png"), animations: "disabled" });
 
   for (const x of [B, S2]) await x.ctx.close();

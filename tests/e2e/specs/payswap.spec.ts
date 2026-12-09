@@ -6,6 +6,7 @@
  */
 import { test, expect } from "./fixtures";
 import {
+  CONTRACTS,
   DENOMS,
   NETWORK,
   balanceOf,
@@ -325,12 +326,27 @@ test("pay with QOR at a shop checkout: the order is marked paid from the swap-an
   expect(tx?.code).toBe(0);
   const { memo, messages } = bodyOf(tx);
   expect(memo).toBe(`mzk:ord:${ref}`);
-  expect(messages.map((m) => m["@type"])).toEqual([
+  // A product held by the escrow (the default for new products, W7.4) is paid by converting the fUSD and depositing
+  // it with the contract in the same transaction; a direct one by a send.
+  const kinds = messages.map((m) => m["@type"]);
+  const escrowed = kinds.includes("/qorechain.crossvm.v1.MsgCrossVMCall");
+  expect(kinds).toEqual([
     "/qorechain.amm.v1.MsgSwapExactOut",
-    "/cosmos.bank.v1beta1.MsgSend",
+    ...(escrowed ? ["/cosmos.evm.erc20.v1.MsgConvertCoin", "/qorechain.crossvm.v1.MsgCrossVMCall"] : []),
+    ...(escrowed ? [] : ["/cosmos.bank.v1beta1.MsgSend"]),
   ]);
-  expect(messages[1]).toMatchObject({ from_address: payer.address, to_address: seller.address });
-  expect(await balanceOf(seller.address, DENOMS.fUSD.denom)).toBe(payeeBefore + DUE);
+  if (escrowed) {
+    // Held by the escrow: the fUSD goes to the contract, not yet to the seller.
+    expect(messages[1]).toMatchObject({
+      sender: payer.address,
+      receiver: CONTRACTS.shopEscrow.toLowerCase(),
+      coin: { amount: DUE.toString() },
+    });
+    expect(await balanceOf(seller.address, DENOMS.fUSD.denom)).toBe(payeeBefore);
+  } else {
+    expect(messages[1]).toMatchObject({ from_address: payer.address, to_address: seller.address });
+    expect(await balanceOf(seller.address, DENOMS.fUSD.denom)).toBe(payeeBefore + DUE);
+  }
   await sctx.close();
   await bctx.close();
 });
