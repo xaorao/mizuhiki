@@ -136,20 +136,35 @@ Paying with QoreX: QoreX starts on mainnet. To use it here, in the app open **Se
 
 Twelve blocks can go on a page; each one that takes something in seals it before it leaves the sender's device.
 
-| Block              | What people can do                                                                               |
-| ------------------ | ------------------------------------------------------------------------------------------------ |
-| Pay me             | Test QOR or test dollars, with a sealed note; a payer with only QOR swaps and pays in one step   |
-| Invoices           | Line items sealed to you, your client and your accountant; paid status read from the chain       |
-| Messages and files | Notes and files (500 MB each by default, up to 2 GB), sealed before upload; no account to send   |
-| File requests      | Ask for documents (up to 2 GB each), sealed on the way in                                        |
-| Forms              | Intake, applications, feedback; answers sealed in the respondent's browser                       |
-| Shop               | Files, calls, commissions and tips; each buyer gets their own sealed copy                        |
-| Rooms              | Group chats and files; removing someone gives the room a new key                                 |
-| Passes             | Give someone sealed access to part of what you hold, and revoke it                               |
-| Capsules           | Files that open on a date, after a wait, or if you stop checking in, with guardians              |
-| Spare key          | Recovery contacts each hold a piece of your key; a printable spare-key sheet                     |
-| Receipts and proof | A receipt for every seal; anchor a document's fingerprint and get a certificate anyone can check |
-| Insights           | Views, taps and payments, counted without reading anything                                       |
+| Block              | What people can do                                                                                                                                                |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Pay me             | Test QOR or test dollars, with a sealed note; a payer with only QOR swaps and pays in one step                                                                    |
+| Invoices           | Line items sealed to you, your client and your accountant; paid status read from the chain                                                                        |
+| Messages and files | Notes and files (500 MB each by default, up to 2 GB), sealed before upload; no account to send                                                                    |
+| File requests      | Ask for documents (up to 2 GB each), sealed on the way in                                                                                                         |
+| Forms              | Intake, applications, feedback; answers sealed in the respondent's browser                                                                                        |
+| Shop               | Files, calls, commissions and tips; each buyer gets their own sealed copy; the money is held by a contract until delivery, and comes back if nothing is delivered |
+| Rooms              | Group chats and files; removing someone gives the room a new key                                                                                                  |
+| Passes             | Give someone sealed access to part of what you hold, and revoke it                                                                                                |
+| Capsules           | Files that open on a date, after a wait, or if you stop checking in, with guardians                                                                               |
+| Spare key          | Recovery contacts each hold a piece of your key; a recovery waits 48 hours on a contract, and you can stop it there                                               |
+| Receipts and proof | A receipt for every seal; anchor a document's fingerprint and get a certificate anyone can check                                                                  |
+| Insights           | Views, taps and payments, counted without reading anything                                                                                                        |
+
+Since the first submission, four of the product's promises moved from our server onto QoreChain itself:
+
+- **Every write is quantum-safe on the explorer.** Every contract action is a native transaction carrying the
+  account's ML-DSA-87 signature, so the explorer marks each one post-quantum.
+- **Shop money held by a contract.** `ShopEscrow` holds a buyer's payment until the seller records the delivery on
+  chain; undelivered orders go back to the buyer, a guaranteed refund needs only the buyer's own device.
+- **The spare key's wait kept by a contract.** `RecoveryVault` holds every recovery: contacts approve on chain, the
+  48-hour wait and your "It wasn't me" are the contract's, and a contact's device hands its piece over only once both
+  nodes show the recovery released.
+- **Seal to any QoreChain address.** An address with no Mizuhiki account is sealed to the ML-KEM-1024 key it
+  registered on chain; its holder collects it at `/open` with a wallet signature. QoreSeal files from other apps open
+  in the inbox.
+- **Break the classical key yourself.** On `/judge` a throwaway account's X25519 secret is published: a line sealed the
+  classical way opens with it; the same line sealed as Mizuhiki seals it does not. `pnpm qday:check` repeats it.
 
 Behind the page: the **public page** itself, checked against your key on QoreChain before anything can be sent from it; the **inbox**, where sealed items open on your device; and **settings** (names on chain, passphrase and passkey, notifications, default reader, export, delete).
 
@@ -203,6 +218,8 @@ Network `qorechain-diana`, EVM chain id 9800. Source in [`contracts/src`](contra
 | MizuhikiRegistry | `0xe5b4e1c95ff9b37aeb6bc33db72a009cd65ba000` | `0x469bca848d23b5f7a86ef5c97079bf52cee30485af20b3d04c14691fa2501af6` |
 | CapsuleVault     | `0x0f68158b5a1f2998c502e5aef3c9f8ea9fc89850` | `0x345eebacfb0047db2b04efb8a977bbce5709c565fdd6bc1ba220365ad0bc0f2c` |
 | AnchorBook       | `0x993cd2b615810bd3cd879d2f4b589114ebb06fd0` | `0x465a69be590b19cc8467d0bae0be277cdb18910f7c075fd3818eb6727910cb86` |
+| ShopEscrow       | `0x3d3045ab651025a40fc1b042669d582a6cc2f670` | `0xb511a22ed5a2efc870e38038616253b805b3ed6d8d6a43adcf72f7bbb09ae4cc` |
+| RecoveryVault    | `0x2072bbcc6feed42ce1c92a0d54769b6794eadb38` | `0xdd837274ff9f9f311b1fcf9ead08f2ba3da5d829d91dc71c8c09c3370de116d3` |
 
 Explorer: <https://explore.qore.network/?network=testnet>. The `/onchain` page reads each one's code from both QoreChain nodes in your
 browser and compares it with this build; `pnpm verify:contracts` rebuilds the source and compares again. This is the

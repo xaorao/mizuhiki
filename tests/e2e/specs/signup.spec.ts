@@ -205,13 +205,12 @@ test("sign up while the relay holds the name claim back: the person sends it and
   await expect(page.getByRole("heading", { name: "Your page is live" })).toBeVisible({ timeout: 240_000 });
   await page.screenshot({ path: info.outputPath("held-claim-live.png") });
 
-  // Source of truth: QoreChain holds the name for this account, claimed from the account's own window.
+  // Source of truth: QoreChain holds the name for this account, claimed by the account itself in a hybrid-signed
+  // native transaction (ARCHITECTURE 8s, W7.1): no EVM window was ever opened for it.
   const reg = await resolveOnChain(name);
   expect(reg.owner?.toLowerCase()).toBe(account.address.hex.toLowerCase());
   const w = await readWindow(account.address.bech32);
-  expect(w.found).toBe(true);
-  expect(w.maxTxs).toBe(1n);
-  expect(!w.live || w.remainingTxs === 0n).toBe(true);
+  expect(!w.found || !w.live || w.remainingTxs === 0n).toBe(true);
   const left = await balanceOf(account.address.bech32, DENOMS.QOR.denom);
   expect(left).toBeGreaterThan(0n); // the starter test QOR covered setup and the claim
 });
