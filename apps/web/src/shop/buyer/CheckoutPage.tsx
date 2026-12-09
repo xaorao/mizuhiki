@@ -367,7 +367,8 @@ export function CheckoutPage({ name, seller }: { name: string; seller: { display
                       <b>Held by a contract until delivered.</b> Your payment goes to the shop escrow on QoreChain, not
                       straight to the seller. If nothing is delivered in{" "}
                       {Math.max(...lineDefs.map((d) => d.deliverDays))} days you can take it all back yourself. Paying
-                      by hand from another wallet sends it straight to the seller instead.
+                      by hand from another wallet, or with QoreX (which cannot sign the escrow&apos;s payment yet),
+                      sends it straight to the seller instead.
                     </span>
                   </p>
                 </div>
