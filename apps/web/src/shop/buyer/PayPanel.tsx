@@ -118,6 +118,8 @@ export function PayPanel({
   const [unlockErr, setUnlockErr] = useState<string | undefined>();
   const [unlocking, setUnlocking] = useState(false);
   const free = units === 0n;
+  // The order's products are held by the escrow (checkout knows this from the signed records before the order exists).
+  const escrowed = escrow && !free;
   const alive = useRef(true);
   useEffect(() => {
     // Strict mode mounts twice: mark alive on every mount, not only the first.
@@ -272,7 +274,9 @@ export function PayPanel({
         owner: placed.payTo,
         ownerName: sellerName,
         p,
-        ...(escrow ? { escrow: escrow.termsFor } : {}),
+        // QoreX 0.4.2 cannot display the escrow's messages (a cross-VM call, a token conversion), so it refuses to sign
+        // them: a QoreX payment goes straight to the seller, as the checkout says before it is made.
+        ...(escrow && method !== "qorex" ? { escrow: escrow.termsFor } : {}),
         onStage: (st: PayStage, h?: string) => {
           if (h && !sentHash) {
             sentHash = h;
@@ -345,7 +349,9 @@ export function PayPanel({
             title="Pay with QoreX"
             detail={
               hasQorex
-                ? "QoreX shows the payment and signs it with your post-quantum key."
+                ? escrowed
+                  ? "QoreX cannot pay into the escrow yet: this payment goes straight to the seller, and a refund is their promise."
+                  : "QoreX shows the payment and signs it with your post-quantum key."
                 : "Install the QoreX extension, or open this page in the QoreX app's browser."
             }
             icon={<Icon name="wallet" />}
@@ -432,6 +438,12 @@ export function PayPanel({
       ) : null}
       {(method === "keplr" || method === "leap") && link?.id !== method ? (
         <ExtWalletGate key={method} id={method} onReady={setLink} />
+      ) : null}
+      {method === "qorex" && escrowed ? (
+        <p className={s.fine} data-testid="qorex-direct">
+          QoreX cannot sign the escrow&apos;s payment yet, so this one goes straight to the seller and is not held by
+          the contract. To have it held until delivery, pay with your Mizuhiki wallet, Keplr or Leap.
+        </p>
       ) : null}
       {(method === "mizuhiki" || method === "swap") && acct.status === "none" ? (
         <p className={s.fine}>
