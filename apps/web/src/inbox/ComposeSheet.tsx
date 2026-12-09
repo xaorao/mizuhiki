@@ -230,10 +230,13 @@ export function ComposeSheet({
       {phase === "sealing" ? <SealMoment steps={steps} progress={progress} /> : null}
       {phase === "done" && result ? (
         <SealDone
-          headline={
-            result.r.mode === "mlkem"
-              ? `Sealed for ${result.label} and you. They collect it at ${typeof window === "undefined" ? "" : window.location.host}/open with their wallet.`
-              : `Sealed for ${result.label} and you.`
+          headline={`Sealed for ${result.label} and you.`}
+          extra={
+            result.r.mode === "mlkem" ? (
+              <p className={s.signedNote}>
+                They collect it at {typeof window === "undefined" ? "" : window.location.host}/open with their wallet.
+              </p>
+            ) : undefined
           }
           onDone={onClose}
           receipt={

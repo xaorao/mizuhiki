@@ -69,7 +69,7 @@ test("seal to a bare QoreChain address with ML-KEM-1024 alone; open a QoreSeal f
   await expect(page.getByText("Sealed and sent")).toBeVisible({ timeout: 120_000 });
   await expect(page.getByText(/They collect it at .*\/open with their wallet\./)).toBeVisible();
   await expect(page.getByText("ML-KEM-1024 alone, to the key this address registered on QoreChain")).toBeVisible();
-  await page.screenshot({ path: info.outputPath("02-sealed-to-address.png"), fullPage: true });
+  await page.screenshot({ path: info.outputPath("02-sealed-to-address.png") });
   // Source of truth: the API holds one more envelope for the address; it is ML-KEM-only and opens with the wallet's key.
   const hash = sqlRun(`select hash from envelopes where owner = '${QX}' order by created_at desc limit 1`);
   expect(Number(sqlRun(`select count(*) from envelopes where owner = '${QX}'`))).toBe(before + 1);
@@ -106,7 +106,7 @@ test("seal to a bare QoreChain address with ML-KEM-1024 alone; open a QoreSeal f
   await opener.getByLabel("Purpose").fill("acme:notes/v2");
   await opener.getByRole("button", { name: "Open with my key" }).click();
   await expect(opener.getByLabel("Opened text")).toHaveText("Board notes, Thursday: approve the Q3 plan.");
-  await page.screenshot({ path: info.outputPath("03-opened-foreign.png"), fullPage: true });
+  await page.screenshot({ path: info.outputPath("03-opened-foreign.png") });
 });
 
 test("the new message sheet and the open-a-file sheet fit a phone", async ({ page }, info) => {
