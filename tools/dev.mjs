@@ -26,9 +26,13 @@ try {
   process.exit(1);
 }
 execSync("pnpm --filter @mizuhiki/db migrate", { stdio: "inherit", env });
+// --backend serves a hosted site: each service runs as itself (no file watcher) and is started again if it stops, so
+// one crash (a full disk, a lost database connection) cannot leave the API up while payments go unindexed.
+const backend = process.argv.includes("--backend");
+const run = backend ? "start" : "dev";
 const procs = [
-  ["api", "pnpm", ["--filter", "@mizuhiki/api", "dev"], "\x1b[35m"],
-  ["indexer", "pnpm", ["--filter", "@mizuhiki/indexer", "dev"], "\x1b[36m"],
+  ["api", "pnpm", ["--filter", "@mizuhiki/api", run], "\x1b[35m"],
+  ["indexer", "pnpm", ["--filter", "@mizuhiki/indexer", run], "\x1b[36m"],
   // --backend leaves the web app out, for a machine that only serves a hosted site's API.
   ...(process.argv.includes("--backend") ? [] : [["web", "pnpm", ["--filter", "@mizuhiki/web", "dev"], "\x1b[33m"]]),
   // The opt-in Instant delivery helper, once provisioned (pnpm --filter @mizuhiki/delivery-agent provision).
@@ -36,9 +40,12 @@ const procs = [
     ? [["helper", "pnpm", ["--filter", "@mizuhiki/delivery-agent", "start"], "\x1b[32m"]]
     : []),
 ];
-const children = procs.map(([name, cmd, args, color]) => {
+const children = new Map();
+let stopping = false;
+function start([name, cmd, args, color], restarts = 0) {
   // On Windows pnpm is a .cmd script, which only starts through a shell.
   const c = spawn(cmd, args, { env, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" });
+  const began = Date.now();
   const out = (d) =>
     d
       .toString()
@@ -47,10 +54,20 @@ const children = procs.map(([name, cmd, args, color]) => {
       .forEach((l) => console.log(`${color}${name.padEnd(8)}\x1b[0m ${l}`));
   c.stdout.on("data", out);
   c.stderr.on("data", out);
-  c.on("exit", (code) => console.log(`${color}${name}\x1b[0m exited with ${code}`));
-  return c;
-});
+  c.on("exit", (code) => {
+    console.log(`${color}${name}\x1b[0m exited with ${code}`);
+    if (stopping || !backend) return;
+    // A service that ran a while starts over at once; one that keeps failing waits longer each time, up to a minute.
+    const next = Date.now() - began > 60_000 ? 0 : restarts + 1;
+    const wait = Math.min(60_000, 1000 * 2 ** next);
+    console.log(`${color}${name}\x1b[0m starting again in ${wait / 1000}s`);
+    setTimeout(() => !stopping && start([name, cmd, args, color], next), wait);
+  });
+  children.set(name, c);
+}
+procs.forEach((p) => start(p));
 const stop = () => {
+  stopping = true;
   children.forEach((c) => c.kill("SIGTERM"));
   process.exit(0);
 };
