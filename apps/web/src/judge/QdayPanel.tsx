@@ -123,7 +123,9 @@ export function QdayPanel() {
         secret, the classical half of its sealing key, is published in the same file; its ML-KEM-1024 secret is not.
         Write a line: this browser seals it to the account two ways, then tries both with the stolen half.
       </p>
-      <TextArea label="A line to seal" value={line} onChange={(e) => setLine(e.target.value)} maxLength={500} />
+      <div className={s.fill}>
+        <TextArea label="A line to seal" value={line} onChange={(e) => setLine(e.target.value)} maxLength={500} />
+      </div>
       <div className={s.row}>
         <Button
           variant="cord"

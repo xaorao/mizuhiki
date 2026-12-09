@@ -1299,3 +1299,7 @@
   margin: 8px 0 0;
   font-size: 16px;
 }
+.fill {
+  align-self: stretch;
+  min-width: 0;
+}

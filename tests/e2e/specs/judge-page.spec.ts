@@ -22,6 +22,7 @@ const stolen = JSON.parse(
   address: string;
   registerTx: string;
   heldAtSetup: { uqor: string; fusd: string };
+  sealing: { kemRegisterTx: string };
 };
 
 const SEND = "Send Aria a sealed message, then look at what our server got";
@@ -374,11 +375,48 @@ test("3. be the thief: the chain refuses the stolen key with its own codes and n
     result?: { txs?: { hash: string }[] };
   };
   expect(
-    (txs.result?.txs ?? []).map((t) => t.hash.toUpperCase()).filter((h) => h !== stolen.registerTx.toUpperCase()),
+    (txs.result?.txs ?? [])
+      .map((t) => t.hash.toUpperCase())
+      .filter((h) => h !== stolen.registerTx.toUpperCase() && h !== stolen.sealing.kemRegisterTx.toUpperCase()),
   ).toEqual([]);
 
   await noOverflow(page);
   await part.screenshot({ path: info.outputPath("3-thief.png") });
+});
+
+test("3, step 4. open its mail with the stolen key: the classical copy opens, Mizuhiki's envelopes do not", async ({
+  page,
+}, info) => {
+  test.setTimeout(240_000);
+  await page.goto("/judge");
+  const part = region(page, THIEF);
+  const step = part.getByTestId("attack-qday");
+  await expect(step.getByRole("heading", { name: "4. Open its mail with the stolen key" })).toBeVisible({
+    timeout: 90_000,
+  });
+  const line = `Wire the deposit on Friday ${Date.now()}`;
+  await step.getByLabel("A line to seal").fill(line);
+  await expect(step.getByRole("button", { name: "Break the classical key" })).toBeDisabled();
+  // Sealing and breaking store nothing on our server.
+  const stored = stores(page);
+  await step.getByRole("button", { name: "Seal it both ways" }).click();
+  await expect(step.getByTestId("qday-sealed")).toContainText("key read on both nodes at block", { timeout: 90_000 });
+  await step.getByRole("button", { name: "Break the classical key" }).click();
+  const result = step.getByTestId("qday-result");
+  await expect(result.getByText("Classical copy: opened with the stolen key")).toBeVisible();
+  await expect(result).toContainText(`The thief reads: ${line}`);
+  await expect(result.getByText("Mizuhiki envelope: refused by QoreSeal")).toBeVisible();
+  await expect(result).toContainText("DECRYPTION_FAILED");
+  await expect(result.getByText(/OPENED/)).toHaveCount(0);
+  expect(stored).toHaveLength(0);
+  // Harvest now: the envelope our server holds for the account, tried the same way.
+  await step.getByRole("button", { name: "Try the stored envelope" }).click();
+  const harvest = step.getByTestId("qday-harvest");
+  await expect(harvest.getByText("The stored envelope stays closed")).toBeVisible({ timeout: 60_000 });
+  await expect(harvest).toContainText("DECRYPTION_FAILED");
+  await expect(step.getByText("pnpm qday:check", { exact: true })).toBeVisible();
+  await noOverflow(page);
+  await step.screenshot({ path: info.outputPath("3-qday.png") });
 });
 
 /** Requests a page makes to our API or to QoreChain while `run` does its work: the browser-only parts make none. */
