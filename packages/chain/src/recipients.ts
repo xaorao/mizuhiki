@@ -76,6 +76,13 @@ export async function kemKeyChecked(address: string): Promise<{ value: KemKey; c
   return { value: await kemKeyAt(snap, address), check: snap.check };
 }
 
+/** Whether an account holds a Mizuhiki name on the registry (a primary name), at a snapshot's block. */
+export async function hasMizuhikiName(snap: Snapshot, address: string): Promise<boolean> {
+  const evm = parseAddress(address).hex as `0x${string}`;
+  const w = await snap.storage(CONTRACTS.registry, mapSlot("address", evm, REGISTRY_SLOTS.primaryName));
+  return !/^(0x)?0*$/.test(w);
+}
+
 /** The card hash an account recorded on the registry (W7.3), at a snapshot's block: null when it recorded none. */
 export async function cardHashAt(snap: Snapshot, address: string): Promise<string | null> {
   const evm = parseAddress(address).hex as `0x${string}`;
@@ -145,10 +152,11 @@ export async function addressRecipient(
     return { ...r, mode: "hybrid" };
   }
   const snap = await snapshot(opts);
-  const [pq, kem, onRegistry] = await Promise.all([
+  const [pq, kem, onRegistry, named] = await Promise.all([
     pqKeyAt(snap, address),
     kemKeyAt(snap, address),
     cardHashAt(snap, address),
+    hasMizuhikiName(snap, address),
   ]);
   if (!pq.registered || !pq.publicKey)
     throw new ChainError(
@@ -165,10 +173,12 @@ export async function addressRecipient(
       "REFUSED",
       "This address has no sealing key (ML-KEM-1024) on QoreChain, so nothing can be sealed to it. Its owner can register one with the QoreChain SDK or a wallet that offers it. Nothing was sent.",
     );
-  if (onRegistry)
+  // A Mizuhiki account always has a card; without one from our server, sealing to the ML-KEM key alone would be a
+  // step down the server chose for the sender. Refused instead.
+  if (onRegistry || named)
     throw new ChainError(
       "REFUSED",
-      "This account recorded a sealing card on QoreChain that Mizuhiki's server does not have. Nothing was sent.",
+      "This is a Mizuhiki account, but Mizuhiki's server did not give its sealing card. Nothing was sent; try again later.",
     );
   return { recipient: { mlkemPublicKey: kem.publicKey }, mode: "mlkem", check: snap.check };
 }

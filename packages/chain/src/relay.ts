@@ -90,6 +90,7 @@ export const ANONYMOUS_CALLS: ReadonlySet<string> = new Set([
   "shopEscrow.claimRefund",
   "recoveryVault.open",
   "recoveryVault.finalize",
+  "recoveryVault.noteOutage",
 ]);
 
 /**
@@ -101,6 +102,7 @@ export const KEEPER_CALLS: ReadonlySet<string> = new Set([
   "shopEscrow.release",
   "shopEscrow.refundUndelivered",
   "recoveryVault.finalize",
+  "recoveryVault.noteOutage",
 ]);
 
 /**

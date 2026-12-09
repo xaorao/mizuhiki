@@ -172,4 +172,75 @@ describe("sealing to a bare QoreChain address", () => {
     const plain = qsOpen({ chainId: NETWORK.chainId, purpose: Purpose.message, envelope: bytes, keys: bare.seal });
     expect(JSON.parse(fromUtf8(plain))).toMatchObject({ text: "for your key alone" });
   });
+
+  it("a wallet session only lists: no other owner route takes it, it lasts 15 minutes, a nonce works once even at once", async () => {
+    const { res } = await walletSignIn(bare);
+    const { token, expiresAt } = res.json<{ token: string; expiresAt: string }>();
+    const auth = { authorization: `Bearer ${token}` };
+    expect(Date.parse(expiresAt) - Date.now()).toBeLessThanOrEqual(15 * 60_000 + 5_000);
+    expect((await app.inject({ url: "/owner/inbox", headers: auth })).statusCode).toBe(200);
+    for (const [method, url, payload] of [
+      ["GET", "/owner/page", undefined],
+      ["DELETE", "/owner/page", { confirm: "delete my page" }],
+      ["GET", "/owner/recovery", undefined],
+      ["PUT", "/cards", { card: bare.card }],
+    ] as const) {
+      const r = await app.inject({ method, url, headers: auth, ...(payload ? { payload } : {}) });
+      expect(r.statusCode, `${method} ${url}`).toBe(401);
+    }
+    // Two answers with the same signature at the same moment: one session at most.
+    const c = await app.inject({
+      method: "POST",
+      url: "/auth/message/challenge",
+      headers: { origin: ORIGIN },
+      payload: { address: bare.address },
+    });
+    const { message: text, nonce } = c.json<{ message: string; nonce: string }>();
+    expect(text).toContain("Sign this only on localhost:3000.");
+    const signature = signMessage({
+      chainId: NETWORK.chainId,
+      signer: bare.address,
+      data: text,
+      classicalKey: bare.classical,
+      pqKey: bare.pq,
+    });
+    const both = await Promise.all(
+      [0, 1].map(() =>
+        app.inject({
+          method: "POST",
+          url: "/auth/message/verify",
+          headers: { origin: ORIGIN },
+          payload: { nonce, signature },
+        }),
+      ),
+    );
+    expect(both.filter((r) => r.statusCode === 200)).toHaveLength(1);
+  });
+
+  it("a bare address takes no file pieces: refused before anything is stored", async () => {
+    const { recipient } = await addressRecipient(bare.address, null);
+    const sealed = sealItem({
+      purpose: Purpose.message,
+      readers: [recipient],
+      plaintext: message("with a file"),
+      mode: "mlkem",
+    });
+    const piece = await app.inject({
+      method: "PUT",
+      url: "/blobs",
+      headers: { "content-type": "application/octet-stream" },
+      payload: Buffer.from(new Uint8Array(64).fill(9)),
+    });
+    const r = await app.inject({
+      method: "POST",
+      url: `/drop/${bare.address}`,
+      payload: {
+        envelope: toBase64Url(sealed.envelope),
+        kind: "message",
+        chunks: [piece.json<{ hash: string }>().hash],
+        pow: solvePow(bare.address, sealed.hash, await bits()),
+      },
+    });
+    expect(code(r)).toBe("BAD_REQUEST");
+  });
 });

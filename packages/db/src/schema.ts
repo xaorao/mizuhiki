@@ -38,6 +38,11 @@ export const sessions = pgTable(
   {
     tokenHash: text("token_hash").primaryKey(),
     address: text("address").notNull(),
+    /**
+     * "full": signed in with SIWQ, the account's own session. "collect": signed in at /open with a wallet's message
+     * signature (W7.3), allowed only to list what was sealed to the address; short-lived.
+     */
+    scope: text("scope").notNull().default("full"),
     createdAt: ts("created_at").notNull().defaultNow(),
     expiresAt: ts("expires_at").notNull(),
   },
@@ -695,6 +700,11 @@ export const recoveryRequests = pgTable(
      * had not recorded its contacts on chain yet.
      */
     attemptId: text("attempt_id"),
+    /**
+     * For a test run: the owner's signed record naming the one-time key (W7.5 review). Contacts check it against the
+     * owner's key on chain before answering without a wait, so the server cannot call a stranger's request a test.
+     */
+    testRecord: jsonb("test_record"),
     createdAt: ts("created_at").notNull().defaultNow(),
     releaseAt: ts("release_at"),
     cancelledAt: ts("cancelled_at"),

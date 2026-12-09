@@ -76,6 +76,8 @@ const Env = z.object({
   RELAY_UNSIGNED_DAILY_CAP: z.coerce.number().int().min(0).default(1000),
   /** Name reservations sent without a session (sign-up, before the account has a key), per network address a day. */
   RELAY_ANON_PER_IP_DAY: z.coerce.number().int().min(0).default(10),
+  /** The keepers' own daily budget (escrow payouts and refunds, recovery releases), outside every other cap. */
+  RELAY_KEEPER_DAILY_CAP: z.coerce.number().int().min(0).default(5000),
   /**
    * A capsule owner's safety actions (check in, refuse a release, cancel, release now): per account only, never held
    * back by the network or global limits, and sent down to a lower balance than other calls.

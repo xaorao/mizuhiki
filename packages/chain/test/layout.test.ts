@@ -29,6 +29,7 @@ describe("storage layout the readers rely on", () => {
   it("registry mappings", () => {
     expect(slotOf(reg, "ownerOfName")).toBe(REGISTRY_SLOTS.ownerOfName);
     expect(slotOf(reg, "cardHashOf")).toBe(REGISTRY_SLOTS.cardHashOf);
+    expect(slotOf(reg, "primaryName")).toBe(REGISTRY_SLOTS.primaryName);
     expect(slotOf(reg, "rooms")).toBe(REGISTRY_SLOTS.rooms);
     expect(slotOf(reg, "roleOf")).toBe(REGISTRY_SLOTS.roleOf);
   });

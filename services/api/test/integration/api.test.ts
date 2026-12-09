@@ -417,7 +417,18 @@ describe("drop and inbox", () => {
     expect(bad.statusCode).toBe(400);
     // An address with no Mizuhiki account and no sealing key on chain: nothing can be for it.
     const nobody = deriveAccount(newPhrase()).address.bech32;
-    const none = await drop(nobody, { ...base, pow: solvePow(nobody, ok.hash, b) });
+    // (An ML-KEM-only message, so it passes every check before the chain is read.)
+    const kemOnly = sealItem({
+      purpose: Purpose.message,
+      readers: [{ mlkemPublicKey: owner.seal.mlkemPublicKey }],
+      plaintext: utf8(JSON.stringify({ v: 1, kind: "message", text: "to nobody" })),
+      mode: "mlkem",
+    });
+    const none = await drop(nobody, {
+      ...base,
+      envelope: toBase64Url(kemOnly.envelope),
+      pow: solvePow(nobody, kemOnly.hash, b),
+    });
     expect(none.statusCode).toBe(404);
     expect(none.json<{ error: { code: string; dataState: string } }>().error).toMatchObject({
       code: "NO_ACCOUNT",

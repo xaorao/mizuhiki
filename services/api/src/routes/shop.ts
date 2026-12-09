@@ -29,7 +29,16 @@ import {
   type ProductDef,
   type Signed,
 } from "@mizuhiki/core";
-import { CONTRACTS, DENOMS, evmAddressOf, getTx, readCrossVmTx, shopEscrowAbi } from "@mizuhiki/chain";
+import {
+  CONTRACTS,
+  DENOMS,
+  escrowOrderRef,
+  evmAddressOf,
+  getTx,
+  readCrossVmTx,
+  shopEscrowAbi,
+  waitCrossVmTx,
+} from "@mizuhiki/chain";
 import { refreshDeposit, storeDeposit, storePayments } from "@mizuhiki/indexer";
 import { decodeFunctionData } from "viem";
 import {
@@ -166,6 +175,7 @@ export const shopRoutes =
       const due = BigInt(ref === o.ref ? o.dueNow : o.dueLater);
       return rows.map((row) => {
         const t = row.terms as {
+          orderRef: string;
           seller: string;
           deliverer: string;
           deliverBy: string;
@@ -191,7 +201,10 @@ export const shopRoutes =
           },
           Math.floor(row.time.getTime() / 1000),
         );
-        return { row, counts: problem === null, problem };
+        // The contract's own order reference must be this order's; the memo alone proves nothing.
+        const wrongOrder = t.orderRef.toLowerCase() !== escrowOrderRef(ref).toLowerCase();
+        const why = wrongOrder ? "the escrow entry is for another order" : problem;
+        return { row, counts: why === null, problem: why };
       });
     };
 
@@ -1220,7 +1233,8 @@ export const shopRoutes =
       // nodes, then the entry, and let the order follow the contract.
       const escrowed = (await depositsOf(o, o.ref)).filter((d) => d.counts);
       if (escrowed.length > 0) {
-        const x = await readCrossVmTx(b.data.txHash.toUpperCase()).catch(() => null);
+        // Just sent: give the second node a moment to have it too.
+        const x = await waitCrossVmTx(b.data.txHash.toUpperCase(), 20_000).catch(() => null);
         const call = x?.code === 0 && x.messages.length === 1 ? x.messages[0]?.call : undefined;
         let ok = false;
         if (call && call.to.toLowerCase() === CONTRACTS.shopEscrow.toLowerCase()) {

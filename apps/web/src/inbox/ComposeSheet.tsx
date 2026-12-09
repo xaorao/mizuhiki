@@ -64,7 +64,8 @@ export function ComposeSheet({
     if (mode.kind === "reply") return { address: mode.to, label: mode.toLabel, bare: false };
     const raw = toName.trim();
     // Any QoreChain address, as qor1… or 0x… (W7.3).
-    if (/^(qor1|0x)/i.test(raw)) {
+    // A name may start with "0x" or "qor1" too: only something longer than any name (30) is read as an address.
+    if (/^(qor1|0x)/i.test(raw) && raw.length > 30) {
       let address: string;
       try {
         address = parseAddress(/^0x/i.test(raw) ? raw : raw.toLowerCase()).bech32;

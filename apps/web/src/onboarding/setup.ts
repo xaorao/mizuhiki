@@ -9,7 +9,9 @@ import {
   DENOMS,
   NETWORK,
   balanceOf,
+  cardHashAt,
   cardHashHex,
+  snapshot,
   keyState,
   registerKemKey,
   registerName,
@@ -19,6 +21,7 @@ import {
   type NameReservation,
 } from "@mizuhiki/chain";
 import { api } from "@/lib/api";
+import { cardOrNull } from "@/lib/send";
 import { timeLeft } from "@/lib/names";
 import type { Account } from "@/account/AccountProvider";
 
@@ -118,16 +121,33 @@ export async function runSetup(
   live();
   // 4. card: signed here, verified by the server against the chain
   hooks.onStep("card", "running");
-  const card = signRecipientCard({
+  const fresh = signRecipientCard({
     chainId: NETWORK.chainId,
     address: owner.address,
     keys: keys.seal,
     classicalKey: keys.classical,
     pqKey: keys.pq,
   });
+  // A card is signed afresh each time (its signature and date differ), and senders refuse any card but the one whose
+  // hash the account recorded on the registry (W7.3). So a published card for these same keys is kept, and a new
+  // card's hash goes on chain before the card is published: senders never see a card the chain does not name.
+  const served = await cardOrNull(owner.address).catch(() => null);
+  const card =
+    served &&
+    served.address === fresh.address &&
+    served.chainId === fresh.chainId &&
+    served.mlkemKeySha3 === fresh.mlkemKeySha3 &&
+    served.x25519PublicKey === fresh.x25519PublicKey
+      ? served
+      : fresh;
   const hash = cardHashHex(cardHash(card));
+  const recorded = await cardHashAt(await snapshot(), owner.address);
+  if (recorded && `0x${recorded}` !== hash.toLowerCase()) {
+    live();
+    await setCardOnChain(owner, hash);
+  }
   const token = await hooks.token();
-  await api.put("/cards", { card }, { token });
+  if (card !== served) await api.put("/cards", { card }, { token });
   hooks.onStep("card", "done");
 
   // 5. name + card hash on the registry, signed here and sent by Mizuhiki's relay (no EVM window on this account)

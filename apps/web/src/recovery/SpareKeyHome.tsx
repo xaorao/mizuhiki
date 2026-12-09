@@ -42,6 +42,7 @@ import { Confirm } from "@/shop/seller/bits";
 import {
   acceptHelp,
   helpWith,
+  contactsToRecord,
   recordContactsOnChain,
   stopRecovery,
   dismissRequest,
@@ -99,6 +100,8 @@ export function SpareKeyHome() {
   const path = usePathname();
   const [tab, setTabState] = useState<Tab>(params.get("tab") === "helping" ? "helping" : "mine");
   const [mine, setMine] = useState<Mine | null>(null);
+  const [toRecord, setToRecord] = useState<Awaited<ReturnType<typeof contactsToRecord>>>(null);
+  const [recording, setRecording] = useState(false);
   const [helping, setHelping] = useState<Helping | null>(null);
   const [names, setNames] = useState<Record<string, string | null>>({});
   const [error, setError] = useState<string | null>(null);
@@ -122,10 +125,10 @@ export function SpareKeyHome() {
       setMine(m);
       setHelping(h);
       setError(null);
-      // Pieces made before RecoveryVault existed: record the same contacts on it, once (ARCHITECTURE 8s, W7.5).
-      void recordContactsOnChain(t, m)
-        .then((wrote) => wrote && toastRef.current.show("Your recovery contacts are now recorded on QoreChain."))
-        .catch(() => undefined);
+      // Pieces made before RecoveryVault existed: what recording them would write, for the owner to approve.
+      void contactsToRecord(t, m)
+        .then(setToRecord)
+        .catch(() => setToRecord(null));
       // Recoveries this person approved that QoreChain has released: hand the piece over now, on this device.
       for (const r of h.requests)
         if (r.attemptId && r.status === "released" && !r.answeredByMe)
@@ -184,7 +187,44 @@ export function SpareKeyHome() {
         ) : !mine || !helping ? (
           <Skeleton lines={5} />
         ) : tab === "mine" ? (
-          <MineView m={mine} label={label} tokened={tokened} reload={load} />
+          <>
+            {toRecord ? (
+              <section className={s.alarm} data-testid="record-on-chain">
+                <Icon name="key" size={22} />
+                <div>
+                  <h2>Record your contacts on QoreChain</h2>
+                  <p>
+                    Your pieces were made before recoveries were held by QoreChain. Record{" "}
+                    <b>{toRecord.contacts.map(label).join(", ")}</b> with any <b>{toRecord.threshold}</b> needed, signed
+                    with your key, so a recovery of your account waits 48 hours on chain and you can stop it there.
+                    Check the names: only people you confirmed should be listed.
+                  </p>
+                  <Button
+                    variant="cord"
+                    icon="lock"
+                    busy={recording}
+                    onClick={() => {
+                      setRecording(true);
+                      void tokened()
+                        .then((t) => recordContactsOnChain(t, toRecord))
+                        .then(async () => {
+                          toast.show("Your recovery contacts are now recorded on QoreChain.");
+                          setToRecord(null);
+                          await load();
+                        })
+                        .catch((e: unknown) =>
+                          toast.show(failureText(e, "They were not recorded. Nothing changed."), { tone: "error" }),
+                        )
+                        .finally(() => setRecording(false));
+                    }}
+                  >
+                    Record them on QoreChain
+                  </Button>
+                </div>
+              </section>
+            ) : null}
+            <MineView m={mine} label={label} tokened={tokened} reload={load} />
+          </>
         ) : (
           <HelpingView h={helping} label={label} tokened={tokened} reload={load} />
         )}

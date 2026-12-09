@@ -16,7 +16,7 @@ import {
   setOwnSendConsent,
   pqKeyOnChain,
   prepareDelivery,
-  recordEscrowDelivery,
+  recordEscrowFirst,
   type Owner,
 } from "@mizuhiki/chain";
 import {
@@ -26,6 +26,7 @@ import {
   fromBase64Url,
   fromUtf8,
   openItem,
+  sha256Hex,
   verifyRecord,
   type AccountKeys,
   type Discount,
@@ -260,11 +261,13 @@ export class DeliveryAgent {
           cardOf: this.cardOf,
           current: r.products.map((p) => p.record.body),
         });
+        // A payment held by the escrow: the delivery is recorded on the contract first, as the order's named delivery
+        // helper, through the API's relay (ARCHITECTURE 8s, W7.4); only then is the envelope handed over.
+        const h = sha256Hex(envelope);
+        await recordEscrowFirst(this.owner(), escrow, h);
         const up = await this.call<{ hash: string }>("/blobs", { method: "PUT", bytes: envelope });
-        await this.call(`/orders/${o.ref}/deliver`, { method: "POST", body: { envelope: up.hash } });
-        // A payment held by the escrow: record the delivery on the contract, as the order's named delivery helper,
-        // through the API's relay (ARCHITECTURE 8s, W7.4).
-        for (const id of escrow) await recordEscrowDelivery(this.owner(), id, `0x${up.hash}`);
+        if (up.hash !== h) throw new Error("the API stored something other than what was sealed");
+        await this.call(`/orders/${o.ref}/deliver`, { method: "POST", body: { envelope: h } });
         done.push(o.ref);
         this.log(`delivered ${o.ref}`);
       } catch (e) {

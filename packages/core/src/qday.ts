@@ -66,19 +66,23 @@ export interface BreakAttempt {
 }
 
 /**
- * Try to open a Mizuhiki (QoreSeal hybrid) envelope as the thief can: with the stolen X25519 secret key, and, since
- * the ML-KEM-1024 secret is not theirs, an ML-KEM-1024 key pair of their own in its place. QoreSeal's `open` runs as is.
+ * Try to open a Mizuhiki (QoreSeal hybrid) envelope as the thief can: with the stolen X25519 secret key and the
+ * victim's real ML-KEM-1024 public key, and, since the ML-KEM-1024 secret is not theirs, a secret key of their own in
+ * its place. With the real public key, QoreSeal finds the victim's entry (its recipient hint matches) and decapsulates;
+ * the refusal is then the ML-KEM-1024 half itself, not a key that was never a reader. QoreSeal's `open` runs as is.
  */
 export function breakWithClassicalHalf(args: {
   envelope: Uint8Array;
   purpose: string;
   x25519SecretKey: Uint8Array;
+  /** The victim's ML-KEM-1024 public key (it is public: on chain). */
+  mlkemPublicKey: Uint8Array;
   chainId?: string;
 }): BreakAttempt {
   const own = generateSealKeys();
   const keys: SealKeyPair = {
     seed: own.seed,
-    mlkemPublicKey: own.mlkemPublicKey,
+    mlkemPublicKey: args.mlkemPublicKey,
     mlkemSecretKey: own.mlkemSecretKey,
     x25519PublicKey: x25519.getPublicKey(args.x25519SecretKey),
     x25519SecretKey: args.x25519SecretKey,

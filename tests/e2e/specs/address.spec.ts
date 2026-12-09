@@ -49,7 +49,7 @@ test("seal to a bare QoreChain address with ML-KEM-1024 alone; open a QoreSeal f
   await expect(sheet).toBeVisible();
   await sheet.getByLabel("Message").fill("Your lease renewal is signed; the copy is in your Mizuhiki folder.");
   const to = sheet.getByLabel("To");
-  await to.fill("qor1notarealaddress");
+  await to.fill(`${owner.address.slice(0, -1)}${owner.address.endsWith("q") ? "p" : "q"}`);
   await sheet.getByRole("button", { name: "Seal and send" }).click();
   await expect(sheet.getByText("That is not a QoreChain address. Check it and try again.")).toBeVisible();
   await to.fill(owner.address);

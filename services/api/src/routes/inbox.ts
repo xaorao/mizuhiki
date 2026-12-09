@@ -19,7 +19,7 @@ import {
   sessions,
 } from "@mizuhiki/db";
 import type { Ctx } from "../server";
-import { sessionAddress } from "../lib/auth";
+import { sessionAddress, collectAddress } from "../lib/auth";
 import { SELF_KINDS } from "./drop";
 import { fail, isHash } from "../lib/http";
 import { createHash } from "node:crypto";
@@ -63,7 +63,8 @@ export const inboxRoutes =
     const db = ctx.db;
 
     app.get("/owner/inbox", async (req, reply) => {
-      const owner = await sessionAddress(db, req);
+      // A collect session from /open (W7.3) may list the inbox, and nothing else.
+      const owner = await collectAddress(db, req);
       if (!owner) return fail(reply, 401, "SIGNED_OUT", "Unlock Mizuhiki on this device first.");
       const q = z
         .object({

@@ -183,6 +183,12 @@ export async function sendSealed(args: {
         ? await addressRecipient(to.address, await cardOrNull(to.address))
         : { ...(await resolveOwnerChecked(to.address, await cardOf(to.address))), mode: "hybrid" as const };
     signal?.throwIfAborted();
+    // An address with no card collects the envelope alone (at /open): file pieces could never reach it.
+    if (mode === "mlkem" && (args.files.length > 0 || (args.sealedFiles?.length ?? 0) > 0))
+      throw new SendFailure(
+        "This address has no Mizuhiki account, so it can take a message but not files. Nothing left your device.",
+        "nothing",
+      );
 
     const cfg = await api.get<{ powBits: number; chunkBytes: number; maxChunks: number }>("/drop/config");
     const total = args.files.reduce((n, f) => n + f.size, 0);

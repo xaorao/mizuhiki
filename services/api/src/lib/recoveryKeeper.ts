@@ -7,9 +7,9 @@
  *    device hands the piece over to the new device: only the contacts' devices ever can.
  * The contract decides; the keeper only saves people waiting.
  */
-import { and, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, isNotNull, sql } from "drizzle-orm";
 import { encodeFunctionData, type Hex } from "viem";
-import { CONTRACTS, readAttempt, recoveryVaultAbi, type AttemptOnChain } from "@mizuhiki/chain";
+import { CONTRACTS, publicClient, readAttempt, recoveryVaultAbi, type AttemptOnChain } from "@mizuhiki/chain";
 import { recoveryContacts, recoveryRequests, type Db } from "@mizuhiki/db";
 import type { PushSender } from "./push";
 import type { KeeperLog } from "./escrowKeeper";
@@ -27,6 +27,27 @@ export function recoveryDue(
 /** Released attempts whose contacts were already told, so they are told once per process, not every pass. */
 const told = new Set<string>();
 
+/**
+ * A post-quantum outage, recorded on RecoveryVault so an owner gets its day of grace to veto (the contract refuses
+ * the note with PqcAnswering while the precompiles answer, so asking costs one read).
+ */
+async function noteOutageIfAny(relayUrl: string | null, keeperToken: string, log: KeeperLog): Promise<void> {
+  if (!relayUrl) return;
+  const data = encodeFunctionData({ abi: recoveryVaultAbi, functionName: "noteOutage" });
+  try {
+    await publicClient().call({ to: CONTRACTS.recoveryVault, data, gas: 2_000_000n });
+  } catch {
+    return; // refused: the precompiles answer (or the chain could not be read); nothing to record
+  }
+  const res = await fetch(relayUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-mzk-keeper": keeperToken },
+    body: JSON.stringify({ to: CONTRACTS.recoveryVault, data }),
+    signal: AbortSignal.timeout(90_000),
+  }).catch(() => null);
+  log.warn({ status: res?.status }, "post-quantum outage seen: noted on RecoveryVault");
+}
+
 export async function keepRecovery(
   db: Db,
   relayUrl: string | null,
@@ -34,6 +55,7 @@ export async function keepRecovery(
   push: PushSender | null,
   log: KeeperLog,
 ): Promise<void> {
+  await noteOutageIfAny(relayUrl, keeperToken, log);
   const rows = await db
     .select()
     .from(recoveryRequests)
@@ -44,6 +66,8 @@ export async function keepRecovery(
         gt(recoveryRequests.expiresAt, new Date()),
       ),
     )
+    // Oldest first, so a burst of new attempts cannot push a due one out of the pass.
+    .orderBy(asc(recoveryRequests.createdAt))
     .limit(200);
   for (const r of rows) {
     const id = r.attemptId as Hex;

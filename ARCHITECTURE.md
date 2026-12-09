@@ -1269,9 +1269,10 @@ QoreX today. Found on the way: the card hash stored on the registry is not compa
   keys: then hybrid. No card on our server: ML-KEM-only, said on screen. A card that does not match the registry, or
   a registry hash with no card behind it: refused, never silently downgraded (`resolveOwnerChecked` gets the same
   registry comparison for every existing send).
-- Server, `POST /drop/:address`: an address with no Mizuhiki account is taken when both its keys are on chain (read on
-  both nodes, as `pqKeyOf`), and only with an ML-KEM-only envelope; everything else (proof of work, limits, expiry)
-  as for a drop. Items are kept under the address, so they also appear in its inbox if it later uses Mizuhiki.
+- Server, `POST /drop/:address`: an address with no Mizuhiki account is taken when both its keys are on chain (read
+  from one node by the server, as `pqKeyOf`; the sender's browser has already read both), and only with an ML-KEM-only
+  message with no file pieces (its holder collects the envelope alone); the envelope, kind and proof of work are checked
+  before any chain read, and a failed read is refused as such. Everything else (limits, expiry) as for a drop. Items are kept under the address, so they also appear in its inbox if it later uses Mizuhiki.
 - Sign-in for `/open` with any wallet that signs QoreSign message-signing-v1 (QoreX `signArbitrary`; the SDK's
   `signMessage`): `POST /auth/message/challenge` gives a plain sentence with the site, the address, a one-time nonce
   and an expiry (QoreX signs readable text only); `POST /auth/message/verify` checks the classical half for the

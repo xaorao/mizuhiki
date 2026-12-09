@@ -678,13 +678,35 @@ describe("recovery", () => {
   });
 
   it("a test run has no wait and records 'tested' only with enough answers", async () => {
+    // Without the owner's signed record naming this device's key, no test starts (contacts check that record).
+    const unsigned = newDevice();
+    expect(
+      code(
+        await app.inject({
+          method: "POST",
+          url: "/owner/recovery/test",
+          headers: await auth(owner),
+          payload: { recipient: unsigned.recipient, secretHash: unsigned.secretHash },
+        }),
+      ),
+    ).toBe("BAD_SIGNATURE");
     const d = newDevice();
     const t = (
       await app.inject({
         method: "POST",
         url: "/owner/recovery/test",
         headers: await auth(owner),
-        payload: { recipient: d.recipient, secretHash: d.secretHash },
+        payload: {
+          recipient: d.recipient,
+          secretHash: d.secretHash,
+          record: sign(owner, {
+            v: 1,
+            type: "recovery-test",
+            owner: owner.address,
+            recipient: d.recipient,
+            at: new Date().toISOString(),
+          }),
+        },
       })
     ).json<{ id: string }>();
     expect(

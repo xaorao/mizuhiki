@@ -110,7 +110,7 @@ export function keysCheckedLine(c: Receipt["keysChecked"]): string {
 
 /** The problems with what is about to be sent, found before anything leaves the device. Empty when it can go. */
 export function checkInput(
-  to: Pick<Recipient, "name" | "limits">,
+  to: Pick<Recipient, "name" | "limits" | "via">,
   input: Pick<SendArgs, "text" | "contact" | "files">,
 ): string[] {
   const problems: string[] = [];
@@ -122,7 +122,12 @@ export function checkInput(
   if ((input.contact ?? "").length > MAX_CONTACT_CHARS)
     problems.push(`The contact line is longer than ${String(MAX_CONTACT_CHARS)} characters.`);
   const who = to.name ? `@${to.name}` : "this address";
-  if (files.length > 0 && !to.limits.allowFiles) problems.push(`${who} does not take files on their page.`);
+  if (files.length > 0 && !to.limits.allowFiles)
+    problems.push(
+      to.via === "address"
+        ? "An address given directly takes a message without files."
+        : `${who} does not take files on their page.`,
+    );
   const max = to.limits.maxFileMB * MB;
   for (const f of files) {
     const size = f.source instanceof Uint8Array ? f.source.length : f.source.size;

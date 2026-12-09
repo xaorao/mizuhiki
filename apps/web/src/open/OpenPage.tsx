@@ -8,8 +8,8 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Button, Kicker, LockLine, Oops, StatusChip, Wordmark } from "@mizuhiki/ui";
-import { NETWORK } from "@mizuhiki/chain";
-import { Purpose } from "@mizuhiki/core";
+import { NETWORK, isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
+import { Purpose, verifyRecord, type Signed } from "@mizuhiki/core";
 import { getQorexNative } from "@qorechain/qorex-types";
 import { api } from "@/lib/api";
 import { cardOrNull } from "@/lib/send";
@@ -18,7 +18,7 @@ import type { InboxRow } from "@/inbox/model";
 import s from "@/recovery/recovery.module.css";
 import o from "./open.module.css";
 
-type Signed = { address: string; token: string; mizuhiki: boolean };
+type SignedIn = { address: string; token: string; mizuhiki: boolean };
 
 /** The message signature QoreX returns (QoreSign message-signing-v1; it also carries Keplr's two fields). */
 interface WalletSignature {
@@ -34,20 +34,31 @@ function qorexSigner() {
 }
 
 export function OpenPage() {
-  const [signed, setSigned] = useState<Signed | null>(null);
+  const [signed, setSigned] = useState<SignedIn | null>(null);
   return (
     <div className={s.shell}>
       <main className={s.card}>
         <Wordmark size={20} href="/" />
         <Kicker>ひらく</Kicker>
         <h1>Collect what was sealed to your address</h1>
-        {signed ? <Waiting signed={signed} onOut={() => setSigned(null)} /> : <SignIn onSigned={setSigned} />}
+        {signed ? (
+          <Waiting
+            signed={signed}
+            onOut={() => {
+              // End the session on the server too, not only on this page.
+              void api.post("/auth/logout", {}, { token: signed.token }).catch(() => undefined);
+              setSigned(null);
+            }}
+          />
+        ) : (
+          <SignIn onSigned={setSigned} />
+        )}
       </main>
     </div>
   );
 }
 
-function SignIn({ onSigned }: { onSigned: (s: Signed) => void }) {
+function SignIn({ onSigned }: { onSigned: (s: SignedIn) => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   // Looked for after the first paint: the server cannot know, and the two renders must match. QoreX may also
@@ -124,10 +135,44 @@ function SignIn({ onSigned }: { onSigned: (s: Signed) => void }) {
   );
 }
 
-function Waiting({ signed, onOut }: { signed: Signed; onOut: () => void }) {
+type Check = "verified" | "failed" | "unknown";
+
+/**
+ * Who signed an item, said only as far as this browser checked it: the sender's signature record against their
+ * ML-DSA-87 key on QoreChain, as the inbox does. Our server's word alone is never shown as a signature.
+ */
+async function checkSender(r: InboxRow, to: string): Promise<Check> {
+  const sig = r.senderSig as Signed<{ envelope: string; to: string; at: string }> | null;
+  if (!sig || !r.envelope) return "unknown";
+  try {
+    if (sig.body.envelope !== r.envelope || sig.body.to !== to) return "failed";
+    if (r.sender && sig.signer !== r.sender.address) return "failed";
+    const pq = await pqKeyOnChain(sig.signer);
+    if (!pq.registered || !pq.publicKey || !pq.possessionProven) return "failed";
+    verifyRecord(sig, { kind: "sender", signer: sig.signer, pqPublicKey: pq.publicKey });
+    return "verified";
+  } catch (e) {
+    return isUnreachable(e) || isNodesDisagree(e) ? "unknown" : "failed";
+  }
+}
+
+function senderLine(r: InboxRow, _to: string, c: Check | undefined): string {
+  if (!r.senderSig || !r.sender) return " · sender not named";
+  const who = r.sender.name ? `@${r.sender.name}` : r.sender.address;
+  if (c === "verified") return ` · signed by ${who}, checked on QoreChain here`;
+  if (c === "failed") return " · a sender signature that does not check out: treat it as unsigned";
+  return " · checking the sender's signature…";
+}
+
+function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
   const [rows, setRows] = useState<InboxRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
+  const [checks, setChecks] = useState<Record<string, Check>>({});
+  useEffect(() => {
+    if (!rows) return;
+    for (const r of rows) void checkSender(r, signed.address).then((c) => setChecks((x) => ({ ...x, [r.id]: c })));
+  }, [rows, signed.address]);
   useEffect(() => {
     let live = true;
     api
@@ -192,7 +237,7 @@ function Waiting({ signed, onOut }: { signed: Signed; onOut: () => void }) {
                   })}
                   {" · "}
                   {(r.size / 1024).toFixed(1)} KB
-                  {r.sender ? ` · signed by ${r.sender.name ? `@${r.sender.name}` : r.sender.address}` : ""}
+                  {senderLine(r, signed.address, checks[r.id])}
                 </small>
               </span>
               <Button

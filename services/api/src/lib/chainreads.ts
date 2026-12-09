@@ -7,11 +7,14 @@ import { eq } from "drizzle-orm";
 import { nameProblem, normalizeNameInput } from "@mizuhiki/core";
 import { names, type Db } from "@mizuhiki/db";
 
+const CACHE_MAX = 5000;
 const cache = new Map<string, { at: number; v: unknown }>();
 async function cached<T>(key: string, ms: number, fn: () => Promise<T>): Promise<T> {
   const c = cache.get(key);
   if (c && Date.now() - c.at < ms) return c.v as T;
   const v = await fn();
+  // Bounded: the oldest entry goes once the cache is full (a Map keeps insertion order).
+  if (cache.size >= CACHE_MAX) cache.delete(cache.keys().next().value as string);
   cache.set(key, { at: Date.now(), v });
   return v;
 }

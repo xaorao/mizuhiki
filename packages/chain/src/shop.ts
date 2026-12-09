@@ -28,7 +28,15 @@ import { MsgSend } from "cosmjs-types/cosmos/bank/v1beta1/tx";
 import { committedTx } from "./nodes";
 import { resolveOwner } from "./recipients";
 import { hexToBytes, type Hex } from "viem";
-import { escrowOrderRef, evmAddressOf, readDeposit, readEscrowEntry, tokenOfEscrow, type EscrowStatus } from "./escrow";
+import {
+  escrowOrderRef,
+  evmAddressOf,
+  readDeposit,
+  readEscrowEntry,
+  recordEscrowDelivery,
+  tokenOfEscrow,
+  type EscrowStatus,
+} from "./escrow";
 
 export interface DeliverableOrder {
   ref: string;
@@ -53,7 +61,8 @@ export interface OrderPayment {
   sum: bigint;
   at: Date | null;
   /** Set when the payment went into the shop escrow (ARCHITECTURE 8s, W7.4) and still counts. */
-  escrow?: { id: Hex; deliverBy: bigint; status: EscrowStatus };
+  /** chainTime: the chain's own clock when the entry was read (seconds). */
+  escrow?: { id: Hex; deliverBy: bigint; status: EscrowStatus; chainTime: bigint };
   /** Why an escrow deposit does not count for this order (terms not honouring the offer, refunded), when it does not. */
   refused?: string;
 }
@@ -113,7 +122,11 @@ export async function paidOnChain(
   const entry = await readEscrowEntry(d.id);
   if (entry.status === "none" || entry.status === "refunded")
     return { sum: 0n, at: null, refused: "the deposit was given back to the buyer" };
-  return { sum: entry.held, at: t.time, escrow: { id: d.id, deliverBy: entry.deliverBy, status: entry.status } };
+  return {
+    sum: entry.held,
+    at: t.time,
+    escrow: { id: d.id, deliverBy: entry.deliverBy, status: entry.status, chainTime: entry.time },
+  };
 }
 
 /**
@@ -198,11 +211,13 @@ export async function prepareDelivery(args: {
         : "QoreChain does not show the full payment for this order. Nothing was sealed.",
     );
   if (deposit.escrow) {
-    if (deposit.escrow.status !== "held")
+    // "delivered": an earlier attempt recorded the delivery on chain and then failed to hand it over; finish it now.
+    if (deposit.escrow.status !== "held" && deposit.escrow.status !== "delivered")
       throw new DeliveryRefused("This order's escrow entry is no longer waiting for a delivery. Nothing was sealed.");
-    // The delivery must be recorded by deliverBy, or the buyer may take the money back: leave room to record it.
-    const now = BigInt(Math.floor(Date.now() / 1000));
-    if (deposit.escrow.deliverBy <= now + ESCROW_RECORD_MARGIN_SECONDS)
+    // The delivery must be recorded by deliverBy, or the buyer may take the money back: leave room to record it. Chain
+    // time, not this machine's clock.
+    const now = deposit.escrow.chainTime;
+    if (deposit.escrow.status === "held" && deposit.escrow.deliverBy <= now + ESCROW_RECORD_MARGIN_SECONDS)
       throw new DeliveryRefused(
         "The time to deliver this order has passed, so the buyer can take the payment back. Nothing was sealed.",
       );
@@ -260,3 +275,28 @@ export async function prepareDelivery(args: {
 
 /** A delivery recorded this close to `deliverBy` might land after it; the deliverer does not start one. */
 export const ESCROW_RECORD_MARGIN_SECONDS = 600n;
+
+/**
+ * Record a delivery on the escrow before the goods are handed over (security review of W7.4): only once every entry
+ * reads Delivered on chain does the caller upload the envelope and mark the order delivered. If recording fails, the
+ * order is still undelivered and is tried again; it can never be handed over while its money can still go back to the
+ * buyer as undelivered. An entry an earlier attempt already recorded is left as it is.
+ */
+export async function recordEscrowFirst(
+  sender: Parameters<typeof recordEscrowDelivery>[0],
+  ids: readonly Hex[],
+  envelopeHash: string,
+): Promise<void> {
+  for (const id of ids) {
+    const entry = await readEscrowEntry(id, { oneNode: "never" });
+    if (entry.status === "delivered") continue;
+    if (entry.status !== "held")
+      throw new DeliveryRefused("This order's escrow entry is no longer waiting for a delivery. Nothing was sealed.");
+    await recordEscrowDelivery(sender, id, `0x${envelopeHash}`);
+    const after = await readEscrowEntry(id, { oneNode: "never" });
+    if (after.status !== "delivered")
+      throw new DeliveryRefused(
+        "QoreChain does not show the delivery recorded yet. Nothing was handed over; it is tried again.",
+      );
+  }
+}

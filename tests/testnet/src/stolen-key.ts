@@ -29,9 +29,13 @@ import {
   pqKeyOnChain,
   registerKemKey,
   registerPqKey,
+  cardHashAt,
+  cardHashHex,
+  setCardOnChain,
+  snapshot,
   type Signer,
 } from "@mizuhiki/chain";
-import { Purpose, sealItem, sha256Hex, solvePow, toBase64Url, utf8 } from "@mizuhiki/core";
+import { Purpose, cardHash, sealItem, sha256Hex, solvePow, toBase64Url, utf8 } from "@mizuhiki/core";
 import { topUp } from "./personas";
 
 const chainId: string = NETWORK.chainId;
@@ -90,7 +94,11 @@ if (!after.publicKey || hex(after.publicKey) !== hex(pq.publicKey) || !after.pos
 const previous = existsSync(PUBLIC)
   ? (JSON.parse(readFileSync(PUBLIC, "utf8")) as {
       registerTx?: string | null;
-      sealing?: { kemRegisterTx?: string | null; harvest?: { envelope: string; storedAt: string } | null };
+      sealing?: {
+        kemRegisterTx?: string | null;
+        cardTx?: string | null;
+        harvest?: { envelope: string; storedAt: string } | null;
+      };
     })
   : undefined;
 
@@ -135,6 +143,13 @@ const card = signRecipientCard({
 const served = await fetch(`${API}/cards/${signer.address}`).then((r) =>
   r.ok ? (r.json() as Promise<{ card: unknown }>) : null,
 );
+// The card the server holds is the one recorded on the registry, as for every Mizuhiki account (W7.3).
+const kept_card = served ? (served.card as typeof card) : card;
+const want = cardHashHex(cardHash(kept_card));
+const onReg = await cardHashAt(await snapshot(), signer.address);
+let cardTx: string | null = previous?.sealing?.cardTx ?? null;
+if (!onReg || `0x${onReg}` !== want.toLowerCase())
+  cardTx = await setCardOnChain({ ...signer, evm: address.hex as `0x${string}` }, want);
 if (!served) await call("/cards", { method: "PUT", body: { card }, token });
 let harvest = previous?.sealing?.harvest ?? null;
 if (!harvest || !(await fetch(`${API}/blobs/${harvest.envelope}`)).ok) {
@@ -178,6 +193,7 @@ const record = {
     x25519PublicKey: `0x${hex(seal.x25519PublicKey)}`,
     mlKem1024PublicKeySha256: sha256Hex(seal.mlkemPublicKey),
     kemRegisterTx,
+    cardTx,
     harvest,
     note: "The X25519 secret is the classical half of this account's sealing key, published on purpose. Its ML-KEM-1024 secret is not published. A Mizuhiki envelope needs both halves to open.",
   },

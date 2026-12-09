@@ -161,6 +161,8 @@ export const recoveryRoutes =
         answered,
         /** On chain: the attempt's id and how many contacts approved it (null for a request with no attempt). */
         attemptId: r.attemptId,
+        /** A test run's record signed by the owner; contacts verify it before answering. */
+        testRecord: r.testRecord ?? null,
         approvals: now.approvals,
         createdAt: r.createdAt,
         releaseAt: now.releaseAt,
@@ -568,8 +570,27 @@ export const recoveryRoutes =
     app.post("/owner/recovery/test", async (req, reply) => {
       const me = await sessionAddress(db, req);
       if (!me) return fail(reply, 401, "SIGNED_OUT", "Unlock Mizuhiki on this device first. Nothing was started.");
-      const b = z.object({ recipient: KeySchema, secretHash: z.string().regex(HASH) }).safeParse(req.body);
+      const b = z
+        .object({ recipient: KeySchema, secretHash: z.string().regex(HASH), record: z.unknown().optional() })
+        .safeParse(req.body);
       if (!b.success) return fail(reply, 400, "BAD_REQUEST", "Bad request. Nothing was started.");
+      // The owner's own signature over this test and its one-time key: contacts check it before answering with no wait.
+      const rec = await verified<{
+        v: 1;
+        type: string;
+        owner: string;
+        recipient: { mlkem: string; x25519: string };
+        at: string;
+      }>(b.data.record, me);
+      if (
+        !rec ||
+        rec.type !== "recovery-test" ||
+        rec.owner !== me ||
+        rec.recipient.mlkem !== b.data.recipient.mlkem ||
+        rec.recipient.x25519 !== b.data.recipient.x25519 ||
+        Math.abs(Date.now() - Date.parse(rec.at)) > 10 * 60_000
+      )
+        return fail(reply, 400, "BAD_SIGNATURE", "The test was not signed for this device's key. Nothing was started.");
       const s = await settingsOf(me);
       if (!s || s.version === 0)
         return fail(reply, 409, "NO_PIECES", "Add recovery contacts and seal their pieces first.");
@@ -591,6 +612,7 @@ export const recoveryRoutes =
         recipient: b.data.recipient,
         secretHash: b.data.secretHash,
         test: true,
+        testRecord: b.data.record,
         version: s.version,
         threshold: s.threshold,
         expiresAt: new Date(Date.now() + REQUEST_DAYS * 86400_000),
@@ -772,6 +794,26 @@ export const recoveryRoutes =
             : "QoreChain has not released this recovery yet. Nothing was sent.",
           "nothing-stored",
         );
+      // No attempt, not a test, but the owner's contacts are on the vault: not taken (it must go through the vault).
+      if (!r.attemptId && !r.test) {
+        const setup = await recoverySetupOf(evmAddressOf(r.owner)).catch(() => undefined);
+        if (!setup)
+          return fail(
+            reply,
+            503,
+            "CHAIN_UNREACHABLE",
+            "QoreChain could not be read just now. Nothing was sent.",
+            "nothing-stored",
+          );
+        if (setup.version > 0)
+          return fail(
+            reply,
+            409,
+            "NOT_ON_CHAIN",
+            "This recovery is not held on QoreChain, though this person's contacts are recorded there. Nothing was sent.",
+            "nothing-stored",
+          );
+      }
       if (!r.attemptId && st !== "open" && st !== "waiting")
         return fail(
           reply,
@@ -891,7 +933,11 @@ export const recoveryRoutes =
       // no contact has answered is retired to make room; answers come only after a contact compares the
       // request's six words by voice, so a stranger cannot fill the cap with answered requests.
       const open = await db
-        .select({ id: recoveryRequests.id, createdAt: recoveryRequests.createdAt })
+        .select({
+          id: recoveryRequests.id,
+          createdAt: recoveryRequests.createdAt,
+          attemptId: recoveryRequests.attemptId,
+        })
         .from(recoveryRequests)
         .where(
           and(
@@ -904,7 +950,14 @@ export const recoveryRoutes =
         .orderBy(asc(recoveryRequests.createdAt));
       if (open.length >= OPEN_PER_OWNER) {
         const answered = new Set((await answersOf(open.map((o) => o.id))).map((a) => a.requestId));
-        const unanswered = open.filter((o) => !answered.has(o.id));
+        // An attempt any contact approved on chain is in progress, whatever our table says: it is never retired.
+        const approvedOnChain = new Set<string>();
+        for (const o of open)
+          if (o.attemptId) {
+            const at = await readAttempt(o.attemptId as `0x${string}`).catch(() => null);
+            if (!at || at.approvals > 0) approvedOnChain.add(o.id);
+          }
+        const unanswered = open.filter((o) => !answered.has(o.id) && !approvedOnChain.has(o.id));
         const retire = unanswered.slice(0, open.length - OPEN_PER_OWNER + 1);
         if (retire.length < open.length - OPEN_PER_OWNER + 1)
           return fail(
@@ -927,8 +980,16 @@ export const recoveryRoutes =
       // this device opened there, bound to this request's one-time key, under the owner's current contacts. The wait,
       // the veto and the release are then the contract's.
       let attemptId: string | null = null;
-      const onChain = await recoverySetupOf(evmAddressOf(owner)).catch(() => null);
-      if (onChain && onChain.version > 0) {
+      // A failed read is refused as such: a request is never accepted without the vault because a node did not answer.
+      const onChain = await recoverySetupOf(evmAddressOf(owner)).catch(() => undefined);
+      if (!onChain)
+        return fail(
+          reply,
+          503,
+          "CHAIN_UNREACHABLE",
+          "QoreChain could not be read just now to check this account. Try again. Nothing was started.",
+        );
+      if (onChain.version > 0) {
         const want = recoveryAttemptId(evmAddressOf(owner), recoveryKeyHash(b.data.recipient));
         if (!b.data.attemptId || b.data.attemptId.toLowerCase() !== want.toLowerCase())
           return fail(

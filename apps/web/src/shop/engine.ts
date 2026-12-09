@@ -61,7 +61,7 @@ import {
   msgSend,
   pqKeyOnChain,
   prepareDelivery,
-  recordEscrowDelivery,
+  recordEscrowFirst,
   readEscrowEntry,
   refundEscrow,
   CONTRACTS,
@@ -471,11 +471,14 @@ export async function deliverPaid(
         cardOf,
         current: mine.flatMap((p) => (p.record ? [p.record.body] : [])),
       });
-      const h = (await api.put<{ hash: string }>("/blobs", envelope, T(a))).hash;
+      // A payment held by the escrow: the delivery is recorded on the contract first (ARCHITECTURE 8s, W7.4), with the
+      // sealed envelope's hash; only then is the envelope handed over.
+      const h = sha256Hex(envelope);
+      await recordEscrowFirst(a.owner, escrow, h);
+      const stored = (await api.put<{ hash: string }>("/blobs", envelope, T(a))).hash;
+      if (stored !== h)
+        throw new Error("The server stored something other than what was sealed. Nothing was delivered.");
       await api.post(`/orders/${o.ref}/deliver`, { envelope: h }, T(a));
-      // A payment held by the escrow: record the delivery on the contract (ARCHITECTURE 8s, W7.4), with the sealed
-      // envelope's hash, so the seller can be paid and the buyer can see what was sent.
-      for (const id of escrow) await recordEscrowDelivery(a.owner, id, `0x${h}`);
       out.push({ ref: o.ref, ok: true });
     } catch (e) {
       out.push({
@@ -764,8 +767,11 @@ export async function escrowPaymentFor(
   if (plan.protection !== "escrow") return null;
   if (o.escrowContract && o.escrowContract.toLowerCase() !== CONTRACTS.shopEscrow.toLowerCase())
     throw new Error("Our server named an escrow other than the one this app knows. Nothing was charged.");
-  const now = await chainNow();
-  const deliverBy = BigInt(deliverByFor(plan, Number(now)));
+  // Chain time, carried forward by this machine's elapsed time when the terms are made: a checkout signed long after
+  // it opened still gets a deadline the API's check accepts (security review of W7.4).
+  const chainAt = Number(await chainNow());
+  const readAt = Date.now();
+  const deliverByNow = () => BigInt(deliverByFor(plan, chainAt + Math.floor((Date.now() - readAt) / 1000)));
   const ref = part === "now" ? o.ref : `${o.ref}-2`;
   const amount = BigInt(part === "now" ? o.dueNow : o.dueLater);
   const secret: Hex = `0x${toHex(randomBytes(32))}`;
@@ -779,7 +785,7 @@ export async function escrowPaymentFor(
         deliverer: plan.agent ? evmAddressOf(plan.agent) : ZERO_ADDRESS,
         token: escrowToken(o.token),
         amount,
-        deliverBy,
+        deliverBy: deliverByNow(),
         refundSeconds: BigInt(plan.refundSeconds),
         refundTo: evmAddressOf(payer),
         buyerSecretHash: plan.refundSeconds > 0 ? secretHashOf(secret) : `0x${"0".repeat(64)}`,

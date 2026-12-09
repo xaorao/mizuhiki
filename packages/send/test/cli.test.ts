@@ -268,7 +268,8 @@ describe("help", () => {
     ).toMatchObject({
       text: "To your key alone.",
     });
-    expect((await cli(["send", "qor1nope", "--message", "x"], w)).code).toBe(EXIT.usage);
+    const badChecksum = `${w.owner.address.slice(0, -1)}${w.owner.address.endsWith("q") ? "p" : "q"}`;
+    expect((await cli(["send", badChecksum, "--message", "x"], w)).code).toBe(EXIT.usage);
   });
 
   it("shows usage, the options and every exit code", async () => {

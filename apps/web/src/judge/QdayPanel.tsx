@@ -11,6 +11,8 @@ import { Button, StatusChip, TextArea } from "@mizuhiki/ui";
 import {
   Purpose,
   breakWithClassicalHalf,
+  fromUtf8,
+  openItem,
   bytesOfHex,
   classicalOpen,
   classicalSeal,
@@ -22,6 +24,7 @@ import {
   type ClassicalSealed,
 } from "@mizuhiki/core";
 import { NETWORK, kemKeyChecked } from "@mizuhiki/chain";
+import { generateSealKeys, recipientOf } from "@qorechain/qoreseal";
 import { api } from "@/lib/api";
 import { failureText } from "@/lib/failure";
 import { CurlRow } from "./parts";
@@ -32,8 +35,33 @@ const SEALING = STOLEN.sealing;
 const stolenX25519 = () => bytesOfHex(SEALING.x25519SecretKey);
 const snippet = (b: Uint8Array) => `${hexOf(b.slice(0, 18))}…`;
 
-type Sealed = { classical: ClassicalSealed; envelope: Uint8Array; hash: string; block: string };
-type Broken = { classical: string | null; classicalError: string | null; hybrid: BreakAttempt };
+type Sealed = { classical: ClassicalSealed; envelope: Uint8Array; hash: string; block: string; kem: Uint8Array };
+type Broken = { classical: string | null; classicalError: string | null; hybrid: BreakAttempt; control: boolean };
+
+/** The account's ML-KEM-1024 public key from both nodes; it must be the one the published file names. */
+async function accountKem(): Promise<{ key: Uint8Array; block: string }> {
+  const { value: kem, check } = await kemKeyChecked(STOLEN.address);
+  if (!kem.publicKey || sha256Hex(kem.publicKey) !== SEALING.mlKem1024PublicKeySha256)
+    throw new Error("QoreChain holds another sealing key for this account than the published one.");
+  return { key: kem.publicKey, block: check.height.toLocaleString("en-US") };
+}
+
+/**
+ * The control: a throwaway key pair whose both halves this page holds. Its envelope opens with both and is refused
+ * with the X25519 half alone, which shows the refusal is the missing ML-KEM-1024 secret and not a broken envelope.
+ */
+function controlHolds(line: string): boolean {
+  const k = generateSealKeys();
+  const env = sealItem({ purpose: Purpose.message, readers: [recipientOf(k)], plaintext: utf8(line) });
+  const both = openItem({ purpose: Purpose.message, envelope: env.envelope, keys: k });
+  const half = breakWithClassicalHalf({
+    envelope: env.envelope,
+    purpose: Purpose.message,
+    x25519SecretKey: k.x25519SecretKey,
+    mlkemPublicKey: k.mlkemPublicKey,
+  });
+  return fromUtf8(both) === line && !half.opened;
+}
 
 export function QdayPanel() {
   const [line, setLine] = useState("Meet at the north gate at 7. Bring the signed copy.");
@@ -48,21 +76,19 @@ export function QdayPanel() {
     setErr(null);
     setBroken(null);
     try {
-      // The account's ML-KEM-1024 key, from both nodes, must be the one the published file names.
-      const { value: kem, check } = await kemKeyChecked(STOLEN.address);
-      if (!kem.publicKey || sha256Hex(kem.publicKey) !== SEALING.mlKem1024PublicKeySha256)
-        throw new Error("QoreChain holds another sealing key for this account than the published one.");
+      const kem = await accountKem();
       const x25519PublicKey = bytesOfHex(SEALING.x25519PublicKey);
       const env = sealItem({
         purpose: Purpose.message,
-        readers: [{ mlkemPublicKey: kem.publicKey, x25519PublicKey }],
+        readers: [{ mlkemPublicKey: kem.key, x25519PublicKey }],
         plaintext: utf8(line),
       });
       setSealed({
         classical: await classicalSeal(line, x25519PublicKey),
         envelope: env.envelope,
         hash: env.hash,
-        block: check.height.toLocaleString("en-US"),
+        block: kem.block,
+        kem: kem.key,
       });
     } catch (e) {
       setErr(failureText(e, "It could not be sealed here. Nothing was sent."));
@@ -85,9 +111,10 @@ export function QdayPanel() {
       envelope: sealed.envelope,
       purpose: Purpose.message,
       x25519SecretKey: stolenX25519(),
+      mlkemPublicKey: sealed.kem,
       chainId: NETWORK.chainId,
     });
-    setBroken({ classical, classicalError, hybrid });
+    setBroken({ classical, classicalError, hybrid, control: controlHolds(line) });
     setBusy(null);
   };
 
@@ -96,12 +123,13 @@ export function QdayPanel() {
     setBusy("harvest");
     setErr(null);
     try {
-      const bytes = await api.blob(h.envelope);
+      const [bytes, kem] = await Promise.all([api.blob(h.envelope), accountKem()]);
       setHarvest(
         breakWithClassicalHalf({
           envelope: bytes,
           purpose: Purpose.message,
           x25519SecretKey: stolenX25519(),
+          mlkemPublicKey: kem.key,
           chainId: NETWORK.chainId,
         }),
       );
@@ -188,6 +216,11 @@ export function QdayPanel() {
             <b>QoreSeal says: </b>
             <code>{broken.hybrid.code}</code> {broken.hybrid.message}
           </p>
+          <StatusChip status={broken.control ? "ok" : "danger"}>
+            {broken.control
+              ? "Control: a throwaway key's envelope opens with both halves, and not with X25519 alone"
+              : "Control failed: this result proves nothing"}
+          </StatusChip>
           <p className={s.small}>
             Its key is made from both shared secrets. The stolen X25519 secret gives one; the other needs the
             ML-KEM-1024 secret, which no quantum algorithm is known to recover from the public key.

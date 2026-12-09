@@ -26,6 +26,8 @@ export interface RequestRow {
   /** The attempt on RecoveryVault (ARCHITECTURE 8s, W7.5), and how many contacts approved it there; null without one. */
   attemptId: string | null;
   approvals: number | null;
+  /** A test run's record, signed by the owner (see engine.ts `checkHandOver`). */
+  testRecord: unknown;
   createdAt: string;
   releaseAt: string | null;
   cancelledAt: string | null;

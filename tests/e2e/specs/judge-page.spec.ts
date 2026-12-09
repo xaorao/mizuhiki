@@ -22,7 +22,7 @@ const stolen = JSON.parse(
   address: string;
   registerTx: string;
   heldAtSetup: { uqor: string; fusd: string };
-  sealing: { kemRegisterTx: string };
+  sealing: { kemRegisterTx: string; cardTx: string | null };
 };
 
 const SEND = "Send Aria a sealed message, then look at what our server got";
@@ -377,7 +377,12 @@ test("3. be the thief: the chain refuses the stolen key with its own codes and n
   expect(
     (txs.result?.txs ?? [])
       .map((t) => t.hash.toUpperCase())
-      .filter((h) => h !== stolen.registerTx.toUpperCase() && h !== stolen.sealing.kemRegisterTx.toUpperCase()),
+      .filter(
+        (h) =>
+          ![stolen.registerTx, stolen.sealing.kemRegisterTx, stolen.sealing.cardTx ?? ""]
+            .map((x) => x.toUpperCase())
+            .includes(h),
+      ),
   ).toEqual([]);
 
   await noOverflow(page);

@@ -514,6 +514,11 @@ export const algorithms = [
         /\bhkdf\(|\bqsOpen\(/,
         "the Q-Day demo (W7.2): the classical seal's AES key from the X25519 shared secret; QoreSeal's own open in the break attempt",
       ),
+      use(
+        "tests/testnet/src/qday-check.ts",
+        /\bqsOpen\(/,
+        "qday-check's control (W7.2): a throwaway key's envelope opened with both halves, inside QoreSeal",
+      ),
       use("apps/web/src/rooms/engine.ts", /name: "HKDF"/, "the room cache key from the account's sealing seed"),
     ],
   ),

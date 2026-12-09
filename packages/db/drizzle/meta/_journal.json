@@ -190,6 +190,20 @@
       "when": 1796813188551,
       "tag": "0026_recovery_attempts",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1796822667106,
+      "tag": "0027_session_scope",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796823161759,
+      "tag": "0028_recovery_test_record",
+      "breakpoints": true
     }
   ]
 }

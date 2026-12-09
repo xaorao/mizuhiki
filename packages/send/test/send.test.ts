@@ -329,7 +329,9 @@ describe("sendTo: a QoreChain address given directly (W7.3)", () => {
   it("refuses an address that is not one, and one with no keys on QoreChain, before anything leaves", async () => {
     const { api, chain } = setup();
     expect(parseRecipientAddress("@aria")).toBeNull();
-    expect((await failure(sendTo(api, "qor1notanaddress", { chain, text: "x" }))).kind).toBe("usage");
+    expect(parseRecipientAddress("0xcafe")).toBeNull(); // short: a name, not an address
+    const bad = `qor1${"q".repeat(38)}`;
+    expect((await failure(sendTo(api, bad, { chain, text: "x" }))).kind).toBe("usage");
     const nobody = makeOwner();
     api.cards.clear();
     const e = await failure(sendTo(api, nobody.address, { chain, text: "x" }));

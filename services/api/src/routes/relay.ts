@@ -180,7 +180,12 @@ export const relayRoutes =
               .where(and(gt(relayLog.createdAt, dayAgo()), ...where))
           )[0]?.n ?? 0;
         const mine = (c: RelayClass) => n(eq(relayLog.account, account), eq(relayLog.class, c));
-        if (cls === "protect") {
+        // This process's keepers have a budget of their own, outside every other cap: name reservations or anyone's
+        // traffic cannot use up the calls that pay sellers, refund buyers or record a recovery's release.
+        if (account === "keeper") {
+          if ((await n(eq(relayLog.account, "keeper"))) >= cfg.RELAY_KEEPER_DAILY_CAP)
+            return new Refusal(429, "CAP", "Mizuhiki's keepers have relayed all they can today. Nothing was sent.");
+        } else if (cls === "protect") {
           const used = await mine("protect");
           if (used >= cfg.RELAY_PROTECT_PER_ACCOUNT_DAY)
             return new Refusal(
@@ -215,9 +220,7 @@ export const relayRoutes =
               : [cfg.RELAY_DAILY_CAP, cfg.RELAY_PER_ACCOUNT_DAY, "relayed actions"];
           if ((await n(eq(relayLog.class, cls))) >= overall)
             return new Refusal(429, "CAP", "Mizuhiki has relayed all it can of this kind today. Nothing was sent.");
-          // The keepers answer only to the overall cap: their calls are due by the contract, and many orders and
-          // recoveries come due on one busy day.
-          if (account !== "keeper") {
+          {
             if ((await mine(cls)) >= perAccount)
               return new Refusal(
                 429,

@@ -957,7 +957,7 @@ describe("shop: payments held by the escrow (ARCHITECTURE 8s, W7.4)", () => {
       headers: await auth(seller),
       payload: { txHash: part.txHash },
     });
-    expect(r1.json<{ status: string }>().status).toBe("paid");
+    expect(r1.json<{ status: string }>().status, r1.body).toBe("paid");
     const rest = await refundEscrow(asOwner(seller), paidB.id, QOR("0.015"));
     const r2 = await app.inject({
       method: "POST",

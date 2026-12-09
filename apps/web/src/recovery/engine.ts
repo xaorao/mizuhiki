@@ -235,7 +235,7 @@ export async function sealPieces(
   await proveContacts(a, m, confirmed);
   // Past both the server's and RecoveryVault's numbers: a re-split whose save failed after its contacts reached the
   // chain leaves the contract one ahead, and the contract only takes a higher version.
-  const version = Math.max(m.settings.version, (await recoverySetupOf(a.owner.evm)).version) + 1;
+  const version = nextVersion(m.settings.version, (await recoverySetupOf(a.owner.evm, BOTH)).version);
   const set = await splitPhrase(a.keys.phrase, confirmed.length, threshold);
   const pieces: { contact: string; envelope: string }[] = [];
   for (const [i, c] of confirmed.entries()) {
@@ -270,17 +270,63 @@ export async function sealPieces(
  * An owner whose pieces were made before RecoveryVault existed: record the same contacts and threshold on it, so a
  * recovery of this account is held to the contract's wait and veto too. Nothing is re-split; returns whether it wrote.
  */
-export async function recordContactsOnChain(a: Tokened, m: Mine): Promise<boolean> {
-  if (m.settings.version === 0) return false;
-  const holders = m.contacts
-    .filter((c) => c.status === "confirmed" && c.piece && c.pieceVersion === m.settings.version)
-    .map((c) => evmAddressOf(c.contact));
-  if (holders.length < m.settings.threshold) return false;
-  const chain = await recoverySetupMatches(a.owner.evm, holders, m.settings.threshold);
-  if (chain.matches) return false;
-  // Not recorded yet, or the contract holds a set whose pieces were never saved: record the people who hold pieces now.
-  await setRecoveryContacts(a.owner, Math.max(m.settings.version, chain.version) + 1, holders, m.settings.threshold);
-  return true;
+/**
+ * The next contact-set version: one past RecoveryVault's. The server's number is used only before the vault holds any
+ * (pieces made before it), bounded; once the vault holds a set, the server can never be ahead of it (pieces are saved
+ * only under the vault's own version), so a server that claims so is refused rather than followed.
+ */
+export function nextVersion(server: number, chain: number): number {
+  if (!Number.isSafeInteger(server) || server < 0)
+    throw new RecoveryError("Mizuhiki's server gave a version that is not a number. Nothing was changed.");
+  if (chain > 0 && server > chain)
+    throw new RecoveryError("Mizuhiki's server reports newer pieces than QoreChain holds. Nothing was changed.");
+  const base = Math.max(server, chain);
+  if (base >= MAX_VERSION) throw new RecoveryError("This contact-set version is out of range. Nothing was changed.");
+  return base + 1;
+}
+/** Far below the vault's uint32 limit, so no server number can use the range up. */
+const MAX_VERSION = 1_000_000;
+
+/** What recording the contacts on RecoveryVault would write, for the owner to see and approve first; null if done. */
+export async function contactsToRecord(
+  a: Tokened,
+  m: Mine,
+): Promise<{ contacts: string[]; threshold: number; version: number } | null> {
+  if (m.settings.version === 0) return null;
+  const holders = m.contacts.filter(
+    (c) => c.status === "confirmed" && c.piece && c.pieceVersion === m.settings.version,
+  );
+  const threshold = m.settings.threshold;
+  if (threshold < 2 || holders.length < threshold) return null;
+  const chain = await recoverySetupMatches(
+    a.owner.evm,
+    holders.map((c) => evmAddressOf(c.contact)),
+    threshold,
+    BOTH,
+  );
+  if (chain.matches) return null;
+  return {
+    contacts: holders.map((c) => c.contact),
+    threshold,
+    version: nextVersion(m.settings.version, chain.version),
+  };
+}
+
+/**
+ * Record on RecoveryVault the people who hold pieces now (pieces made before the vault, or a set the vault holds
+ * whose pieces were never saved). Only after the owner has seen `contactsToRecord`'s list and threshold and said yes:
+ * those come from our server, and the owner's own signed contact set is what keeps the list honest.
+ */
+export async function recordContactsOnChain(
+  a: Tokened,
+  plan: { contacts: string[]; threshold: number; version: number },
+): Promise<void> {
+  await setRecoveryContacts(
+    a.owner,
+    plan.version,
+    plan.contacts.map((c) => evmAddressOf(c)),
+    plan.threshold,
+  );
 }
 
 /** "It wasn't me": stop a recovery on QoreChain (when it has an attempt there), then on Mizuhiki's server. */
@@ -341,9 +387,23 @@ export interface TestRun {
 }
 export async function startTest(a: Tokened): Promise<TestRun> {
   const one = oneTime();
+  // Signed here, so contacts answer a no-wait test only for a one-time key the owner named (checkHandOver).
+  const record = signRecord({
+    kind: "recovery",
+    body: {
+      v: 1,
+      type: "recovery-test",
+      owner: a.owner.address,
+      recipient: one.recipient,
+      at: new Date().toISOString(),
+    },
+    signer: a.owner.address,
+    classical: a.keys.classical,
+    pq: a.keys.pq,
+  });
   const { id } = await api.post<{ id: string }>(
     "/owner/recovery/test",
-    { recipient: one.recipient, secretHash: one.secretHash },
+    { recipient: one.recipient, secretHash: one.secretHash, record },
     T(a),
   );
   return { id, words: requestWords(one), one };
@@ -409,33 +469,108 @@ export const dismissRequest = (a: Tokened, r: RequestRow) =>
  * "handed-over". A request without an attempt is answered at once, as before.
  */
 export async function helpWith(a: Tokened, h: Helping, r: RequestRow): Promise<"approved" | "waiting" | "handed-over"> {
-  if (!r.attemptId) {
+  if (r.test || !r.attemptId) {
     await answerRequest(a, h, r);
     return "handed-over";
   }
-  const id = r.attemptId as Hex;
-  const at = await readAttempt(id);
+  // The attempt is the one the chain binds to this owner and this one-time key: recomputed here, never taken from the
+  // server's word, and read on both nodes.
+  const owner = evmAddressOf(r.owner);
+  const keyHash = recoveryKeyHash(r.recipient);
+  const id = recoveryAttemptId(owner, keyHash);
+  if (id.toLowerCase() !== r.attemptId.toLowerCase())
+    throw new RecoveryError("This recovery does not match its record on QoreChain. Nothing was sent.");
+  const at = await readAttempt(id, BOTH);
+  if (at.owner.toLowerCase() !== owner.toLowerCase())
+    throw new RecoveryError("QoreChain holds this recovery for another account. Nothing was sent.");
   if (at.status === "released") {
     await answerRequest(a, h, r);
     return "handed-over";
   }
   if (at.status === "vetoed" || at.version !== at.current.version)
     throw new RecoveryError("This recovery was stopped. Nothing was sent.");
-  if (at.keyHash.toLowerCase() !== recoveryKeyHash(r.recipient).toLowerCase())
-    throw new RecoveryError("QoreChain holds another key for this recovery than the one shown here. Nothing was sent.");
-  if (at.status === "open" && !(await hasApproved(id, a.owner.evm))) {
-    await approveRecovery(a.owner, id, at.keyHash);
+  if (at.version !== r.version)
+    throw new RecoveryError("This recovery is for another set of pieces than the one you hold. Nothing was sent.");
+  if (at.status === "open" && !(await hasApproved(id, a.owner.evm, BOTH))) {
+    await approveRecovery(a.owner, id, keyHash);
     return "approved";
   }
   return "waiting";
 }
 
+/** Reads a contact's device acts on without asking: both nodes must agree, never one (THREAT_MODEL, recovery). */
+const BOTH = { oneNode: "never" } as const;
+
+/**
+ * Whether this device may hand its piece to the request's one-time key now, checked on QoreChain and against the
+ * owner's own signature, never on the server's word (security review of W7.5):
+ *  - a test run: the owner signed a record naming this exact one-time key, recently;
+ *  - a recovery held by RecoveryVault: the attempt recomputed from the owner and the one-time key is the one named,
+ *    belongs to that owner, is released, is for the contact set this piece belongs to, and this contact approved it;
+ *  - no attempt: allowed only for an owner whose contacts were never recorded on the vault (pieces made before it).
+ */
+async function checkHandOver(a: Tokened, r: RequestRow): Promise<void> {
+  const owner = evmAddressOf(r.owner);
+  if (r.test) {
+    const rec = r.testRecord as Signed<{
+      v: 1;
+      type: string;
+      owner: string;
+      recipient: { mlkem: string; x25519: string };
+      at: string;
+    }> | null;
+    const pq = await pqKeyOnChain(r.owner);
+    let ok: boolean;
+    try {
+      ok =
+        !!rec &&
+        !!pq.publicKey &&
+        rec.signer === r.owner &&
+        rec.body.type === "recovery-test" &&
+        rec.body.owner === r.owner &&
+        rec.body.recipient.mlkem === r.recipient.mlkem &&
+        rec.body.recipient.x25519 === r.recipient.x25519 &&
+        Date.now() - Date.parse(rec.body.at) < 7 * 86_400_000 &&
+        !!verifyRecord(rec, { kind: "recovery", signer: r.owner, pqPublicKey: pq.publicKey });
+    } catch {
+      ok = false;
+    }
+    if (!ok)
+      throw new RecoveryError(
+        "This test was not started by the account owner's own key, so your piece stays with you.",
+      );
+    return;
+  }
+  const setup = await recoverySetupOf(owner, BOTH);
+  if (!r.attemptId) {
+    if (setup.version > 0)
+      throw new RecoveryError(
+        "This recovery is not held on QoreChain, though this person's contacts are recorded there. Your piece stays with you.",
+      );
+    return;
+  }
+  const keyHash = recoveryKeyHash(r.recipient);
+  const id = recoveryAttemptId(owner, keyHash);
+  if (id.toLowerCase() !== r.attemptId.toLowerCase())
+    throw new RecoveryError("This recovery does not match its record on QoreChain. Your piece stays with you.");
+  const at = await readAttempt(id, BOTH);
+  if (at.owner.toLowerCase() !== owner.toLowerCase() || at.keyHash.toLowerCase() !== keyHash.toLowerCase())
+    throw new RecoveryError("QoreChain holds this recovery for another account or key. Your piece stays with you.");
+  if (at.status !== "released")
+    throw new RecoveryError("QoreChain has not released this recovery yet. Your piece stays with you.");
+  if (at.version !== at.current.version || at.version !== r.version)
+    throw new RecoveryError("This recovery is for another set of pieces. Your piece stays with you.");
+  if (!(await hasApproved(id, a.owner.evm, BOTH)))
+    throw new RecoveryError(
+      "You did not approve this recovery on QoreChain, so your piece stays with you. Approve it only after checking the words with them.",
+    );
+}
+
 export async function answerRequest(a: Tokened, h: Helping, r: RequestRow): Promise<void> {
   const mine = h.owners.find((o) => o.owner === r.owner && o.pieceVersion === r.version && o.piece);
   if (!mine?.piece) throw new RecoveryError("You do not hold a current piece for this person.");
-  // Held by RecoveryVault: the piece leaves this device only after both nodes show the attempt released.
-  if (r.attemptId && (await readAttempt(r.attemptId as Hex)).status !== "released")
-    throw new RecoveryError("QoreChain has not released this recovery yet. Your piece stays with you.");
+  // The single gate every hand-over passes, the automatic one included.
+  await checkHandOver(a, r);
   const piece = openItem({
     purpose: Purpose.recoveryShare(String(r.version)),
     envelope: await api.blob(mine.piece),

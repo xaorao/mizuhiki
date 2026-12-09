@@ -142,22 +142,9 @@ export const dropRoutes =
         const [card] = page
           ? [page]
           : await ctx.db.select({ address: cards.address }).from(cards).where(eq(cards.address, address));
-        let bare = false;
-        if (!card) {
-          const [pq, kem] = await Promise.all([
-            pqKeyOf(address).catch(() => null),
-            kemKeyOf(address).catch(() => null),
-          ]);
-          if (!pq?.registered || !pq.possessionProven || !kem?.registered)
-            return fail(
-              reply,
-              404,
-              "NO_ACCOUNT",
-              "This address has no Mizuhiki account and no sealing key on QoreChain. Nothing was stored.",
-              "nothing-stored",
-            );
-          bare = true;
-        }
+        // No account here: the address's keys are read on chain, but only after everything cheap has passed (the
+        // envelope's shape, its kind and the anti-spam stamp), so this cannot be used to make us read the chain.
+        const bare = !card;
 
         let bytes: Uint8Array;
         let facts: ReturnType<typeof envelopeFacts>;
@@ -185,6 +172,15 @@ export const dropRoutes =
             "An address with no Mizuhiki account takes messages only. Nothing was stored.",
             "nothing-stored",
           );
+        // Its holder collects the envelope alone at /open, so file pieces could never be fetched: refused.
+        if (bare && b.data.chunks.length > 0)
+          return fail(
+            reply,
+            400,
+            "BAD_REQUEST",
+            "An address with no Mizuhiki account takes a message without files. Nothing was stored.",
+            "nothing-stored",
+          );
         const hash = sha256Hex(bytes);
         if (!checkPow(b.data.pow, address, hash, ctx.cfg.POW_BITS)) {
           return fail(
@@ -194,6 +190,29 @@ export const dropRoutes =
             "Your browser's anti-spam check did not pass. Try sending again. Nothing was stored.",
             "nothing-stored",
           );
+        }
+        if (bare) {
+          let keys: [Awaited<ReturnType<typeof pqKeyOf>>, Awaited<ReturnType<typeof kemKeyOf>>];
+          try {
+            keys = await Promise.all([pqKeyOf(address), kemKeyOf(address)]);
+          } catch {
+            return fail(
+              reply,
+              503,
+              "CHAIN_UNREACHABLE",
+              "QoreChain could not be read just now to check this address. Try again. Nothing was stored.",
+              "nothing-stored",
+            );
+          }
+          const [pq, kem] = keys;
+          if (!pq.registered || !pq.possessionProven || !kem.registered)
+            return fail(
+              reply,
+              404,
+              "NO_ACCOUNT",
+              "This address has no Mizuhiki account and no sealing key on QoreChain. Nothing was stored.",
+              "nothing-stored",
+            );
         }
 
         // Chunks must already be uploaded (PUT /blobs), so a drop never points at nothing.

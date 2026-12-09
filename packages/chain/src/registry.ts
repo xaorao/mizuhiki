@@ -173,7 +173,7 @@ export async function setCardOnChain(owner: Owner, cardHash: Hex): Promise<strin
 }
 
 /** MizuhikiRegistry storage slots (`forge inspect MizuhikiRegistry storageLayout`; pinned by test/layout.test.ts). */
-export const REGISTRY_SLOTS = { ownerOfName: 1n, cardHashOf: 3n, rooms: 5n, roleOf: 6n } as const;
+export const REGISTRY_SLOTS = { ownerOfName: 1n, primaryName: 2n, cardHashOf: 3n, rooms: 5n, roleOf: 6n } as const;
 
 /**
  * Who holds a name and their card hash, as `resolve(name)` returns them, read from the registry's storage on both

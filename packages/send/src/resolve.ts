@@ -73,7 +73,9 @@ export interface Recipient {
 /** A `qor1…` or `0x…` QoreChain address, or null if `raw` is not one. */
 export function parseRecipientAddress(raw: string): string | null {
   const t = raw.trim();
-  if (!/^(qor1|0x)/i.test(t)) return null;
+  // A name may start with "0x" or "qor1" too; names are at most 30 characters and addresses 42, so only something
+  // longer than any name is read as an address.
+  if (!/^(qor1|0x)/i.test(t) || t.length <= 30) return null;
   try {
     return parseAddress(/^0x/i.test(t) ? t : t.toLowerCase()).bech32;
   } catch {
@@ -111,7 +113,8 @@ export async function resolveAddress(api: SendApi, rawAddress: string, opts: Res
       extraReaders: [],
       keyCheck: r.check,
       pageVersion: 0,
-      limits: { allowFiles: true, maxFileMB: 2048, greeting: "" },
+      // Its holder collects the envelope alone (at /open, or in a Mizuhiki inbox): no file pieces.
+      limits: { allowFiles: false, maxFileMB: 0, greeting: "" },
       checkedAt: Date.now(),
       via: "address",
       mode: r.mode,

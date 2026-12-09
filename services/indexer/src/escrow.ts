@@ -11,6 +11,7 @@ import {
   CONTRACTS,
   qorOf,
   readDeposit,
+  escrowOrderRef,
   readEscrowEntry,
   searchTxs,
   tokenOfEscrow,
@@ -45,6 +46,9 @@ export async function storeDeposit(db: Db, txHash: string): Promise<EscrowDeposi
   const ref = refOf(d.memo);
   const token = tokenOfEscrow(d.terms.token);
   if (!ref || !token) return null;
+  // The memo is only a label anyone can write; the order the contract holds the money for is `orderRef`, inside the
+  // entry's id. A deposit whose orderRef is not this order's is not this order's payment (security review of W7.4).
+  if (d.terms.orderRef.toLowerCase() !== escrowOrderRef(ref).toLowerCase()) return null;
   const entry = await readEscrowEntry(d.id);
   if (entry.status === "none") return null;
   const terms = {
