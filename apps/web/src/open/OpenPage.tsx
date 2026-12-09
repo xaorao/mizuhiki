@@ -50,7 +50,15 @@ export function OpenPage() {
 function SignIn({ onSigned }: { onSigned: (s: Signed) => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const wallet = typeof window === "undefined" ? undefined : qorexSigner();
+  // Looked for after the first paint: the server cannot know, and the two renders must match. QoreX may also
+  // announce itself a moment after the page loads.
+  const [wallet, setWallet] = useState<boolean | null>(null);
+  useEffect(() => {
+    const look = () => setWallet(!!qorexSigner());
+    look();
+    const t = setTimeout(look, 1500);
+    return () => clearTimeout(t);
+  }, []);
   const go = async () => {
     setBusy(true);
     setErr(null);
@@ -96,12 +104,12 @@ function SignIn({ onSigned }: { onSigned: (s: Signed) => void }) {
         full
         icon="key"
         busy={busy}
-        disabled={!wallet && !busy}
+        disabled={wallet === false && !busy}
         onClick={() => void go()}
       >
         {busy ? "Waiting for QoreX" : "Sign in with QoreX"}
       </Button>
-      {!wallet ? (
+      {wallet === false ? (
         <p className={o.hint}>
           QoreX was not found in this browser. Install it from QoreChain, or open this page in the QoreX app&rsquo;s
           browser. A Mizuhiki account reads its items in its{" "}
