@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:8335de83-8b83-5933-a5bb-8a2549b590aa",
+  "serialNumber": "urn:uuid:a9184560-814b-5c2f-b483-5066508199ef",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-09T12:16:44Z",
+    "timestamp": "2026-12-09T12:45:13Z",
     "tools": {
       "components": [
         {
@@ -224,7 +224,7 @@
       },
       {
         "name": "qorescan:chain:protocol-features",
-        "value": "437 enabled at height 11563586 (43 PQC-related listed)"
+        "value": "437 enabled at height 11564766 (43 PQC-related listed)"
       },
       {
         "name": "qorescan:chain:pqc:hybrid-signature-mode",
@@ -744,7 +744,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11563588"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11564767"
           }
         ]
       },
@@ -1224,6 +1224,11 @@
       "name": "ML-KEM-1024",
       "evidence": {
         "occurrences": [
+          {
+            "location": "https://api-testnet.qore.host/qorechain/pqc/v1/kem/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+            "symbol": "key",
+            "additionalContext": "KEM public key published by qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4"
+          },
           {
             "location": "https://api-testnet.qore.host/qorechain/pqc/v1/kem/qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
             "symbol": "key",
@@ -2382,6 +2387,36 @@
     },
     {
       "type": "cryptographic-asset",
+      "bom-ref": "crypto/key/account-kem/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+      "name": "Account KEM public key qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "https://api-testnet.qore.host/qorechain/pqc/v1/kem/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+            "symbol": "key",
+            "additionalContext": "KEM public key published by qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "id": "qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+          "algorithmRef": "crypto/algorithm/ml-kem-1024",
+          "size": 12544,
+          "format": "raw"
+        }
+      },
+      "properties": [
+        {
+          "name": "qorescan:source",
+          "value": "chain"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
       "bom-ref": "crypto/key/account-kem/qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
       "name": "Account KEM public key qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
       "evidence": {
@@ -2575,7 +2610,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11563588"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11564767"
           }
         ]
       },
@@ -2899,6 +2934,7 @@
         "crypto/key/account-classical/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
         "crypto/key/account-classical/qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
         "crypto/key/account-classical/qor1szl40n4ty089rg9wcg0tgrhmeeyjeywjgr4y6c",
+        "crypto/key/account-kem/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
         "crypto/key/account-kem/qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
         "crypto/key/account-kem/qor1szl40n4ty089rg9wcg0tgrhmeeyjeywjgr4y6c",
         "crypto/key/account-pqc/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
@@ -3057,6 +3093,12 @@
       "ref": "crypto/key/account-classical/qor1szl40n4ty089rg9wcg0tgrhmeeyjeywjgr4y6c",
       "dependsOn": [
         "crypto/algorithm/ecdsa-secp256k1"
+      ]
+    },
+    {
+      "ref": "crypto/key/account-kem/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+      "dependsOn": [
+        "crypto/algorithm/ml-kem-1024"
       ]
     },
     {

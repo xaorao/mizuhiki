@@ -22,6 +22,7 @@ import {
 import { addressFromPublicKey } from "@qorechain/qoresign";
 import { sha256Hex } from "@mizuhiki/core";
 import { useRead } from "./hooks";
+import { QdayPanel } from "./QdayPanel";
 import { CurlRow, ResultFold, Section, Unreachable, useFold } from "./parts";
 import {
   PQC,
@@ -295,6 +296,7 @@ export function ThiefSection({ attempt, retry }: { attempt: number; retry: () =>
           );
         })}
       </ol>
+      <QdayPanel />
       <CurlRow
         label="Read the account's balance from QoreChain yourself"
         command={`curl -s "${NETWORK.rest}/cosmos/bank/v1beta1/balances/${STOLEN.address}"`}

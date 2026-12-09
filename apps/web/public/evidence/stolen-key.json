@@ -7,8 +7,19 @@
   "classicalKeyType": "eth_secp256k1",
   "mlDsa87PublicKeySha256": "aa6c377effe1c0796d3f0e689be38c45647255a88e13a5a0be2677e8a3fccf9d",
   "registerTx": "C36F47545D8BDE6B3C50ABB726CB51B238D963217CBAC26AB23326E61200E4F8",
+  "sealing": {
+    "x25519SecretKey": "0x464a0b01a0af49505c83ed4438368296805c9245a3b41856d9c4ffa765804d0b",
+    "x25519PublicKey": "0x8ec6e73fbb0cd0a13dca0ee54521fbd8afd9023888e0a05353093513da288f7a",
+    "mlKem1024PublicKeySha256": "d99ca1dcd4d852f27bfbe8e79c43620df0a4ae6522f2fd8e26b57df61bf14a0a",
+    "kemRegisterTx": "AB41A4A58CCB3CF46D4ABAABBEF774F9460995758A855F4BDEF7D6D9D45AD67E",
+    "harvest": {
+      "envelope": "14360ca93cf8e264f2b87a4bed6b0112746e44f599e0c5187a46f88c9dbbe285",
+      "storedAt": "2026-12-09T12:40:06.831Z"
+    },
+    "note": "The X25519 secret is the classical half of this account's sealing key, published on purpose. Its ML-KEM-1024 secret is not published. A Mizuhiki envelope needs both halves to open."
+  },
   "heldAtSetup": {
-    "uqor": "1969149",
+    "uqor": "1972319",
     "fusd": "25000000"
   },
   "note": "Testnet only. This is the account's real classical secp256k1 private key. Its ML-DSA-87 key is registered with proof of possession and is not published, so the chain refuses anything signed with this key alone. Try it. Never send real funds to this address on any network: on chains without that rule, anyone can take them."

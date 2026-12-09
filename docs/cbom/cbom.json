@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:46aff3b4-92f0-5f5a-a387-1803a1466794",
+  "serialNumber": "urn:uuid:6f9e5610-a817-582d-92fc-4e0b713b3d32",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-09T12:16:44Z",
+    "timestamp": "2026-12-09T12:45:13Z",
     "tools": {
       "components": [
         {
@@ -224,7 +224,7 @@
       },
       {
         "name": "qorescan:chain:protocol-features",
-        "value": "437 enabled at height 11563586 (43 PQC-related listed)"
+        "value": "437 enabled at height 11564766 (43 PQC-related listed)"
       },
       {
         "name": "qorescan:chain:pqc:hybrid-signature-mode",
@@ -563,6 +563,18 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "packages/core/src/qday.ts",
+            "line": 45,
+            "symbol": "name: \"AES-GCM\"",
+            "additionalContext": "the Q-Day demo's classical seal (W7.2): AES-256-GCM under an X25519-derived key, the strongest pre-quantum design"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 54,
+            "symbol": "name: \"AES-GCM\"",
+            "additionalContext": "the Q-Day demo's classical seal (W7.2): AES-256-GCM under an X25519-derived key, the strongest pre-quantum design"
+          },
+          {
             "location": "packages/core/src/seal.ts",
             "line": 45,
             "symbol": "qsSeal(",
@@ -828,6 +840,12 @@
             "additionalContext": "randomBytes: every key, nonce, salt and secret made in the app comes from here"
           },
           {
+            "location": "packages/core/src/qday.ts",
+            "line": 43,
+            "symbol": "getRandomValues(",
+            "additionalContext": "the Q-Day demo's AES-GCM nonce (W7.2)"
+          },
+          {
             "location": "packages/core/src/phrase.ts",
             "line": 44,
             "symbol": "getRandomValues(",
@@ -973,7 +991,13 @@
           },
           {
             "location": "tests/testnet/src/stolen-key.ts",
-            "line": 36,
+            "line": 55,
+            "symbol": "randomBytes(",
+            "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
+          },
+          {
+            "location": "tests/testnet/src/stolen-key.ts",
+            "line": 60,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
@@ -1421,6 +1445,12 @@
             "additionalContext": "the classical half of the Sign In With QoreChain signature"
           },
           {
+            "location": "tests/testnet/src/stolen-key.ts",
+            "line": 126,
+            "symbol": "signSiwq(",
+            "additionalContext": "the classical half of the Sign In With QoreChain signature"
+          },
+          {
             "location": "tests/testnet/src/watch-setup.ts",
             "line": 49,
             "symbol": "signSiwq(",
@@ -1440,13 +1470,13 @@
           },
           {
             "location": "tests/testnet/src/stolen-key.ts",
-            "line": 45,
+            "line": 69,
             "symbol": "addressFromPublicKey(",
             "additionalContext": "the published stolen key's classical address"
           },
           {
             "location": "apps/web/src/judge/ThiefSection.tsx",
-            "line": 63,
+            "line": 64,
             "symbol": "addressFromPublicKey(",
             "additionalContext": "the /judge page and `pnpm verify` derive the published stolen key's address to show it holds only a classical key"
           },
@@ -1659,7 +1689,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11563588"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11564767"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
@@ -1793,6 +1823,18 @@
             "line": 200,
             "symbol": "name: \"HKDF\"",
             "additionalContext": "the inbox cache key from the owner's sealing seed"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 34,
+            "symbol": "hkdf(",
+            "additionalContext": "the Q-Day demo (W7.2): the classical seal's AES key from the X25519 shared secret; QoreSeal's own open in the break attempt"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 87,
+            "symbol": "qsOpen(",
+            "additionalContext": "the Q-Day demo (W7.2): the classical seal's AES key from the X25519 shared secret; QoreSeal's own open in the break attempt"
           },
           {
             "location": "apps/web/src/rooms/engine.ts",
@@ -2676,6 +2718,12 @@
             "additionalContext": "the account signs its recipient card (its X25519 key and the hash of its ML-KEM-1024 key) with ML-DSA-87 and secp256k1"
           },
           {
+            "location": "tests/testnet/src/stolen-key.ts",
+            "line": 128,
+            "symbol": "signRecipientCard(",
+            "additionalContext": "the account signs its recipient card (its X25519 key and the hash of its ML-KEM-1024 key) with ML-DSA-87 and secp256k1"
+          },
+          {
             "location": "packages/chain/src/evm.ts",
             "line": 247,
             "symbol": "pqSign(",
@@ -2749,7 +2797,7 @@
           },
           {
             "location": "tests/testnet/src/stolen-key.ts",
-            "line": 46,
+            "line": 70,
             "symbol": "pqKeyFromSeed(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
@@ -2804,6 +2852,12 @@
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
             "line": 182,
+            "symbol": "signSiwq(",
+            "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
+          },
+          {
+            "location": "tests/testnet/src/stolen-key.ts",
+            "line": 126,
             "symbol": "signSiwq(",
             "additionalContext": "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge"
           },
@@ -2942,6 +2996,11 @@
       "evidence": {
         "occurrences": [
           {
+            "location": "https://api-testnet.qore.host/qorechain/pqc/v1/kem/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+            "symbol": "key",
+            "additionalContext": "KEM public key published by qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4"
+          },
+          {
             "location": "https://api-testnet.qore.host/qorechain/pqc/v1/kem/qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
             "symbol": "key",
             "additionalContext": "KEM public key published by qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v"
@@ -3078,6 +3137,12 @@
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
           {
+            "location": "packages/core/src/qday.ts",
+            "line": 78,
+            "symbol": "generateSealKeys(",
+            "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
+          },
+          {
             "location": "packages/core/src/replies.ts",
             "line": 54,
             "symbol": "sealKeysFromSeed(",
@@ -3092,6 +3157,12 @@
           {
             "location": "tests/testnet/src/room-removal.ts",
             "line": 101,
+            "symbol": "sealKeysFromSeed(",
+            "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
+          },
+          {
+            "location": "tests/testnet/src/stolen-key.ts",
+            "line": 98,
             "symbol": "sealKeysFromSeed(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
@@ -3535,6 +3606,18 @@
             "line": 9,
             "symbol": "sha256(",
             "additionalContext": "sha256Hex and sha256Bytes: an item's id is the SHA-256 of its sealed bytes"
+          },
+          {
+            "location": "tests/testnet/src/qday-check.ts",
+            "line": 49,
+            "symbol": "createHash(\"sha256\")",
+            "additionalContext": "qday-check (W7.2): the ML-KEM-1024 key's fingerprint against the published file, and the stored envelope against its id"
+          },
+          {
+            "location": "tests/testnet/src/qday-check.ts",
+            "line": 75,
+            "symbol": "createHash(\"sha256\")",
+            "additionalContext": "qday-check (W7.2): the ML-KEM-1024 key's fingerprint against the published file, and the stored envelope against its id"
           },
           {
             "location": "packages/core/src/files.ts",
@@ -4050,6 +4133,48 @@
             "line": 58,
             "symbol": "deriveSealKeys(",
             "additionalContext": "a reader's X25519 key is derived from the same seed as its ML-KEM-1024 key"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 40,
+            "symbol": "x25519.utils.randomSecretKey(",
+            "additionalContext": "the Q-Day demo on /judge (W7.2): a line sealed classically with X25519 opens with the published X25519 secret; QoreSeal's hybrid open with that secret alone is refused"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 41,
+            "symbol": "x25519.getPublicKey(",
+            "additionalContext": "the Q-Day demo on /judge (W7.2): a line sealed classically with X25519 opens with the published X25519 secret; QoreSeal's hybrid open with that secret alone is refused"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 42,
+            "symbol": "x25519.getSharedSecret(",
+            "additionalContext": "the Q-Day demo on /judge (W7.2): a line sealed classically with X25519 opens with the published X25519 secret; QoreSeal's hybrid open with that secret alone is refused"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 51,
+            "symbol": "x25519.getPublicKey(",
+            "additionalContext": "the Q-Day demo on /judge (W7.2): a line sealed classically with X25519 opens with the published X25519 secret; QoreSeal's hybrid open with that secret alone is refused"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 52,
+            "symbol": "x25519.getSharedSecret(",
+            "additionalContext": "the Q-Day demo on /judge (W7.2): a line sealed classically with X25519 opens with the published X25519 secret; QoreSeal's hybrid open with that secret alone is refused"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 83,
+            "symbol": "x25519.getPublicKey(",
+            "additionalContext": "the Q-Day demo on /judge (W7.2): a line sealed classically with X25519 opens with the published X25519 secret; QoreSeal's hybrid open with that secret alone is refused"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 87,
+            "symbol": "qsOpen(",
+            "additionalContext": "the Q-Day demo on /judge (W7.2): a line sealed classically with X25519 opens with the published X25519 secret; QoreSeal's hybrid open with that secret alone is refused"
           }
         ]
       }
@@ -4543,6 +4668,36 @@
     },
     {
       "type": "cryptographic-asset",
+      "bom-ref": "crypto/key/account-kem/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+      "name": "Account KEM public key qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "https://api-testnet.qore.host/qorechain/pqc/v1/kem/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+            "symbol": "key",
+            "additionalContext": "KEM public key published by qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "id": "qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+          "algorithmRef": "crypto/algorithm/ml-kem-1024",
+          "size": 12544,
+          "format": "raw"
+        }
+      },
+      "properties": [
+        {
+          "name": "qorescan:source",
+          "value": "chain"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
       "bom-ref": "crypto/key/account-kem/qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
       "name": "Account KEM public key qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
       "evidence": {
@@ -4736,7 +4891,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11563588"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11564767"
           }
         ]
       },
@@ -5897,7 +6052,7 @@
       "name": "@noble/curves",
       "version": "2.4.0",
       "purl": "pkg:npm/%40noble/curves@2.4.0",
-      "scope": "optional",
+      "scope": "required",
       "description": "secp256k1 and X25519 beneath QoreSign and QoreSeal; Ed25519 for the Q-Day Drill.",
       "properties": [
         {
@@ -5911,6 +6066,12 @@
       ],
       "evidence": {
         "occurrences": [
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 13,
+            "symbol": "@noble/curves/ed25519.js",
+            "additionalContext": "imported here"
+          },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
             "line": 40,
@@ -6022,6 +6183,18 @@
           {
             "location": "packages/core/src/pow.ts",
             "line": 7,
+            "symbol": "@noble/hashes/sha2.js",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 14,
+            "symbol": "@noble/hashes/hkdf.js",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 15,
             "symbol": "@noble/hashes/sha2.js",
             "additionalContext": "imported here"
           },
@@ -6310,6 +6483,12 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "packages/core/src/qday.ts",
+            "line": 16,
+            "symbol": "@qorechain/qoreseal",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "packages/core/src/replies.ts",
             "line": 20,
             "symbol": "@qorechain/qoreseal",
@@ -6366,6 +6545,12 @@
           {
             "location": "tests/testnet/src/room-removal.ts",
             "line": 26,
+            "symbol": "@qorechain/qoreseal",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "tests/testnet/src/stolen-key.ts",
+            "line": 23,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           }
@@ -6700,7 +6885,7 @@
           },
           {
             "location": "tests/testnet/src/stolen-key.ts",
-            "line": 17,
+            "line": 22,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -7838,6 +8023,18 @@
             "additionalContext": "a node:crypto call"
           },
           {
+            "location": "tests/testnet/src/qday-check.ts",
+            "line": 49,
+            "symbol": "createHash(",
+            "additionalContext": "a node:crypto call"
+          },
+          {
+            "location": "tests/testnet/src/qday-check.ts",
+            "line": 75,
+            "symbol": "createHash(",
+            "additionalContext": "a node:crypto call"
+          },
+          {
             "location": "tests/testnet/src/qday-drill.live.ts",
             "line": 447,
             "symbol": "randomBytes(",
@@ -7869,7 +8066,13 @@
           },
           {
             "location": "tests/testnet/src/stolen-key.ts",
-            "line": 36,
+            "line": 55,
+            "symbol": "randomBytes(",
+            "additionalContext": "a node:crypto call"
+          },
+          {
+            "location": "tests/testnet/src/stolen-key.ts",
+            "line": 60,
             "symbol": "randomBytes(",
             "additionalContext": "a node:crypto call"
           },
@@ -8076,6 +8279,24 @@
             "additionalContext": "a Web Crypto call"
           },
           {
+            "location": "packages/core/src/qday.ts",
+            "line": 35,
+            "symbol": ".subtle.",
+            "additionalContext": "a Web Crypto call"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 45,
+            "symbol": ".subtle.",
+            "additionalContext": "a Web Crypto call"
+          },
+          {
+            "location": "packages/core/src/qday.ts",
+            "line": 54,
+            "symbol": ".subtle.",
+            "additionalContext": "a Web Crypto call"
+          },
+          {
             "location": "packages/core/src/shop.ts",
             "line": 179,
             "symbol": ".subtle.",
@@ -8186,6 +8407,7 @@
         "crypto/key/account-classical/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
         "crypto/key/account-classical/qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
         "crypto/key/account-classical/qor1szl40n4ty089rg9wcg0tgrhmeeyjeywjgr4y6c",
+        "crypto/key/account-kem/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
         "crypto/key/account-kem/qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
         "crypto/key/account-kem/qor1szl40n4ty089rg9wcg0tgrhmeeyjeywjgr4y6c",
         "crypto/key/account-pqc/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
@@ -8335,6 +8557,12 @@
       "ref": "crypto/key/account-classical/qor1szl40n4ty089rg9wcg0tgrhmeeyjeywjgr4y6c",
       "dependsOn": [
         "crypto/algorithm/ecdsa-secp256k1"
+      ]
+    },
+    {
+      "ref": "crypto/key/account-kem/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
+      "dependsOn": [
+        "crypto/algorithm/ml-kem-1024"
       ]
     },
     {

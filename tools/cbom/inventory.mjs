@@ -84,7 +84,12 @@ export const algorithms = [
         "a recipient card is checked against the ML-DSA-87 key registered on chain before anything is sealed to it",
       ),
       use(
-        ["apps/web/src/onboarding/setup.ts", "services/delivery-agent/src/*.ts", "tests/testnet/src/personas.ts"],
+        [
+          "apps/web/src/onboarding/setup.ts",
+          "services/delivery-agent/src/*.ts",
+          "tests/testnet/src/personas.ts",
+          "tests/testnet/src/stolen-key.ts",
+        ],
         /\bsignRecipientCard\(/,
         "the account signs its recipient card (its X25519 key and the hash of its ML-KEM-1024 key) with ML-DSA-87 and secp256k1",
       ),
@@ -118,6 +123,7 @@ export const algorithms = [
           "tests/testnet/src/qday-drill.live.ts",
           "tests/testnet/src/watch.ts",
           "tests/testnet/src/watch-setup.ts",
+          "tests/testnet/src/stolen-key.ts",
         ],
         /\b(signSiwq|verifySiwq)\(/,
         "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge",
@@ -180,6 +186,11 @@ export const algorithms = [
         /\bderiveSealKeys\(/,
         "a reader's X25519 key is derived from the same seed as its ML-KEM-1024 key",
       ),
+      use(
+        "packages/core/src/qday.ts",
+        /\bx25519\.(utils\.randomSecretKey|getPublicKey|getSharedSecret)\(|\bqsOpen\(/,
+        "the Q-Day demo on /judge (W7.2): a line sealed classically with X25519 opens with the published X25519 secret; QoreSeal's hybrid open with that secret alone is refused",
+      ),
     ],
   ),
   alg(
@@ -198,6 +209,11 @@ export const algorithms = [
       class: SYM,
     },
     [
+      use(
+        "packages/core/src/qday.ts",
+        /name: "AES-GCM"/,
+        "the Q-Day demo's classical seal (W7.2): AES-256-GCM under an X25519-derived key, the strongest pre-quantum design",
+      ),
       use(
         "packages/core/src/seal.ts",
         /\b(qsSeal|qsOpen)\(/,
@@ -282,6 +298,11 @@ export const algorithms = [
         "packages/core/src/bytes.ts",
         /\bsha256\(/,
         "sha256Hex and sha256Bytes: an item's id is the SHA-256 of its sealed bytes",
+      ),
+      use(
+        "tests/testnet/src/qday-check.ts",
+        /createHash\(\s*"sha256"\s*\)/,
+        "qday-check (W7.2): the ML-KEM-1024 key's fingerprint against the published file, and the stored envelope against its id",
       ),
       use(
         "packages/core/src/files.ts",
@@ -488,6 +509,11 @@ export const algorithms = [
         "the passkey's PRF secret becomes the key that wraps the recovery phrase",
       ),
       use("apps/web/src/inbox/model.ts", /name: "HKDF"/, "the inbox cache key from the owner's sealing seed"),
+      use(
+        "packages/core/src/qday.ts",
+        /\bhkdf\(|\bqsOpen\(/,
+        "the Q-Day demo (W7.2): the classical seal's AES key from the X25519 shared secret; QoreSeal's own open in the break attempt",
+      ),
       use("apps/web/src/rooms/engine.ts", /name: "HKDF"/, "the room cache key from the account's sealing seed"),
     ],
   ),
@@ -631,6 +657,7 @@ export const algorithms = [
           "apps/web/src/lib/starterGrant.ts",
           "tests/testnet/src/watch.ts",
           "tests/testnet/src/watch-setup.ts",
+          "tests/testnet/src/stolen-key.ts",
         ],
         /\b(signSiwq|verifySiwq)\(/,
         "the classical half of the Sign In With QoreChain signature",
@@ -818,6 +845,7 @@ export const algorithms = [
         /getRandomValues\(/,
         "randomBytes: every key, nonce, salt and secret made in the app comes from here",
       ),
+      use("packages/core/src/qday.ts", /getRandomValues\(/, "the Q-Day demo's AES-GCM nonce (W7.2)"),
       use(
         "packages/core/src/phrase.ts",
         /getRandomValues\(/,
@@ -1026,7 +1054,7 @@ export const libraries = {
   },
   "@noble/hashes": {
     role: "SHA-256 for item ids, file integrity, proof of work and the app's hashes; SHA-3, HKDF, HMAC and PBKDF2 beneath QoreSeal and QoreSign.",
-    specifiers: ["@noble/hashes/sha2.js", "@noble/hashes/utils.js"],
+    specifiers: ["@noble/hashes/sha2.js", "@noble/hashes/utils.js", "@noble/hashes/hkdf.js"],
     provides: ["sha-256", "sha3-256", "keccak-256", "hkdf-sha256", "hmac-sha256", "hmac-sha512", "pbkdf2-hmac-sha512"],
   },
   "@noble/curves": {

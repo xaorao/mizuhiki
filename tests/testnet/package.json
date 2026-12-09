@@ -19,7 +19,8 @@
     "pay-swap:live": "tsx src/pay-swap.live.ts",
     "pay-ext:live": "tsx src/pay-ext.live.ts",
     "watch": "tsx src/watch.ts",
-    "watch:setup": "tsx src/watch-setup.ts"
+    "watch:setup": "tsx src/watch-setup.ts",
+    "qday:check": "tsx src/qday-check.ts"
   },
   "dependencies": {
     "@cosmjs/amino": "0.39.0",
