@@ -4,9 +4,13 @@
  * pieces sealed per contact, a new device's request answered by contacts,
  * held for the wait, cancellable by the owner, released only with the
  * request's secret; the phrase rebuilt from the released pieces; a test run;
- * the offline reader's challenge.
+ * the offline reader's challenge. Recoveries of an owner whose contacts are on RecoveryVault (ARCHITECTURE 8s, W7.5)
+ * run through it on testnet: the attempt is opened there, contacts approve there, the owner's veto stops it there, and
+ * no piece is handed over before the contract releases it. The 48-hour wait cannot pass inside a test: for the one test
+ * of what follows a release, the chain read reports that attempt released (everything else about it is real); the
+ * contract's own release rules are proven in contracts/test/RecoveryVault.t.sol.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,10 +35,37 @@ import {
   solvePow,
 } from "@mizuhiki/core";
 import { ensurePersona, type ReadyPersona } from "@mizuhiki/testnet";
+import {
+  approveRecovery,
+  configureRelay,
+  finalizeRecovery,
+  openRecoveryAttempt,
+  readAttempt,
+  recoveryKeyHash,
+  recoverySetupOf,
+  setRecoveryContacts,
+  vetoRecovery,
+  type Owner,
+} from "@mizuhiki/chain";
 import type { FastifyInstance } from "fastify";
 import { runMigrations } from "@mizuhiki/db";
 import { loadConfig } from "../../src/config";
 import { buildServer } from "../../src/server";
+
+/** Attempts this file treats as released by RecoveryVault: the only thing simulated here, see the header. */
+const released = vi.hoisted(() => new Set<string>());
+vi.mock("@mizuhiki/chain", async (original) => {
+  const real = await original<typeof import("@mizuhiki/chain")>();
+  return {
+    ...real,
+    readAttempt: async (...args: Parameters<typeof real.readAttempt>) => {
+      const a = await real.readAttempt(...args);
+      return released.has(args[0].toLowerCase()) && a.status === "waiting"
+        ? { ...a, status: "released" as const, releasedAt: a.time, releasesAt: 0n }
+        : a;
+    },
+  };
+});
 
 const DB = "postgres://mizuhiki:mizuhiki-local-dev@127.0.0.1:5432/mizuhiki_test";
 let app: FastifyInstance;
@@ -93,7 +124,15 @@ const nextSet = (owner: ReadyPersona, members: typeof setMembers) =>
     contacts: members,
     at: new Date().toISOString(),
   });
+/** The contact-set version the pieces test saved (RecoveryVault's numbering, which outlives this database). */
+let v1 = 0;
 const code = (r: { json: () => unknown }) => (r.json() as { error: { code: string } }).error.code;
+const asOwner = (x: ReadyPersona): Owner => ({ address: x.address, classical: x.classical, pq: x.pq, evm: x.evm });
+/** The next contact-set version: past RecoveryVault's, which outlives this test database between runs. */
+const nextVersion = async () => (await recoverySetupOf(owner.evm)).version + 1;
+/** Opens the attempt for a new device on RecoveryVault, as its browser does (here sent by a funded persona). */
+const openAttempt = async (d: ReturnType<typeof newDevice>) =>
+  (await openRecoveryAttempt(owner.evm, recoveryKeyHash(d.recipient), asOwner(stranger))).id;
 
 beforeAll(async () => {
   await runMigrations(DB);
@@ -109,6 +148,7 @@ beforeAll(async () => {
     RECOVERY_DELAY_SECONDS: "2",
   });
   ({ app, close } = await buildServer(cfg));
+  configureRelay(undefined);
   owner = await ensurePersona("rec-api-owner");
   contacts = [await ensurePersona("rec-api-c1"), await ensurePersona("rec-api-c2"), await ensurePersona("rec-api-c3")];
   stranger = await ensurePersona("rec-api-stranger");
@@ -130,8 +170,8 @@ function newDevice() {
   };
 }
 
-/** The body a new device posts: who, its one-time key, its secret's hash, and the anti-spam stamp. */
-async function requestBody(who: string, d: ReturnType<typeof newDevice>) {
+/** The body a new device posts: who, its one-time key, its secret's hash, the anti-spam stamp, and its attempt. */
+async function requestBody(who: string, d: ReturnType<typeof newDevice>, attemptId?: string) {
   const bits = (await app.inject({ url: "/drop/config" })).json<{ powBits: number }>().powBits;
   const name = who.trim().replace(/^@/, "").toLowerCase();
   return {
@@ -139,6 +179,7 @@ async function requestBody(who: string, d: ReturnType<typeof newDevice>) {
     recipient: d.recipient,
     secretHash: d.secretHash,
     pow: solvePow(`recovery:${name}`, d.secretHash, bits),
+    ...(attemptId ? { attemptId } : {}),
   };
 }
 
@@ -305,12 +346,13 @@ describe("recovery", () => {
     }
   });
 
-  it("pieces: one per confirmed contact, sealed to each; refused if stale or incomplete", async () => {
+  it("pieces: one per confirmed contact, sealed to each, on RecoveryVault first; refused if stale or incomplete", async () => {
+    v1 = await nextVersion();
     const set = await splitPhrase(p(owner).phrase, 3, 2);
-    const pieces = [];
+    const pieces: { contact: string; envelope: string }[] = [];
     for (const [i, c] of contacts.entries()) {
       const s = sealItem({
-        purpose: Purpose.recoveryShare("1"),
+        purpose: Purpose.recoveryShare(String(v1)),
         readers: [recipientOf(p(c).seal)],
         plaintext: set.shares[i] as Uint8Array,
         context: c.address,
@@ -318,46 +360,37 @@ describe("recovery", () => {
       });
       pieces.push({ contact: c.address, envelope: await put(s.envelope) });
     }
-    expect(
-      code(
-        await app.inject({
-          method: "PUT",
-          url: "/owner/recovery/pieces",
-          headers: await auth(owner),
-          payload: { version: 2, threshold: 2, pieces },
-        }),
-      ),
-    ).toBe("STALE");
-    expect(
-      code(
-        await app.inject({
-          method: "PUT",
-          url: "/owner/recovery/pieces",
-          headers: await auth(owner),
-          payload: { version: 1, threshold: 2, pieces: pieces.slice(0, 2) },
-        }),
-      ),
-    ).toBe("CONTACTS_CHANGED");
-    expect(
-      (
-        await app.inject({
-          method: "PUT",
-          url: "/owner/recovery/pieces",
-          headers: await auth(owner),
-          payload: { version: 1, threshold: 2, pieces },
-        })
-      ).statusCode,
-    ).toBe(200);
+    const save = async (version: number, list = pieces, threshold = 2) =>
+      app.inject({
+        method: "PUT",
+        url: "/owner/recovery/pieces",
+        headers: await auth(owner),
+        payload: { version, threshold, pieces: list },
+      });
+    // Not on QoreChain yet: refused, so no recovery can ever count approvals from a set the contract does not hold.
+    expect(code(await save(v1))).toBe("NOT_ON_CHAIN");
+    expect(code(await save(v1, pieces.slice(0, 2)))).toBe("CONTACTS_CHANGED");
+    await setRecoveryContacts(
+      asOwner(owner),
+      v1,
+      contacts.map((c) => c.evm),
+      2,
+    );
+    expect(await recoverySetupOf(owner.evm)).toEqual({ version: v1, threshold: 2, count: 3 });
+    // The chain holds threshold 2: pieces saved under another threshold are refused.
+    expect(code(await save(v1, pieces, 3))).toBe("NOT_ON_CHAIN");
+    expect((await save(v1)).statusCode).toBe(200);
+    expect(code(await save(v1))).toBe("STALE");
     const mine = (await app.inject({ url: "/owner/recovery", headers: await auth(owner) })).json<{
       settings: { version: number; threshold: number };
     }>();
-    expect(mine.settings).toMatchObject({ version: 1, threshold: 2 });
+    expect(mine.settings).toMatchObject({ version: v1, threshold: 2 });
     // A contact's piece opens only with that contact's key, and alone it is not the phrase.
     const c0 = contacts[0] as ReadyPersona;
     const env = await blob(pieces[0]?.envelope ?? "");
     expect(() =>
       openItem({
-        purpose: Purpose.recoveryShare("1"),
+        purpose: Purpose.recoveryShare(String(v1)),
         envelope: env,
         keys: p(contacts[1] as ReadyPersona).seal,
         context: c0.address,
@@ -365,7 +398,14 @@ describe("recovery", () => {
     ).toThrow();
     await expect(
       combinePhrase(
-        [openItem({ purpose: Purpose.recoveryShare("1"), envelope: env, keys: p(c0).seal, context: c0.address })],
+        [
+          openItem({
+            purpose: Purpose.recoveryShare(String(v1)),
+            envelope: env,
+            keys: p(c0).seal,
+            context: c0.address,
+          }),
+        ],
         2,
       ),
     ).rejects.toThrow();
@@ -383,19 +423,53 @@ describe("recovery", () => {
         }),
       ),
     ).toBe("NO_RECOVERY");
+    // The owner's contacts are on RecoveryVault: a request without an attempt there, or naming another key's, is refused.
+    expect(
+      code(
+        await app.inject({ method: "POST", url: "/recovery/requests", payload: await requestBody(owner.address, d) }),
+      ),
+    ).toBe("NO_ATTEMPT");
+    const elsewhere = await openAttempt(newDevice());
+    expect(
+      code(
+        await app.inject({
+          method: "POST",
+          url: "/recovery/requests",
+          payload: await requestBody(owner.address, d, elsewhere),
+        }),
+      ),
+    ).toBe("NO_ATTEMPT");
+    const attemptId = await openAttempt(d);
     const r = (
       await app.inject({
         method: "POST",
         url: "/recovery/requests",
-        payload: await requestBody(owner.address, d),
+        payload: await requestBody(owner.address, d, attemptId),
       })
-    ).json<{ id: string }>();
+    ).json<{ id: string; attemptId: string }>();
+    expect(r.attemptId).toBe(attemptId.toLowerCase());
     cancelled = r.id;
-    const seen = (await app.inject({ url: "/owner/recovery", headers: await auth(owner) })).json<{
-      requests: { id: string; status: string }[];
-    }>();
-    expect(seen.requests.find((x) => x.id === r.id)?.status).toBe("open");
-    expect((await answer(contacts[0] as ReadyPersona, r.id, d.recipient)).statusCode).toBe(200);
+    const seen = async () =>
+      (await app.inject({ url: "/owner/recovery", headers: await auth(owner) }))
+        .json<{ requests: { id: string; status: string; approvals: number | null }[] }>()
+        .requests.find((x) => x.id === r.id);
+    expect(await seen()).toMatchObject({ status: "open", approvals: 0 });
+    // A contact approves on QoreChain with their own key; their piece is still refused before the release.
+    const c0 = contacts[0] as ReadyPersona;
+    await approveRecovery(asOwner(c0), attemptId, recoveryKeyHash(d.recipient));
+    expect(await seen()).toMatchObject({ status: "open", approvals: 1 });
+    const helping = async (c: ReadyPersona) =>
+      (await app.inject({ url: "/recovery/helping", headers: await auth(c) }))
+        .json<{ requests: { id: string; approvedByMe: boolean; answeredByMe: boolean }[] }>()
+        .requests.find((x) => x.id === r.id);
+    expect(await helping(c0)).toMatchObject({ approvedByMe: true, answeredByMe: false });
+    expect(await helping(contacts[1] as ReadyPersona)).toMatchObject({ approvedByMe: false });
+    expect(code(await answer(c0, r.id, d.recipient))).toBe("NOT_RELEASED");
+    // Only the owner can veto; the owner's veto stops it on chain, and the server follows the chain.
+    await expect(vetoRecovery(asOwner(stranger), attemptId)).rejects.toThrow();
+    await vetoRecovery(asOwner(owner), attemptId);
+    expect((await readAttempt(attemptId)).status).toBe("vetoed");
+    expect((await seen())?.status).toBe("cancelled");
     expect(
       (
         await app.inject({
@@ -432,7 +506,7 @@ describe("recovery", () => {
       const r = await app.inject({
         method: "POST",
         url: "/recovery/requests",
-        payload: await requestBody(owner.address, d),
+        payload: await requestBody(owner.address, d, await openAttempt(d)),
       });
       expect(r.statusCode).toBe(201);
       theirs.push(r.json<{ id: string }>().id);
@@ -442,7 +516,7 @@ describe("recovery", () => {
     const real = await app.inject({
       method: "POST",
       url: "/recovery/requests",
-      payload: await requestBody(owner.address, mine),
+      payload: await requestBody(owner.address, mine, await openAttempt(mine)),
     });
     expect(real.statusCode).toBe(201);
     const state = async (id: string, d?: ReturnType<typeof newDevice>) =>
@@ -474,13 +548,14 @@ describe("recovery", () => {
       await app.inject({ method: "POST", url: `/owner/recovery/requests/${id}/cancel`, headers: await auth(owner) });
   });
 
-  it("a real recovery: two contacts answer, pieces held for the wait, then released only with the secret; the phrase is rebuilt", async () => {
+  it("a real recovery: contacts approve on QoreChain, the contract holds it 48 hours, nothing is released before", async () => {
     const d = newDevice();
+    const attemptId = await openAttempt(d);
     const r = (
       await app.inject({
         method: "POST",
         url: "/recovery/requests",
-        payload: await requestBody(owner.address, d),
+        payload: await requestBody(owner.address, d, attemptId),
       })
     ).json<{ id: string; threshold: number }>();
     expect(r.threshold).toBe(2);
@@ -500,23 +575,82 @@ describe("recovery", () => {
         }),
       ),
     ).toBe("NOT_A_CONTACT");
-    expect((await answer(contacts[1] as ReadyPersona, r.id, d.recipient)).statusCode).toBe(200);
-    expect((await answer(contacts[2] as ReadyPersona, r.id, d.recipient)).json<{ answered: number }>().answered).toBe(
-      2,
-    );
+    // A stranger cannot approve: the contract takes approvals only from this version's contacts.
+    await expect(approveRecovery(asOwner(stranger), attemptId, recoveryKeyHash(d.recipient))).rejects.toThrow();
+    for (const c of [contacts[1], contacts[2]] as ReadyPersona[])
+      await approveRecovery(asOwner(c), attemptId, recoveryKeyHash(d.recipient));
+    const a = await readAttempt(attemptId);
+    expect(a).toMatchObject({ status: "waiting", approvals: 2, version: v1 });
+    expect(a.releasesAt - a.waitFrom).toBe(48n * 3600n);
     const waiting = (
       await app.inject({ url: `/recovery/requests/${r.id}`, headers: { "x-recovery-secret": d.secret } })
-    ).json<{ status: string; pieces: string[]; releaseAt: string }>();
-    expect(waiting.status).toBe("waiting");
-    expect(waiting.pieces).toHaveLength(0);
+    ).json<{ status: string; pieces: string[]; releaseAt: string; approvals: number }>();
+    expect(waiting).toMatchObject({ status: "waiting", pieces: [], approvals: 2 });
+    // The release time shown is the contract's, not a server timer (this server's is 2 seconds).
+    expect(new Date(waiting.releaseAt).getTime()).toBe(Number(a.releasesAt) * 1000);
+    expect(code(await answer(contacts[1] as ReadyPersona, r.id, d.recipient))).toBe("NOT_RELEASED");
+    await new Promise((res) => setTimeout(res, 2500));
+    const still = (
+      await app.inject({ url: `/recovery/requests/${r.id}`, headers: { "x-recovery-secret": d.secret } })
+    ).json<{ status: string; pieces: string[] }>();
+    expect(still).toMatchObject({ status: "waiting", pieces: [] });
     expect(
       (await app.inject({ url: `/recovery/requests/${r.id}`, headers: { "x-recovery-secret": "wrong" } })).statusCode,
     ).toBe(404);
-    await new Promise((res) => setTimeout(res, 2500));
-    const ready = (
-      await app.inject({ url: `/recovery/requests/${r.id}`, headers: { "x-recovery-secret": d.secret } })
-    ).json<{ status: string; pieces: string[] }>();
+    expect(
+      code(
+        await app.inject({
+          method: "POST",
+          url: `/recovery/requests/${r.id}/done`,
+          headers: { "x-recovery-secret": d.secret },
+        }),
+      ),
+    ).toBe("NOT_READY");
+    // Finalizing early is refused by the contract.
+    await expect(finalizeRecovery(attemptId, asOwner(stranger))).rejects.toThrow();
+    // The owner's veto still stops it during the wait.
+    await vetoRecovery(asOwner(owner), attemptId);
+    expect(
+      (await app.inject({ url: `/recovery/requests/${r.id}`, headers: { "x-recovery-secret": d.secret } })).json<{
+        status: string;
+      }>().status,
+    ).toBe("cancelled");
+    cancelled;
+  });
+
+  it("after the release: contacts' pieces go to the new device, only with the secret, and the phrase is rebuilt", async () => {
+    const d = newDevice();
+    const attemptId = await openAttempt(d);
+    const made = await app.inject({
+      method: "POST",
+      url: "/recovery/requests",
+      remoteAddress: "203.0.113.8",
+      payload: await requestBody(owner.address, d, attemptId),
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const r = made.json<{ id: string }>();
+    for (const c of [contacts[0], contacts[2]] as ReadyPersona[])
+      await approveRecovery(asOwner(c), attemptId, recoveryKeyHash(d.recipient));
+    const view = async (secret = d.secret) =>
+      (await app.inject({ url: `/recovery/requests/${r.id}`, headers: { "x-recovery-secret": secret } })).json<{
+        status: string;
+        pieces: string[];
+      }>();
+    expect((await view()).status).toBe("waiting");
+    released.add(attemptId.toLowerCase());
+    expect(await view()).toMatchObject({ status: "released", pieces: [] });
+    // Released: contacts' devices now hand over their pieces; one piece alone is not enough to release any to it.
+    expect((await answer(contacts[0] as ReadyPersona, r.id, d.recipient)).statusCode).toBe(200);
+    expect(await view()).toMatchObject({ status: "released", pieces: [] });
+    expect((await answer(contacts[2] as ReadyPersona, r.id, d.recipient)).json<{ answered: number }>().answered).toBe(
+      2,
+    );
+    const ready = await view();
     expect(ready.status).toBe("ready");
+    expect(ready.pieces).toHaveLength(2);
+    expect(
+      (await app.inject({ url: `/recovery/requests/${r.id}`, headers: { "x-recovery-secret": "wrong" } })).statusCode,
+    ).toBe(404);
     const parts = await Promise.all(
       ready.pieces.map(async (h) =>
         openItem({ purpose: Purpose.recoveryAnswer(r.id), envelope: await blob(h), keys: d.keys }),
@@ -541,7 +675,6 @@ describe("recovery", () => {
         }),
       ),
     ).toBe("DONE");
-    cancelled;
   });
 
   it("a test run has no wait and records 'tested' only with enough answers", async () => {
@@ -622,18 +755,22 @@ describe("recovery", () => {
     }>();
     expect(help.owners).toHaveLength(0);
     const d = newDevice();
-    const r = (
-      await app.inject({
-        method: "POST",
-        url: "/recovery/requests",
-        payload: await requestBody(owner.address, d),
-      })
-    ).json<{ id: string }>();
+    const attemptId = await openAttempt(d);
+    // From another network: the earlier tests used up this one's hourly allowance of new requests.
+    const made = await app.inject({
+      method: "POST",
+      url: "/recovery/requests",
+      remoteAddress: "203.0.113.7",
+      payload: await requestBody(owner.address, d, attemptId),
+    });
+    expect(made.statusCode, made.body).toBe(201);
+    const r = made.json<{ id: string }>();
+    const v2 = await nextVersion();
     const set = await splitPhrase(p(owner).phrase, 2, 2);
     const pieces = [];
     for (const [i, c] of contacts.slice(0, 2).entries()) {
       const s = sealItem({
-        purpose: Purpose.recoveryShare("2"),
+        purpose: Purpose.recoveryShare(String(v2)),
         readers: [recipientOf(p(c).seal)],
         plaintext: set.shares[i] as Uint8Array,
         context: c.address,
@@ -647,7 +784,27 @@ describe("recovery", () => {
           method: "PUT",
           url: "/owner/recovery/pieces",
           headers: await auth(owner),
-          payload: { version: 2, threshold: 2, pieces },
+          payload: { version: v2, threshold: 2, pieces },
+        })
+      ).statusCode,
+    ).toBe(409); // not on QoreChain yet
+    await setRecoveryContacts(
+      asOwner(owner),
+      v2,
+      contacts.slice(0, 2).map((c) => c.evm),
+      2,
+    );
+    // The removed contact is no longer a contact on chain: they cannot approve the old attempt into a release.
+    await expect(
+      approveRecovery(asOwner(contacts[2] as ReadyPersona), attemptId, recoveryKeyHash(d.recipient)),
+    ).rejects.toThrow();
+    expect(
+      (
+        await app.inject({
+          method: "PUT",
+          url: "/owner/recovery/pieces",
+          headers: await auth(owner),
+          payload: { version: v2, threshold: 2, pieces },
         })
       ).statusCode,
     ).toBe(200);

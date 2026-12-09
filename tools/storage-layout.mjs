@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 
 const out = {};
-for (const c of ["MizuhikiRegistry", "CapsuleVault", "AnchorBook"]) {
+for (const c of ["MizuhikiRegistry", "CapsuleVault", "AnchorBook", "ShopEscrow", "RecoveryVault"]) {
   const d = JSON.parse(
     execFileSync("forge", ["inspect", c, "storageLayout", "--json"], {
       cwd: "contracts",

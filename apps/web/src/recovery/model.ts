@@ -12,7 +12,8 @@ export interface ContactRow {
   createdAt: string;
   updatedAt: string;
 }
-export type RequestStatus = "open" | "waiting" | "ready" | "cancelled" | "done" | "expired";
+/** "released": QoreChain released it and the contacts are handing over their pieces (ARCHITECTURE 8s, W7.5). */
+export type RequestStatus = "open" | "waiting" | "released" | "ready" | "cancelled" | "done" | "expired";
 export interface RequestRow {
   id: string;
   owner: string;
@@ -22,6 +23,9 @@ export interface RequestRow {
   threshold: number;
   status: RequestStatus;
   answered: string[];
+  /** The attempt on RecoveryVault (ARCHITECTURE 8s, W7.5), and how many contacts approved it there; null without one. */
+  attemptId: string | null;
+  approvals: number | null;
   createdAt: string;
   releaseAt: string | null;
   cancelledAt: string | null;

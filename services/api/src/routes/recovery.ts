@@ -41,6 +41,16 @@ import {
   recoveryRequests,
   recoverySettings,
 } from "@mizuhiki/db";
+import {
+  RECOVERY_ATTEMPT_LIFE_SECONDS,
+  evmAddressOf,
+  hasApproved,
+  readAttempt,
+  recoveryAttemptId,
+  recoveryKeyHash,
+  isRecoveryContact,
+  recoverySetupOf,
+} from "@mizuhiki/chain";
 import type { Ctx } from "../server";
 import { sessionAddress } from "../lib/auth";
 import { pqKeyOf, ownerOfName } from "../lib/chainreads";
@@ -111,20 +121,53 @@ export const recoveryRoutes =
             .where(inArray(recoveryAnswers.requestId, ids))
             .orderBy(asc(recoveryAnswers.createdAt))
         : [];
-    const requestView = (r: typeof recoveryRequests.$inferSelect, answered: string[]) => ({
-      id: r.id,
-      owner: r.owner,
-      recipient: r.recipient as { mlkem: string; x25519: string },
-      test: r.test,
-      version: r.version,
-      threshold: r.threshold,
-      status: statusOf(r),
-      answered,
-      createdAt: r.createdAt,
-      releaseAt: r.releaseAt,
-      cancelledAt: r.cancelledAt,
-      expiresAt: r.expiresAt,
-    });
+    /**
+     * A request's state now. With an attempt on RecoveryVault (ARCHITECTURE 8s, W7.5) the contract decides, read on both
+     * nodes: open until enough contacts approve, then a 48-hour wait the owner can veto, then released; the pieces
+     * contacts hand over after the release make it ready. Without one (a test run, an account that had not recorded its
+     * contacts on chain yet) the server's own timer stands, as before.
+     */
+    const statusNow = async (
+      r: typeof recoveryRequests.$inferSelect,
+      answered: number,
+    ): Promise<{ status: string; releaseAt: Date | null; approvals: number | null }> => {
+      const own = { status: statusOf(r), releaseAt: r.releaseAt, approvals: null };
+      if (!r.attemptId || r.status === "cancelled" || r.status === "done") return own;
+      const a = await readAttempt(r.attemptId as `0x${string}`);
+      const at = (s: bigint) => new Date(Number(s) * 1000);
+      if (a.status === "vetoed" || (a.status !== "none" && a.version !== a.current.version))
+        return { status: "cancelled", releaseAt: null, approvals: a.approvals };
+      if (a.status === "released")
+        return {
+          status: answered >= r.threshold ? "ready" : "released",
+          releaseAt: at(a.releasedAt),
+          approvals: a.approvals,
+        };
+      if (a.status === "waiting") return { status: "waiting", releaseAt: at(a.releasesAt), approvals: a.approvals };
+      if (a.status === "open" && a.time > a.openedAt + RECOVERY_ATTEMPT_LIFE_SECONDS)
+        return { status: "expired", releaseAt: null, approvals: a.approvals };
+      return { status: a.status === "open" ? "open" : r.status, releaseAt: null, approvals: a.approvals };
+    };
+    const requestView = async (r: typeof recoveryRequests.$inferSelect, answered: string[]) => {
+      const now = await statusNow(r, answered.length);
+      return {
+        id: r.id,
+        owner: r.owner,
+        recipient: r.recipient as { mlkem: string; x25519: string },
+        test: r.test,
+        version: r.version,
+        threshold: r.threshold,
+        status: now.status,
+        answered,
+        /** On chain: the attempt's id and how many contacts approved it (null for a request with no attempt). */
+        attemptId: r.attemptId,
+        approvals: now.approvals,
+        createdAt: r.createdAt,
+        releaseAt: now.releaseAt,
+        cancelledAt: r.cancelledAt,
+        expiresAt: r.expiresAt,
+      };
+    };
 
     // ---- owner -------------------------------------------------------------------------------------
 
@@ -164,10 +207,12 @@ export const recoveryRoutes =
           createdAt: c.createdAt,
           updatedAt: c.updatedAt,
         })),
-        requests: reqs.map((r) =>
-          requestView(
-            r,
-            ans.filter((a) => a.requestId === r.id).map((a) => a.contact),
+        requests: await Promise.all(
+          reqs.map((r) =>
+            requestView(
+              r,
+              ans.filter((a) => a.requestId === r.id).map((a) => a.contact),
+            ),
           ),
         ),
       };
@@ -319,7 +364,8 @@ export const recoveryRoutes =
       if (!b.success)
         return fail(reply, 400, "BAD_REQUEST", "The pieces were incomplete. Nothing changed.", "nothing-stored");
       const s = await ensureSettings(me);
-      if (b.data.version !== s.version + 1)
+      // Above the current version; it may jump, since the owner's device numbers past RecoveryVault's too (W7.5).
+      if (b.data.version <= s.version)
         return fail(
           reply,
           409,
@@ -348,6 +394,31 @@ export const recoveryRoutes =
           "Each confirmed contact needs exactly one piece. Reload and try again.",
           "nothing-stored",
         );
+      // The same contacts and threshold must be on RecoveryVault under this version (the owner's device records them
+      // there first, signed with the owner's key), so a recovery's approvals count exactly the people holding pieces.
+      const chain = await recoverySetupOf(evmAddressOf(me)).catch(() => null);
+      if (
+        !chain ||
+        chain.version !== b.data.version ||
+        chain.threshold !== b.data.threshold ||
+        chain.count !== given.length
+      )
+        return fail(
+          reply,
+          409,
+          "NOT_ON_CHAIN",
+          "Your contacts are not recorded on QoreChain for these pieces yet. Try again in a moment. Nothing changed.",
+          "nothing-stored",
+        );
+      for (const g of given)
+        if (!(await isRecoveryContact(evmAddressOf(me), b.data.version, evmAddressOf(g)).catch(() => false)))
+          return fail(
+            reply,
+            409,
+            "NOT_ON_CHAIN",
+            "QoreChain lists other contacts for these pieces. Reload and try again. Nothing changed.",
+            "nothing-stored",
+          );
       const hashes = b.data.pieces.map((p) => p.envelope);
       const found = await db.select({ h: blobs.hash }).from(blobs).where(inArray(blobs.hash, hashes));
       if (new Set(found.map((f) => f.h)).size !== new Set(hashes).size)
@@ -594,15 +665,21 @@ export const recoveryRoutes =
             pieceVersion: c.pieceVersion,
             updatedAt: c.updatedAt,
           })),
-        requests: reqs
-          .filter((r) => mine.some((c) => c.owner === r.owner && c.pieceVersion === r.version))
-          .map((r) => ({
-            ...requestView(
-              r,
-              ans.filter((a) => a.requestId === r.id).map((a) => a.contact),
-            ),
-            answeredByMe: ans.some((a) => a.requestId === r.id && a.contact === me),
-          })),
+        requests: await Promise.all(
+          reqs
+            .filter((r) => mine.some((c) => c.owner === r.owner && c.pieceVersion === r.version))
+            .map(async (r) => ({
+              ...(await requestView(
+                r,
+                ans.filter((a) => a.requestId === r.id).map((a) => a.contact),
+              )),
+              answeredByMe: ans.some((a) => a.requestId === r.id && a.contact === me),
+              /** Approved on RecoveryVault by this contact (W7.5); false for a request with no attempt there. */
+              approvedByMe: r.attemptId
+                ? await hasApproved(r.attemptId as `0x${string}`, evmAddressOf(me)).catch(() => false)
+                : false,
+            })),
+        ),
       };
     });
 
@@ -682,8 +759,20 @@ export const recoveryRoutes =
           "You said you did not recognise this request. Nothing was sent.",
           "nothing-stored",
         );
-      const st = statusOf(r);
-      if (st !== "open" && st !== "waiting")
+      const st = (await statusNow(r, (await answersOf([id])).length)).status;
+      // An attempt on RecoveryVault: a piece is handed over only once the contract has released it (the 48-hour wait
+      // passed with no veto); the contact's device checks the same on both nodes before it seals anything.
+      if (r.attemptId && st !== "released" && st !== "ready")
+        return fail(
+          reply,
+          409,
+          st === "cancelled" ? "CLOSED" : "NOT_RELEASED",
+          st === "cancelled"
+            ? "This recovery was stopped. Nothing was sent."
+            : "QoreChain has not released this recovery yet. Nothing was sent.",
+          "nothing-stored",
+        );
+      if (!r.attemptId && st !== "open" && st !== "waiting")
         return fail(
           reply,
           409,
@@ -712,7 +801,7 @@ export const recoveryRoutes =
           set: { envelope: b.data.envelope },
         });
       const n = (await answersOf([id])).length;
-      if (r.status === "open" && n >= r.threshold) {
+      if (!r.attemptId && r.status === "open" && n >= r.threshold) {
         const releaseAt = new Date(Date.now() + (r.test ? 0 : ctx.cfg.RECOVERY_DELAY_SECONDS * 1000));
         await db.update(recoveryRequests).set({ status: "waiting", releaseAt }).where(eq(recoveryRequests.id, id));
       }
@@ -743,7 +832,7 @@ export const recoveryRoutes =
         );
       if (!contacts.some((c) => c.contact === me))
         return fail(reply, 403, "NOT_A_CONTACT", "You do not hold a current piece for this person.");
-      const st = statusOf(r);
+      const st = (await statusNow(r, (await answersOf([id])).length)).status;
       if (st !== "open" && st !== "waiting") return { ok: true, status: st };
       await db.insert(recoveryDismissals).values({ requestId: id, contact: me }).onConflictDoNothing();
       const [{ n } = { n: 0 }] = await db
@@ -772,6 +861,11 @@ export const recoveryRoutes =
           recipient: KeySchema,
           secretHash: z.string().regex(HASH),
           pow: z.object({ minute: z.number().int(), nonce: z.number().int(), bits: z.number().int() }),
+          /** The attempt this device opened on RecoveryVault for this one-time key (ARCHITECTURE 8s, W7.5). */
+          attemptId: z
+            .string()
+            .regex(/^0x[0-9a-f]{64}$/i)
+            .optional(),
         })
         .safeParse(req.body);
       if (!b.success) return fail(reply, 400, "BAD_REQUEST", "Bad request. Nothing was started.");
@@ -829,8 +923,33 @@ export const recoveryRoutes =
             ),
           );
       }
+      // An owner whose contacts are recorded on RecoveryVault is recovered through it: the request must name the attempt
+      // this device opened there, bound to this request's one-time key, under the owner's current contacts. The wait,
+      // the veto and the release are then the contract's.
+      let attemptId: string | null = null;
+      const onChain = await recoverySetupOf(evmAddressOf(owner)).catch(() => null);
+      if (onChain && onChain.version > 0) {
+        const want = recoveryAttemptId(evmAddressOf(owner), recoveryKeyHash(b.data.recipient));
+        if (!b.data.attemptId || b.data.attemptId.toLowerCase() !== want.toLowerCase())
+          return fail(
+            reply,
+            409,
+            "NO_ATTEMPT",
+            "This recovery has to be opened on QoreChain first, for this device's key. Reload the page and try again. Nothing was started.",
+          );
+        const a = await readAttempt(want).catch(() => null);
+        if (!a || a.status !== "open" || a.version !== onChain.version)
+          return fail(
+            reply,
+            409,
+            "NO_ATTEMPT",
+            "QoreChain does not show this recovery open yet. Wait a moment and try again. Nothing was started.",
+          );
+        attemptId = want.toLowerCase();
+      }
       const id = `rq_${toBase64Url(randomBytes(18))}`;
       await db.insert(recoveryRequests).values({
+        attemptId,
         id,
         owner,
         recipient: b.data.recipient,
@@ -846,7 +965,7 @@ export const recoveryRoutes =
         .where(and(eq(recoveryContacts.owner, owner), eq(recoveryContacts.pieceVersion, s.version))))
         await notify("recovery", c.contact);
       await notify("recovery", owner);
-      return reply.code(201).send({ id, owner, threshold: s.threshold });
+      return reply.code(201).send({ id, owner, threshold: s.threshold, attemptId });
     });
 
     const secretOk = (r: typeof recoveryRequests.$inferSelect, secret: string | undefined) =>
@@ -859,7 +978,7 @@ export const recoveryRoutes =
       if (!r || !secretOk(r, typeof secret === "string" ? secret : undefined))
         return fail(reply, 404, "NOT_FOUND", "This recovery request does not exist on this device.");
       const ans = await answersOf([id]);
-      const view = requestView(
+      const view = await requestView(
         r,
         ans.map((a) => a.contact),
       );
@@ -876,7 +995,8 @@ export const recoveryRoutes =
       const [r] = await db.select().from(recoveryRequests).where(eq(recoveryRequests.id, id));
       if (!r || !secretOk(r, typeof secret === "string" ? secret : undefined))
         return fail(reply, 404, "NOT_FOUND", "No such request.");
-      if (statusOf(r) !== "ready") return fail(reply, 409, "NOT_READY", "This recovery is not ready.");
+      if ((await statusNow(r, (await answersOf([id])).length)).status !== "ready")
+        return fail(reply, 409, "NOT_READY", "This recovery is not ready.");
       await db.update(recoveryRequests).set({ status: "done" }).where(eq(recoveryRequests.id, id));
       await notify("recovery", r.owner);
       return { ok: true };

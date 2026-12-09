@@ -689,6 +689,12 @@ export const recoveryRequests = pgTable(
     status: text("status").notNull().default("open"),
     /** IP hash of whoever started it (rate limit only). */
     ipHash: text("ip_hash"),
+    /**
+     * The attempt on RecoveryVault this request is (ARCHITECTURE 8s, W7.5): its wait, its veto and its release are the
+     * contract's, read on both nodes, and the server's own timer is not used. Null for a test run and for an account that
+     * had not recorded its contacts on chain yet.
+     */
+    attemptId: text("attempt_id"),
     createdAt: ts("created_at").notNull().defaultNow(),
     releaseAt: ts("release_at"),
     cancelledAt: ts("cancelled_at"),

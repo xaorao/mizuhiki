@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:805a539c-aaf9-52b4-9414-d8f0b65b2f6b",
+  "serialNumber": "urn:uuid:225de139-627c-5137-8011-2a1f28bf7539",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-08T19:57:58Z",
+    "timestamp": "2026-12-09T11:12:31Z",
     "tools": {
       "components": [
         {
@@ -183,8 +183,48 @@
         "value": "pqc-verify-empty-message"
       },
       {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-possession-required"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-possession-proof"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-unjail-needs-key"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-rotation-revokes-delegations"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-key-structure-refused"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-multisig-evm-window"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-multisig-evm-delegation"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-multisig-kem-key"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-hybrid-canonical-body"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-multisig-classical-signers"
+      },
+      {
         "name": "qorescan:chain:protocol-features",
-        "value": "353 enabled at height 11523116 (33 PQC-related listed)"
+        "value": "437 enabled at height 11560929 (43 PQC-related listed)"
       },
       {
         "name": "qorescan:chain:pqc:hybrid-signature-mode",
@@ -704,7 +744,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11523118"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11560930"
           }
         ]
       },
@@ -2535,7 +2575,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11523118"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11560930"
           }
         ]
       },

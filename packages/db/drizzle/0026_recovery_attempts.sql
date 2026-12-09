@@ -1,0 +1,1 @@
+ALTER TABLE "recovery_requests" ADD COLUMN "attempt_id" text;

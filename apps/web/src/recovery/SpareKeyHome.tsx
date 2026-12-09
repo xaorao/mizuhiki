@@ -41,9 +41,10 @@ import { personProblem } from "@/passes/model";
 import { Confirm } from "@/shop/seller/bits";
 import {
   acceptHelp,
-  answerRequest,
+  helpWith,
+  recordContactsOnChain,
+  stopRecovery,
   dismissRequest,
-  cancelRequest,
   checkTest,
   confirmContact,
   copyOlderToOffline,
@@ -89,6 +90,10 @@ const CONTACT_CHIP: Record<string, { status: Status; label: string }> = {
 
 export function SpareKeyHome() {
   const owner = useOwner();
+  // Through a ref: the toast context is a new object on each render, and the loader must not rerun because of it.
+  const toast = useToast();
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const params = useSearchParams();
   const router = useRouter();
   const path = usePathname();
@@ -117,6 +122,20 @@ export function SpareKeyHome() {
       setMine(m);
       setHelping(h);
       setError(null);
+      // Pieces made before RecoveryVault existed: record the same contacts on it, once (ARCHITECTURE 8s, W7.5).
+      void recordContactsOnChain(t, m)
+        .then((wrote) => wrote && toastRef.current.show("Your recovery contacts are now recorded on QoreChain."))
+        .catch(() => undefined);
+      // Recoveries this person approved that QoreChain has released: hand the piece over now, on this device.
+      for (const r of h.requests)
+        if (r.attemptId && r.status === "released" && !r.answeredByMe)
+          void helpWith(t, h, r)
+            .then(
+              (done) =>
+                done === "handed-over" &&
+                toastRef.current.show("A recovery you approved was released: your piece is sealed to the new device."),
+            )
+            .catch(() => undefined);
       const who = [...new Set([...m.contacts.map((c) => c.contact), ...h.owners.map((o) => o.owner)])];
       const found = await Promise.all(who.map(async (a) => [a, await nameOf(a).catch(() => null)] as const));
       setNames(Object.fromEntries(found));
@@ -286,7 +305,7 @@ function Alarm({
               onClick={() => {
                 setBusy(r.id);
                 void tokened()
-                  .then((t) => cancelRequest(t, r.id))
+                  .then((t) => stopRecovery(t, r))
                   .then(async () => {
                     toast.show("Cancelled. Nothing is released to that device.");
                     await reload();
@@ -1034,10 +1053,16 @@ function HelpingView({
                 <p>
                   <b>{label(r.owner)}</b>{" "}
                   {r.test ? "is testing their recovery." : "is getting back into their account on a new device."}{" "}
-                  {r.answered.length} of {r.threshold} answered.
+                  {r.attemptId
+                    ? `${r.approvals ?? 0} of ${r.threshold} approved on QoreChain.`
+                    : `${r.answered.length} of ${r.threshold} answered.`}
                 </p>
                 {r.answeredByMe ? (
-                  <StatusChip status="ok">You answered</StatusChip>
+                  <StatusChip status="ok">{r.attemptId ? "Piece sent" : "You answered"}</StatusChip>
+                ) : r.attemptId && (r.approvedByMe || r.status === "released") ? (
+                  <StatusChip status="wait">
+                    {r.status === "released" ? "Sending your piece" : "You approved · piece goes after the wait"}
+                  </StatusChip>
                 ) : (
                   <Button variant="cord" icon="key" onClick={() => setAnswering(r)}>
                     Help {label(r.owner)}
@@ -1131,8 +1156,12 @@ function HelpingView({
           who={label(answering.owner)}
           onClose={() => setAnswering(null)}
           onAnswer={async () => {
-            await answerRequest(await tokened(), h, answering);
-            toast.show(`Your piece is sealed to ${label(answering.owner)}'s new device.`);
+            const done = await helpWith(await tokened(), h, answering);
+            toast.show(
+              done === "handed-over"
+                ? `Your piece is sealed to ${label(answering.owner)}'s new device.`
+                : `Your approval is on QoreChain. Your piece goes to ${label(answering.owner)}'s new device only after the 48-hour wait ends with no veto; this app sends it then on its own.`,
+            );
             setAnswering(null);
             await reload();
           }}
@@ -1184,6 +1213,11 @@ function AnswerSheet({
         </ul>
         {r.test ? (
           <p className={p.hint}>This is a test they started. Nothing is revealed to anyone.</p>
+        ) : r.attemptId ? (
+          <p className={p.hint}>
+            Your approval is recorded on QoreChain. When enough contacts approve, the contract waits 48 hours, during
+            which {who} can stop it; only after that does your piece leave this device, sealed to their new device.
+          </p>
         ) : (
           <p className={p.hint}>
             After enough contacts answer, {who} waits 48 hours, and can cancel if it was not them.
@@ -1220,7 +1254,13 @@ function AnswerSheet({
                 .finally(() => setBusy(false));
             }}
           >
-            {busy ? "Sealing your piece" : "They match, send my piece"}
+            {busy
+              ? r.attemptId
+                ? "Approving on QoreChain"
+                : "Sealing your piece"
+              : r.attemptId
+                ? "They match, approve"
+                : "They match, send my piece"}
           </Button>
         </div>
         <LockLine>

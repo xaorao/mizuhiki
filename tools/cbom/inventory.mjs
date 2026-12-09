@@ -284,6 +284,11 @@ export const algorithms = [
         "file integrity: the whole plaintext's SHA-256 inside the sealed manifest, and one SHA-256 per ciphertext chunk",
       ),
       use(
+        "packages/chain/src/recovery.ts",
+        /\bkeccak256\(/,
+        "the spare key's vault: the hash binding a recovery attempt to the new device's one-time key, and the attempt's id, computed as RecoveryVault computes them (ARCHITECTURE 8s, W7.5)",
+      ),
+      use(
         "packages/chain/src/xvmEvents.ts",
         /\bsha256\(/,
         "a transaction found by search must hash to the id the two nodes gave for it",

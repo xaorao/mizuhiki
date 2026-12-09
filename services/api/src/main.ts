@@ -10,6 +10,7 @@ import { sweepRelayLog } from "./routes/relay";
 import { sweepReplyStatus } from "./routes/replies";
 import { remindCheckIns } from "./lib/reminders";
 import { keepEscrow } from "./lib/escrowKeeper";
+import { keepRecovery } from "./lib/recoveryKeeper";
 
 // Local secrets (for example ANTHROPIC_API_KEY) live in services/api/.env.local,
 // which git ignores. Values already in the environment win.
@@ -35,8 +36,8 @@ const sweep = setInterval(() => {
 const reminders = setInterval(() => {
   remindCheckIns(ctx.db, ctx.push).catch((e: unknown) => app.log.error(e, "check-in reminders failed"));
 }, 60 * 60_000);
-// The shop escrow's keeper: pays sellers and gives undelivered orders back once the contract allows it, through this
-// API's own relay (ARCHITECTURE 8s, W7.4). Only when this copy runs a relay.
+// The contracts' keepers, through this API's own relay (ARCHITECTURE 8s): the shop escrow pays sellers and gives
+// undelivered orders back once it allows it (W7.4); the spare key's releases are recorded and contacts told (W7.5).
 const relayUrl = cfg.RELAY_PHRASE ? `http://127.0.0.1:${String(cfg.API_PORT)}/relay` : null;
 let keeping = false;
 const keeper = setInterval(() => {
@@ -44,6 +45,8 @@ const keeper = setInterval(() => {
   keeping = true;
   keepEscrow(ctx.db, relayUrl, app.log)
     .catch((e: unknown) => app.log.error(e, "escrow keeper failed"))
+    .then(() => keepRecovery(ctx.db, relayUrl, ctx.push, app.log))
+    .catch((e: unknown) => app.log.error(e, "recovery keeper failed"))
     .finally(() => (keeping = false));
 }, 3 * 60_000);
 for (const sig of ["SIGINT", "SIGTERM"] as const) {

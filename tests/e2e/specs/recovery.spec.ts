@@ -6,19 +6,22 @@
  * the API and opened outside the browser with each contact's key, then
  * combined into the owner's phrase; request states from the API and the
  * database; the restored device's account checked against the owner's address.
- * The 48-hour wait is advanced in the database (the one clock the test moves).
+ * RecoveryVault (ARCHITECTURE 8s, W7.5) on testnet: the contacts recorded when the pieces are sealed, the stranger's
+ * attempt vetoed by the owner, the new device's attempt approved by both contacts and held for its 48 hours, all read
+ * from the contract. Nothing moves the contract's clock, so the release and the restore after it are a second spec,
+ * recovery.after-wait.spec.ts, run once the 48 hours have passed: this one saves the new device's browser for it.
  */
 import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
+import { evmAddressOf, readAttempt, recoverySetupMatches } from "@mizuhiki/chain";
 import type { Browser, BrowserContext, Page } from "@playwright/test";
 import { Purpose, combinePhrase, deriveAccount, newPhrase, openItem } from "@mizuhiki/core";
 import { test, expect } from "./fixtures";
 import { PSQL } from "./pg";
 import { API, apiToken, ensureOwner, restoreInBrowser } from "./owner";
+import { AFTER_WAIT_STATE, C1, C2, OWNER, PASS } from "./recovery.shared";
 
-const OWNER = "mzk-e2e-recown";
-const C1 = "mzk-e2e-reck1";
-const C2 = "mzk-e2e-reck2";
-const PASS = "lantern river maple tea";
 const DEV_DB = process.env.DATABASE_URL ?? "postgres://mizuhiki:mizuhiki-local-dev@127.0.0.1:5432/mizuhiki";
 const sqlRun = (q: string) => execFileSync(PSQL, [DEV_DB, "-At", "-c", q], { encoding: "utf8" }).trim();
 
@@ -65,11 +68,14 @@ const wordsIn = async (page: Page, list: string) => {
 interface Mine {
   settings: { version: number; threshold: number };
   contacts: { contact: string; status: string; piece: string | null; pieceVersion: number | null }[];
-  requests: { id: string; status: string; test: boolean }[];
+  requests: { id: string; status: string; test: boolean; attemptId: string | null; approvals: number | null }[];
 }
 
-/** A contact's browser answers the open request from the given owner, after comparing words. */
-async function help(page: Page, expectWords: string) {
+/**
+ * A contact's browser answers the open request from the given owner, after comparing words: a test run's piece goes at
+ * once; a real recovery is approved on QoreChain, and the piece waits for the contract's release.
+ */
+async function help(page: Page, expectWords: string, how: "send" | "approve" = "send") {
   await page.reload();
   await page.getByLabel("Device passphrase").fill(PASS);
   await page.getByRole("button", { name: "Unlock" }).click();
@@ -77,8 +83,14 @@ async function help(page: Page, expectWords: string) {
   await page.getByRole("button", { name: `Help @${OWNER}` }).click();
   const sheet = page.getByRole("dialog", { name: `Help @${OWNER}` });
   expect(await wordsIn(page, "Words on their new device")).toBe(expectWords);
-  await sheet.getByRole("button", { name: "They match, send my piece" }).click();
-  await expect(page.getByText(`Your piece is sealed to @${OWNER}'s new device.`)).toBeVisible({ timeout: 60_000 });
+  if (how === "send") {
+    await sheet.getByRole("button", { name: "They match, send my piece" }).click();
+    await expect(page.getByText(`Your piece is sealed to @${OWNER}'s new device.`)).toBeVisible({ timeout: 60_000 });
+    return;
+  }
+  await expect(sheet.getByText(/Your approval is recorded on QoreChain/)).toBeVisible();
+  await sheet.getByRole("button", { name: "They match, approve" }).click();
+  await expect(page.getByText(/Your approval is on QoreChain/)).toBeVisible({ timeout: 120_000 });
 }
 
 test("spare key: sheet with re-auth, contacts with safety words, pieces, test run, real recovery on a new device after the wait, a stranger's recovery cancelled, offline reader", async ({
@@ -226,6 +238,14 @@ test("spare key: sheet with re-auth, contacts with safety words, pieces, test ru
     );
   }
   expect(await combinePhrase(parts, 2)).toBe(owner.phrase);
+  // The same two contacts and threshold are on RecoveryVault (read on both nodes), under the same version.
+  expect(
+    await recoverySetupMatches(
+      evmAddressOf(owner.address),
+      [c1, c2].map((c) => evmAddressOf(c.address)),
+      2,
+    ),
+  ).toEqual({ matches: true, version: mine.settings.version });
 
   // ---- test run: both contacts answer, no wait, passed
   await o.getByRole("button", { name: "Start a test" }).click();
@@ -252,9 +272,19 @@ test("spare key: sheet with re-auth, contacts with safety words, pieces, test ru
     o.getByRole("alert").filter({ hasText: "Someone is recovering your account on another device." }),
   ).toBeVisible({ timeout: 60_000 });
   await o.screenshot({ path: info.outputPath("05-alarm-bar.png") });
+  // The stranger's browser opened an attempt on RecoveryVault through the relay, with no account and no session.
+  const strangers = (await call<Mine>("/owner/recovery", { token: ownerToken })).requests.filter(
+    (r) => !r.test && r.status === "open",
+  );
+  expect(strangers).toHaveLength(1);
+  const strangerAttempt = strangers[0]?.attemptId as `0x${string}`;
+  expect(strangerAttempt).toMatch(/^0x[0-9a-f]{64}$/);
+  expect((await readAttempt(strangerAttempt)).status).toBe("open");
   await o.getByRole("link", { name: "Review and cancel" }).click();
   await o.getByRole("button", { name: "It wasn’t me, cancel it" }).click();
-  await expect(o.getByText("Cancelled. Nothing is released to that device.")).toBeVisible({ timeout: 30_000 });
+  await expect(o.getByText("Cancelled. Nothing is released to that device.")).toBeVisible({ timeout: 120_000 });
+  // Source of truth: the owner's veto is on the contract, so no approvals can ever release it.
+  expect((await readAttempt(strangerAttempt)).status).toBe("vetoed");
   await x.reload();
   await expect(x.getByText("This recovery was cancelled")).toBeVisible({ timeout: 30_000 });
 
@@ -274,27 +304,36 @@ test("spare key: sheet with re-auth, contacts with safety words, pieces, test ru
   await n.getByRole("button", { name: "Start recovery" }).click();
   const newWords = await wordsIn(n, "Words for your contacts");
   await n.screenshot({ path: info.outputPath("06-new-device.png"), fullPage: true });
-  for (const page of contactPages) await help(page, newWords);
+  for (const page of contactPages) await help(page, newWords, "approve");
+  const mid = (await call<Mine>("/owner/recovery", { token: ownerToken })).requests.find(
+    (r) => !r.test && r.status === "waiting",
+  );
+  const attemptId = mid?.attemptId as `0x${string}`;
+  const onChain = await readAttempt(attemptId);
+  expect(onChain).toMatchObject({
+    status: "waiting",
+    approvals: 2,
+    version: (await call<Mine>("/owner/recovery", { token: ownerToken })).settings.version,
+  });
+  expect(onChain.releasesAt - onChain.waitFrom).toBe(48n * 3600n);
   await n.reload();
   await expect(n.getByText("Waiting 48 hours")).toBeVisible({ timeout: 30_000 });
   await expect(n.getByText(/to go$/)).toBeVisible();
+  await expect(n.getByText(/the contract, not Mizuhiki, keeps this wait/)).toBeVisible();
   await n.screenshot({ path: info.outputPath("07-waiting.png"), fullPage: true });
+  // Nothing is released before the contract's release: the request holds no pieces, whatever the server is asked.
   const reqId = sqlRun(
-    `select id from recovery_requests where owner = '${owner.address}' and status = 'waiting' and not test order by created_at desc limit 1`,
+    `select id from recovery_requests where owner = '${owner.address}' and attempt_id = '${attemptId.toLowerCase()}'`,
   );
   expect(reqId).toMatch(/^rq_/);
-  // Pieces are not released before the wait, even to the right secret holder (checked through the page: still waiting).
-  sqlRun(`update recovery_requests set release_at = now() - interval '1 second' where id = '${reqId}'`);
-  await n.reload();
-  await expect(n.getByText("Ready", { exact: true })).toBeVisible({ timeout: 30_000 });
-  await n.getByLabel("New passphrase for this device").fill(PASS);
-  await n.getByRole("button", { name: "Restore my account here" }).click();
-  await n.waitForURL("**/app/spare-key", { timeout: 60_000 });
-  await expect(n.getByRole("heading", { name: "Spare key", level: 1 })).toBeVisible();
-  expect(sqlRun(`select status from recovery_requests where id = '${reqId}'`)).toBe("done");
-  // The restored device signs in as the owner: its own token reads the owner's recovery settings.
-  await expect(n.getByRole("heading", { name: "Your spare key is ready" })).toBeVisible({ timeout: 30_000 });
-  await n.screenshot({ path: info.outputPath("08-restored.png"), fullPage: true });
+  expect(sqlRun(`select count(*) from recovery_answers where request_id = '${reqId}'`)).toBe("0");
+  // The new device's browser (its one-time key lives only there) is kept for the release, 48 hours on.
+  mkdirSync(dirname(AFTER_WAIT_STATE), { recursive: true });
+  await n.context().storageState({ path: `${AFTER_WAIT_STATE}.browser.json`, indexedDB: true });
+  writeFileSync(
+    AFTER_WAIT_STATE,
+    JSON.stringify({ attemptId, reqId, owner: owner.address, releasesAt: Number(onChain.releasesAt) }, null, 2),
+  );
 
   // ---- offline reader: make it, save the sheet, a visitor's message is sealed to it, read it elsewhere
   await o.goto("/app/spare-key");

@@ -80,7 +80,8 @@ export const RELAY_CALLS: Record<RelayContract, Record<string, { signer: string 
  * Calls the relay takes without a session, each on a small per-network budget: a name reservation (it reveals
  * nothing); the escrow's three calls that can pay only the party the entry names (the seller on release, the buyer's
  * refund address otherwise), which a buyer may need with no account; and opening a recovery attempt, made from a new
- * device that has no session yet and gives nobody anything until the owner's contacts approve and the wait passes.
+ * device that has no session yet and gives nobody anything until the owner's contacts approve and the wait passes,
+ * and recording that the wait passed (the contract checks it), which the waiting device or the API's keeper sends.
  */
 export const ANONYMOUS_CALLS: ReadonlySet<string> = new Set([
   "registry.commit",
@@ -88,6 +89,7 @@ export const ANONYMOUS_CALLS: ReadonlySet<string> = new Set([
   "shopEscrow.refundUndelivered",
   "shopEscrow.claimRefund",
   "recoveryVault.open",
+  "recoveryVault.finalize",
 ]);
 
 /**

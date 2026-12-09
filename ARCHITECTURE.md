@@ -1396,6 +1396,33 @@ threshold, finalize early, finalize after veto, a re-split during an attempt. In
 with three contacts in separate contexts and a shortened wait on a local chain stand-in; the live contract with the
 full 48 hours is PENDING by design, as today.
 
+**Built and proven (W7.5).**
+
+- Chain: `packages/chain/src/recovery.ts` reads attempts, setups and approvals from storage on both nodes (layout
+  pinned by `packages/chain/test/layout.test.ts` against `forge inspect`) and writes `setContacts`, `approve` and
+  `veto` signed by the owner or contact; `open` and `finalize` go through the relay without a session
+  (`ANONYMOUS_CALLS`), or from a funded sender.
+- Owner: sealing pieces records the contacts and threshold on the vault first, numbered past both the server's and
+  the vault's version (a re-split whose save failed leaves the vault ahead); `PUT /owner/recovery/pieces` refuses
+  pieces whose version, threshold or contact list the vault does not hold. Pieces made before the vault are moved onto
+  it when the owner opens the spare key page (`recordContactsOnChain`, nothing re-split). "It wasn't me" vetoes on
+  chain, then cancels on the server.
+- New device: opens the attempt bound to its one-time key, then posts the request naming it; the server refuses a
+  request for an owner on the vault without a matching open attempt under the current version. Status, approvals and
+  release time shown on every screen are the contract's.
+- Contacts: "They match, approve" signs the approval; the piece is refused by the server and by the contact's own
+  device until both nodes read `Released`; on the next app open after the release the device hands it over by itself.
+- Keeper (`services/api/src/lib/recoveryKeeper.ts`, beside the escrow keeper): records due releases through the relay
+  and tells the contacts (live event and web push).
+- Requests with no attempt (test runs, accounts not yet moved onto the vault) keep the server-kept path.
+
+Proof: `services/api/test/integration/recovery.test.ts` on testnet, 9/9: pieces refused until on chain, NO_ATTEMPT
+for a missing or foreign attempt, approvals counted, a stranger's approval and veto refused, pieces refused before the
+release, the owner's veto cancelling, a re-split superseding an attempt and the removed contact refused, the server's
+2-second timer ignored for a contract wait. The one simulated step is the release itself in the after-release test
+(the chain read reports that attempt released); the contract's release rules are Foundry-tested. The live 48-hour
+release is `tests/e2e/specs/recovery.after-wait.spec.ts`, run once the wait started by `recovery.spec.ts` has passed.
+
 ### Order and gates
 
 W7.1 first (every later contract write rides on it), then W7.4 and W7.5 (new contracts, one deploy, one QCAI run),

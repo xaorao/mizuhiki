@@ -169,7 +169,7 @@ async function withRetry<T>(read: () => Promise<T>, pausesMs: readonly number[] 
       return await read();
     } catch (e) {
       const slow = /timed? ?out|took too long|fetch failed|ECONNRESET|socket hang up/i.test(
-        String((e as Error).message),
+        e instanceof Error ? e.message : String(e),
       );
       const pause = pausesMs[i];
       if (!slow || pause === undefined) throw e;

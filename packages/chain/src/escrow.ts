@@ -338,12 +338,12 @@ const ERC20_BALANCE = [
  * arrives this way. It is moved back to the bank coin with MsgConvertERC20 (msgConvertErc20).
  */
 export async function stableErc20Of(address: string): Promise<bigint> {
-  return (await publicClient().readContract({
+  return publicClient().readContract({
     address: CONTRACTS.stableToken,
     abi: ERC20_BALANCE,
     functionName: "balanceOf",
     args: [evmAddressOf(address)],
-  })) as bigint;
+  });
 }
 
 /** Move `amount` of fUSD from the account's ERC-20 form back to its bank coin, in a transaction of its own. */

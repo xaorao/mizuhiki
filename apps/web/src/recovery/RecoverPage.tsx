@@ -180,7 +180,8 @@ function Waiting({ p: pend, onReset }: { p: Pending; onReset: () => void }) {
             ))}
           </ul>
           <p className={s.count}>
-            {r.answered.length} of {r.threshold} contacts answered
+            {r.attemptId ? (r.approvals ?? 0) : r.answered.length} of {r.threshold} contacts{" "}
+            {r.attemptId ? "approved on QoreChain" : "answered"}
           </p>
           <StatusChip status="wait">Waiting for contacts</StatusChip>
         </>
@@ -190,12 +191,24 @@ function Waiting({ p: pend, onReset }: { p: Pending; onReset: () => void }) {
             <Icon name="clock" size={20} /> {left(r.releaseAt, now)} to go
           </p>
           <p>
-            Enough contacts answered. Your pieces are released to this browser on {when(r.releaseAt)}. If this was not
-            you, the account owner can cancel it from any signed-in device until then.
+            {r.attemptId
+              ? `Enough contacts approved. QoreChain releases this recovery on ${when(r.releaseAt)}, and their devices then send their pieces here. Until then the account owner can stop it from any signed-in device; the contract, not Mizuhiki, keeps this wait.`
+              : `Enough contacts answered. Your pieces are released to this browser on ${when(r.releaseAt)}. If this was not you, the account owner can cancel it from any signed-in device until then.`}
           </p>
           <StatusChip status="wait">Waiting 48 hours</StatusChip>
           <p className={p.hint}>
             Keep this browser. The one-time key lives only here; closing the tab is fine, clearing site data is not.
+          </p>
+        </>
+      ) : r.status === "released" ? (
+        <>
+          <StatusChip status="wait">Released on QoreChain</StatusChip>
+          <p className={s.count}>
+            {r.answered.length} of {r.threshold} pieces here
+          </p>
+          <p>
+            The wait ended with no veto, so your contacts&rsquo; devices now send their pieces to this browser. Each
+            arrives the next time that contact opens Mizuhiki; ask them to open it now if it is taking long.
           </p>
         </>
       ) : r.status === "ready" ? (
@@ -254,7 +267,7 @@ function Waiting({ p: pend, onReset }: { p: Pending; onReset: () => void }) {
           </Button>
         </>
       )}
-      {r.status === "open" || r.status === "waiting" ? (
+      {r.status === "open" || r.status === "waiting" || r.status === "released" ? (
         <button type="button" className={s.backLink} onClick={() => void restart()}>
           <Icon name="x" size={14} /> Forget this request on this browser
         </button>

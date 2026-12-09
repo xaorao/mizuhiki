@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:701c506c-4332-54a6-a2f0-92f27aa66e6b",
+  "serialNumber": "urn:uuid:71a1ae7c-01fe-5272-b825-51f22b9f1585",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-08T19:57:58Z",
+    "timestamp": "2026-12-09T11:12:31Z",
     "tools": {
       "components": [
         {
@@ -183,8 +183,48 @@
         "value": "pqc-verify-empty-message"
       },
       {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-possession-required"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-possession-proof"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-unjail-needs-key"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-rotation-revokes-delegations"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-key-structure-refused"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-multisig-evm-window"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-multisig-evm-delegation"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-multisig-kem-key"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-hybrid-canonical-body"
+      },
+      {
+        "name": "qorescan:chain:protocol-feature",
+        "value": "pqc-multisig-classical-signers"
+      },
+      {
         "name": "qorescan:chain:protocol-features",
-        "value": "353 enabled at height 11523116 (33 PQC-related listed)"
+        "value": "437 enabled at height 11560929 (43 PQC-related listed)"
       },
       {
         "name": "qorescan:chain:pqc:hybrid-signature-mode",
@@ -1601,7 +1641,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11523118"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11560930"
           },
           {
             "location": "tests/testnet/src/qday-drill.live.ts",
@@ -2973,25 +3013,25 @@
           },
           {
             "location": "apps/web/src/recovery/engine.ts",
-            "line": 253,
+            "line": 308,
             "symbol": "sealKeysFromSeed(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
           {
             "location": "apps/web/src/recovery/engine.ts",
-            "line": 424,
+            "line": 524,
             "symbol": "sealKeysFromSeed(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
           {
             "location": "apps/web/src/recovery/engine.ts",
-            "line": 444,
+            "line": 544,
             "symbol": "sealKeysFromSeed(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
           {
             "location": "apps/web/src/recovery/engine.ts",
-            "line": 519,
+            "line": 619,
             "symbol": "sealKeysFromSeed(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
@@ -3489,6 +3529,18 @@
             "line": 217,
             "symbol": "sha256.",
             "additionalContext": "file integrity: the whole plaintext's SHA-256 inside the sealed manifest, and one SHA-256 per ciphertext chunk"
+          },
+          {
+            "location": "packages/chain/src/recovery.ts",
+            "line": 28,
+            "symbol": "keccak256(",
+            "additionalContext": "the spare key's vault: the hash binding a recovery attempt to the new device's one-time key, and the attempt's id, computed as RecoveryVault computes them (ARCHITECTURE 8s, W7.5)"
+          },
+          {
+            "location": "packages/chain/src/recovery.ts",
+            "line": 32,
+            "symbol": "keccak256(",
+            "additionalContext": "the spare key's vault: the hash binding a recovery attempt to the new device's one-time key, and the attempt's id, computed as RecoveryVault computes them (ARCHITECTURE 8s, W7.5)"
           },
           {
             "location": "packages/chain/src/xvmEvents.ts",
@@ -4648,7 +4700,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11523118"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11560930"
           }
         ]
       },
@@ -6133,7 +6185,7 @@
           },
           {
             "location": "apps/web/src/recovery/engine.ts",
-            "line": 43,
+            "line": 62,
             "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           },
@@ -7321,7 +7373,7 @@
           },
           {
             "location": "apps/web/src/recovery/engine.ts",
-            "line": 41,
+            "line": 60,
             "symbol": "viem",
             "additionalContext": "imported here"
           },
@@ -7422,6 +7474,12 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "packages/chain/src/recovery.ts",
+            "line": 8,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "packages/chain/src/registry.ts",
             "line": 15,
             "symbol": "viem",
@@ -7466,6 +7524,12 @@
           {
             "location": "services/api/src/lib/escrowKeeper.ts",
             "line": 9,
+            "symbol": "viem",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "services/api/src/lib/recoveryKeeper.ts",
+            "line": 11,
             "symbol": "viem",
             "additionalContext": "imported here"
           },

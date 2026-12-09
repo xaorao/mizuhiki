@@ -223,5 +223,208 @@
         }
       ]
     }
+  },
+  "ShopEscrow": {
+    "storage": [
+      {
+        "label": "nonceOf",
+        "slot": "0",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_uint256)"
+      },
+      {
+        "label": "_entries",
+        "slot": "1",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_struct(Entry)43428_storage)"
+      },
+      {
+        "label": "heldTotal",
+        "slot": "2",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_uint256)"
+      },
+      {
+        "label": "_locked",
+        "slot": "3",
+        "offset": 0,
+        "type": "t_bool"
+      }
+    ],
+    "structs": {
+      "Entry": [
+        {
+          "label": "status",
+          "slot": "0",
+          "offset": 0
+        },
+        {
+          "label": "seller",
+          "slot": "0",
+          "offset": 1
+        },
+        {
+          "label": "deliverer",
+          "slot": "1",
+          "offset": 0
+        },
+        {
+          "label": "token",
+          "slot": "2",
+          "offset": 0
+        },
+        {
+          "label": "refundTo",
+          "slot": "3",
+          "offset": 0
+        },
+        {
+          "label": "held",
+          "slot": "4",
+          "offset": 0
+        },
+        {
+          "label": "refunded",
+          "slot": "5",
+          "offset": 0
+        },
+        {
+          "label": "depositedAt",
+          "slot": "6",
+          "offset": 0
+        },
+        {
+          "label": "deliverBy",
+          "slot": "6",
+          "offset": 8
+        },
+        {
+          "label": "refundUntil",
+          "slot": "6",
+          "offset": 16
+        },
+        {
+          "label": "deliveredAt",
+          "slot": "6",
+          "offset": 24
+        },
+        {
+          "label": "orderRef",
+          "slot": "7",
+          "offset": 0
+        },
+        {
+          "label": "buyerSecretHash",
+          "slot": "8",
+          "offset": 0
+        },
+        {
+          "label": "deliveryHash",
+          "slot": "9",
+          "offset": 0
+        }
+      ]
+    }
+  },
+  "RecoveryVault": {
+    "storage": [
+      {
+        "label": "nonceOf",
+        "slot": "0",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_uint256)"
+      },
+      {
+        "label": "_setups",
+        "slot": "1",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_struct(Setup)42342_storage)"
+      },
+      {
+        "label": "isContact",
+        "slot": "2",
+        "offset": 0,
+        "type": "t_mapping(t_address,t_mapping(t_uint32,t_mapping(t_address,t_bool)))"
+      },
+      {
+        "label": "_attempts",
+        "slot": "3",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_struct(Attempt)42360_storage)"
+      },
+      {
+        "label": "approved",
+        "slot": "4",
+        "offset": 0,
+        "type": "t_mapping(t_bytes32,t_mapping(t_address,t_bool))"
+      },
+      {
+        "label": "pqcOutageAt",
+        "slot": "5",
+        "offset": 0,
+        "type": "t_uint64"
+      }
+    ],
+    "structs": {
+      "Attempt": [
+        {
+          "label": "owner",
+          "slot": "0",
+          "offset": 0
+        },
+        {
+          "label": "status",
+          "slot": "0",
+          "offset": 20
+        },
+        {
+          "label": "version",
+          "slot": "0",
+          "offset": 21
+        },
+        {
+          "label": "approvals",
+          "slot": "0",
+          "offset": 25
+        },
+        {
+          "label": "openedAt",
+          "slot": "1",
+          "offset": 0
+        },
+        {
+          "label": "waitFrom",
+          "slot": "1",
+          "offset": 8
+        },
+        {
+          "label": "releasedAt",
+          "slot": "1",
+          "offset": 16
+        },
+        {
+          "label": "keyHash",
+          "slot": "2",
+          "offset": 0
+        }
+      ],
+      "Setup": [
+        {
+          "label": "version",
+          "slot": "0",
+          "offset": 0
+        },
+        {
+          "label": "threshold",
+          "slot": "0",
+          "offset": 4
+        },
+        {
+          "label": "contacts",
+          "slot": "1",
+          "offset": 0
+        }
+      ]
+    }
   }
 }
