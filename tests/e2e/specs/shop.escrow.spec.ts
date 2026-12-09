@@ -124,7 +124,8 @@ test("escrow: the payment is held by the contract, delivered on chain, and taken
   await expect
     .poll(async () => (await readEscrowEntry(entryId)).status, { timeout: 300_000, intervals: [3000] })
     .toBe("delivered");
-  expect((await order(ref)).status).toBe("delivered");
+  // The delivery is recorded on the contract first, then handed over: the order follows a moment later.
+  await expect.poll(async () => (await order(ref)).status, { timeout: 120_000, intervals: [2000] }).toBe("delivered");
   await expect(S.page.getByTestId("sale-escrow").first()).toBeVisible({ timeout: 120_000 });
   await S.page.screenshot({ path: info.outputPath("3-sales-escrow.png"), animations: "disabled" });
 

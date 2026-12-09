@@ -243,8 +243,10 @@ test("shop: instant delivery as a gift, a booked call refunded, a commission in 
   const refundTx = await getTx(refunded.refundTx ?? "");
   const kinds = (refundTx?.tx?.body?.messages ?? []).map((m) => String(m["@type"]));
   if (kinds.includes("/qorechain.crossvm.v1.MsgCrossVMCall")) {
-    const call = (refundTx?.tx?.body?.messages ?? [])[0] as { target_contract?: string; targetContract?: string };
-    expect((call.target_contract ?? call.targetContract ?? "").toLowerCase()).toBe(CONTRACTS.shopEscrow.toLowerCase());
+    const call = (refundTx?.tx?.body?.messages ?? []).find(
+      (m) => m["@type"] === "/qorechain.crossvm.v1.MsgCrossVMCall",
+    ) as { target_contract?: string } | undefined;
+    expect((call?.target_contract ?? "").toLowerCase()).toBe(CONTRACTS.shopEscrow.toLowerCase());
   } else expect(refundTx?.tx?.body?.memo).toBe(`mzk:ord:${callRef}-r`);
   await S2.page.screenshot({ path: info.outputPath("4-seller-sales.png"), animations: "disabled" });
 

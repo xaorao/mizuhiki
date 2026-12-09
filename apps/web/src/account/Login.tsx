@@ -45,12 +45,12 @@ export function Login({ next }: { next: string }) {
           Sign up free
         </a>
       </header>
+      {/* While this device's saved key is looked up, the recovery-phrase form is shown at once (and sent by the server),
+          so the page is readable before its scripts arrive; a device that holds a key then switches to Unlock. */}
       <main className={s.card}>
-        {acct.status === "loading" ? (
-          <p className={s.sub}>Opening…</p>
-        ) : acct.status === "elsewhere" ? (
+        {acct.status === "elsewhere" ? (
           <Elsewhere onTakeOver={acct.takeOver} />
-        ) : mode === "unlock" && acct.vault ? (
+        ) : acct.status !== "loading" && mode === "unlock" && acct.vault ? (
           <Unlock onRestore={() => setMode("restore")} />
         ) : (
           <Restore canGoBack={!!acct.vault} onBack={() => setMode("unlock")} />
