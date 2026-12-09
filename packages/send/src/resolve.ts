@@ -93,8 +93,12 @@ export async function resolveAddress(api: SendApi, rawAddress: string, opts: Res
   try {
     let card: RecipientCard | null = null;
     try {
-      card = (await api.get<{ card: RecipientCard }>(`/cards/${address}`, opts.signal ? { signal: opts.signal } : {}))
-        .card;
+      card = (
+        await api.get<{ card: RecipientCard | null }>(
+          `/cards/${address}?missing=ok`,
+          opts.signal ? { signal: opts.signal } : {},
+        )
+      ).card;
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 404)) throw e;
     }

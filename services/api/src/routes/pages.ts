@@ -122,6 +122,9 @@ export const pageRoutes =
       const { address } = req.params as { address: string };
       if (!isAddress(address)) return fail(reply, 400, "BAD_ADDRESS", "That is not a QoreChain address.");
       const [row] = await db.select().from(cards).where(eq(cards.address, address));
+      // `?missing=ok`: a sender asking whether any QoreChain address has a card (W7.3), for whom none is an ordinary
+      // answer, not a failure (a 404 would show as an error in every browser console).
+      if (!row && (req.query as { missing?: string }).missing === "ok") return { card: null, cardHash: null };
       if (!row) return fail(reply, 404, "NO_CARD", "This account has not published a sealing card yet.");
       return { card: row.card, cardHash: row.cardHash };
     });

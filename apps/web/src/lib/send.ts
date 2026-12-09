@@ -123,12 +123,7 @@ export async function cardOf(address: string): Promise<RecipientCard> {
 
 /** A recipient's card if our server has one; null when it has none (any other failure is thrown). */
 export async function cardOrNull(address: string): Promise<RecipientCard | null> {
-  try {
-    return (await api.get<{ card: RecipientCard }>(`/cards/${address}`)).card;
-  } catch (e) {
-    if (e instanceof ApiFailure && e.status === 404) return null;
-    throw e;
-  }
+  return (await api.get<{ card: RecipientCard | null }>(`/cards/${address}?missing=ok`)).card;
 }
 
 export async function sendSealed(args: {

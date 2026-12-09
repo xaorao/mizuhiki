@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:3fda568d-fcda-5b6f-b736-1800f418c701",
+  "serialNumber": "urn:uuid:46aff3b4-92f0-5f5a-a387-1803a1466794",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-09T12:16:44Z",
@@ -1308,13 +1308,13 @@
           },
           {
             "location": "packages/chain/src/native.ts",
-            "line": 142,
+            "line": 149,
             "symbol": "signHybrid(",
             "additionalContext": "the classical half of every native-lane transaction signature"
           },
           {
             "location": "packages/chain/src/native.ts",
-            "line": 221,
+            "line": 228,
             "symbol": "signHybrid(",
             "additionalContext": "the classical half of every native-lane transaction signature"
           },
@@ -2719,13 +2719,13 @@
           },
           {
             "location": "packages/chain/src/native.ts",
-            "line": 142,
+            "line": 149,
             "symbol": "signHybrid(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
           {
             "location": "packages/chain/src/native.ts",
-            "line": 221,
+            "line": 228,
             "symbol": "signHybrid(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
@@ -3574,7 +3574,7 @@
           },
           {
             "location": "packages/chain/src/native.ts",
-            "line": 170,
+            "line": 177,
             "symbol": "sha256(",
             "additionalContext": "a native transaction's hash, computed from its signed bytes before broadcast, so a lost answer can be looked up"
           },
@@ -5182,13 +5182,13 @@
         "occurrences": [
           {
             "location": "packages/chain/src/native.ts",
-            "line": 142,
+            "line": 149,
             "symbol": "signHybrid(",
             "additionalContext": "signing of registration, payment and contract-call transactions: every contract write is a cross-VM call in a hybrid-signed native transaction, sent by the relay or by the owner (ARCHITECTURE 8s)"
           },
           {
             "location": "packages/chain/src/native.ts",
-            "line": 221,
+            "line": 228,
             "symbol": "signHybrid(",
             "additionalContext": "signing of registration, payment and contract-call transactions: every contract write is a cross-VM call in a hybrid-signed native transaction, sent by the relay or by the owner (ARCHITECTURE 8s)"
           }

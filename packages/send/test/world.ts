@@ -194,9 +194,10 @@ export function apiFor(o: Owner, record: Signed<Manifest>, powBits = 8): FakeApi
           return Promise.reject(new ApiError(404, "NOT_FOUND", "This page isn't available.", "nothing-changed"));
         return Promise.resolve(api.page as never);
       }
-      const card = /^\/cards\/(.+)$/.exec(path);
+      const card = /^\/cards\/([^?]+)(\?missing=ok)?$/.exec(path);
       if (card) {
         const c = api.cards.get(card[1] ?? "");
+        if (!c && card[2]) return Promise.resolve({ card: null } as never);
         if (!c)
           return Promise.reject(
             new ApiError(404, "NO_CARD", "This account has not published a sealing card yet.", "nothing-changed"),
