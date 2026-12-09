@@ -1261,6 +1261,28 @@ QoreX today. Found on the way: the card hash stored on the registry is not compa
 - **Honest limit, shown on `/open`:** a QoreX user can collect and download the envelope, but cannot open it inside
   QoreX until QoreX offers an open call; we will file that request with the QoreChain team (Prateek posts).
 
+**Implementation decisions (W7.3, read before building).**
+
+- One resolver, `addressRecipient` (`packages/chain/src/recipients.ts`): at one block on both nodes it reads the
+  ML-DSA-87 key (registered, algorithm 1, possession proven), the ML-KEM-1024 key (algorithm 2) and the card hash on
+  the registry. A card from our server is used only if its hash equals the registry's and it verifies against both
+  keys: then hybrid. No card on our server: ML-KEM-only, said on screen. A card that does not match the registry, or
+  a registry hash with no card behind it: refused, never silently downgraded (`resolveOwnerChecked` gets the same
+  registry comparison for every existing send).
+- Server, `POST /drop/:address`: an address with no Mizuhiki account is taken when both its keys are on chain (read on
+  both nodes, as `pqKeyOf`), and only with an ML-KEM-only envelope; everything else (proof of work, limits, expiry)
+  as for a drop. Items are kept under the address, so they also appear in its inbox if it later uses Mizuhiki.
+- Sign-in for `/open` with any wallet that signs QoreSign message-signing-v1 (QoreX `signArbitrary`; the SDK's
+  `signMessage`): `POST /auth/message/challenge` gives a plain sentence with the site, the address, a one-time nonce
+  and an expiry (QoreX signs readable text only); `POST /auth/message/verify` checks the classical half for the
+  address and the ML-DSA-87 half against the key registered on chain (`verifyMessage`, `requirePq`), and issues a
+  normal session: the proof is the same hybrid signature SIWQ carries. Keplr alone signs ADR-36 only and is refused
+  with the reason; an account that can hold an ML-KEM key always has an ML-DSA key.
+- `/open` lists the address's items and offers each envelope as a `.qseal` file (the QoreSeal v1 bytes, untouched),
+  with the honest line about QoreX; a Mizuhiki account is sent to its inbox instead.
+- Inbox, "Open a sealed file": any QoreSeal v1 envelope, hybrid or ML-KEM-only, with any purpose the user names (or
+  QoreSeal's standard ones), opened on the device with the account's keys; nothing uploaded.
+
 **Tests.** Unit: address parsing, ML-KEM-only seal and open with the standard library, mismatch refusals (no key, key
 not proven, wrong algorithm, card hash mismatch). Integration: drop to an address, list and fetch after SIWQ, nothing
 listed without it. e2e: a Mizuhiki account receives from an address-only send; a fresh testnet account registered

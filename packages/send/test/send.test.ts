@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   Purpose,
   checkPow,
+  envelopeFacts,
   decryptFile,
   fromUtf8,
   openItem,
@@ -18,6 +19,7 @@ import {
   SendError,
   checkInput,
   keysCheckedLine,
+  parseRecipientAddress,
   resolveRecipient,
   sendSealed,
   sendTo,
@@ -299,5 +301,39 @@ describe("the receipt", () => {
       mlkemPublicKey: o.acct.seal.mlkemPublicKey,
     });
     expect(r.mlkemPublicKey).toEqual(o.acct.seal.mlkemPublicKey);
+  });
+});
+
+describe("sendTo: a QoreChain address given directly (W7.3)", () => {
+  it("with the address's card: hybrid, as for a page owner, with no page asked for", async () => {
+    const { owner, api, chain } = setup();
+    const receipt = await sendTo(api, owner.address, { chain, text: "Straight to your address." });
+    expect(receipt).toMatchObject({ mode: "hybrid", pageVersion: 0, to: { name: "", address: owner.address } });
+    expect(api.calls.some((c) => c.startsWith("GET /pages/"))).toBe(false);
+    expect(envelopeFacts(api.envelopes.get(receipt.hash) ?? new Uint8Array()).mode).toBe("hybrid");
+    expect(openStored(api, receipt.hash, owner.acct.seal).text).toBe("Straight to your address.");
+  });
+
+  it("with no card: ML-KEM-1024 alone, to the key the address registered, and it opens with that key", async () => {
+    const { owner, api, chain } = setup();
+    api.cards.clear();
+    const hex = `0x${Buffer.from(owner.acct.address.hex.replace(/^0x/, ""), "hex").toString("hex")}`;
+    const receipt = await sendTo(api, hex, { chain, text: "Sealed to your on-chain key alone." });
+    expect(receipt.mode).toBe("mlkem");
+    expect(receipt.to.address).toBe(owner.address);
+    expect(envelopeFacts(api.envelopes.get(receipt.hash) ?? new Uint8Array()).mode).toBe("mlkem");
+    expect(openStored(api, receipt.hash, owner.acct.seal).text).toBe("Sealed to your on-chain key alone.");
+    expect(() => openStored(api, receipt.hash, makeOwner().acct.seal)).toThrow();
+  });
+
+  it("refuses an address that is not one, and one with no keys on QoreChain, before anything leaves", async () => {
+    const { api, chain } = setup();
+    expect(parseRecipientAddress("@aria")).toBeNull();
+    expect((await failure(sendTo(api, "qor1notanaddress", { chain, text: "x" }))).kind).toBe("usage");
+    const nobody = makeOwner();
+    api.cards.clear();
+    const e = await failure(sendTo(api, nobody.address, { chain, text: "x" }));
+    expect(e.message).toMatch(/no post-quantum key on QoreChain yet/);
+    expect(api.envelopes.size).toBe(0);
   });
 });

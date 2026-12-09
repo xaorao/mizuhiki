@@ -5,7 +5,14 @@
  * Only the token's SHA-256 is stored.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { createSiwqMessage, parseSiwqMessage, verifySiwq, type SiwqSignature } from "@qorechain/qoresign";
+import {
+  createSiwqMessage,
+  parseSiwqMessage,
+  verifyMessage,
+  verifySiwq,
+  type MessageSignature,
+  type SiwqSignature,
+} from "@qorechain/qoresign";
 import { NETWORK } from "@mizuhiki/chain";
 import { and, eq, gt, lt } from "drizzle-orm";
 import type { FastifyRequest } from "fastify";
@@ -78,6 +85,65 @@ export async function completeSignIn(
     .insert(accounts)
     .values({ address: row.address })
     .onConflictDoUpdate({ target: accounts.address, set: { lastSeen: new Date() } });
+  return { token, address: row.address, expiresAt };
+}
+
+/**
+ * Sign-in with a wallet's message signature (QoreSign message-signing-v1: QoreX `signArbitrary`, the SDK's
+ * `signMessage`), for collecting what was sealed to an address at /open (W7.3). The message is one plain sentence,
+ * since QoreX signs readable text only; it names the site, the address, a one-time nonce and when it stops being
+ * valid. Both halves are checked: the classical key must control the address, and the ML-DSA-87 half must verify
+ * under the key registered on chain for it, as for SIWQ.
+ */
+export async function issueMessageChallenge(
+  db: Db,
+  address: string,
+  origin: string,
+): Promise<{ message: string; nonce: string }> {
+  const nonce = randomBytes(16).toString("hex");
+  const until = new Date(Date.now() + 5 * 60_000);
+  const message = `Sign in to Mizuhiki at ${new URL(origin).host} as ${address} to collect what was sealed to this address. One-time code ${nonce}, valid until ${until.toISOString().slice(0, 19)}Z. It costs nothing and sends nothing.`;
+  await db.delete(authNonces).where(lt(authNonces.expiresAt, new Date()));
+  await db.insert(authNonces).values({ nonce, address, message, expiresAt: until });
+  return { message, nonce };
+}
+
+export async function completeMessageSignIn(
+  db: Db,
+  args: { nonce: string; signature: MessageSignature; origin: string; sessionHours: number },
+): Promise<{ token: string; address: string; expiresAt: Date }> {
+  const [row] = await db
+    .select()
+    .from(authNonces)
+    .where(and(eq(authNonces.nonce, args.nonce), gt(authNonces.expiresAt, new Date())));
+  if (!row) throw new AuthError("This sign-in request expired. Please try again.");
+  await db.delete(authNonces).where(eq(authNonces.nonce, args.nonce));
+  if (!row.message.startsWith(`Sign in to Mizuhiki at ${new URL(args.origin).host} as `))
+    throw new AuthError("This sign-in was started on a different Mizuhiki site. Start again here.");
+  const key = await pqKeyOf(row.address);
+  if (!key.registered || !key.publicKey)
+    throw new AuthError(
+      "This address has no post-quantum key on QoreChain yet. Send one transaction from your QoreChain wallet first.",
+    );
+  if (!args.signature.pq)
+    throw new AuthError(
+      "This wallet signed with its classical key only. Use a wallet that adds the ML-DSA-87 half, such as QoreX.",
+    );
+  try {
+    verifyMessage({
+      chainId: NETWORK.chainId,
+      signer: row.address,
+      data: row.message,
+      signature: args.signature,
+      pqPublicKey: key.publicKey,
+      requirePq: true,
+    });
+  } catch {
+    throw new AuthError("The signature did not match this address's keys on QoreChain.");
+  }
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + args.sessionHours * 3600_000);
+  await db.insert(sessions).values({ tokenHash: sha(token), address: row.address, expiresAt });
   return { token, address: row.address, expiresAt };
 }
 

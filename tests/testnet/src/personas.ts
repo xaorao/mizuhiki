@@ -7,30 +7,33 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { signRecipientCard } from "@qorechain/qoreseal";
+import { signRecipientCard, type RecipientCard } from "@qorechain/qoreseal";
 import { cardHash, newPhrase } from "@mizuhiki/core";
 import {
   DENOMS,
   NETWORK,
   balanceOf,
+  cardHashAt,
   cardHashHex,
   ensureKeys,
   msgSend,
   registerName,
   resolveOnChain,
   sendTx,
+  setCardOnChain,
+  snapshot,
 } from "@mizuhiki/chain";
 import { devWallet, persona, type Persona } from "./devwallet";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const FILE = resolve(root, "var/personas.json");
 
-function load(): Record<string, { phrase: string; name?: string }> {
-  return existsSync(FILE)
-    ? (JSON.parse(readFileSync(FILE, "utf8")) as Record<string, { phrase: string; name?: string }>)
-    : {};
+/** A stored persona: its phrase, its name, and the card it published (kept, so its hash stays the one on chain). */
+type Entry = { phrase: string; name?: string; card?: RecipientCard };
+function load(): Record<string, Entry> {
+  return existsSync(FILE) ? (JSON.parse(readFileSync(FILE, "utf8")) as Record<string, Entry>) : {};
 }
-function save(all: Record<string, { phrase: string; name?: string }>) {
+function save(all: Record<string, Entry>) {
   mkdirSync(dirname(FILE), { recursive: true });
   writeFileSync(FILE, JSON.stringify(all, null, 2), { mode: 0o600 });
 }
@@ -61,13 +64,31 @@ export async function ensurePersona(
     );
   }
   await ensureKeys(p, p.seal);
-  const card = signRecipientCard({
+  // A card's signature differs each time it is made, and so does its hash: the persona keeps the one it published, so
+  // what senders check against the registry (W7.3) stays the card recorded there.
+  const fresh = signRecipientCard({
     chainId: NETWORK.chainId,
     address: p.address,
     keys: p.seal,
     classicalKey: p.classical,
     pqKey: p.pq,
   });
+  const kept = entry.card;
+  const card =
+    kept &&
+    kept.address === fresh.address &&
+    kept.chainId === fresh.chainId &&
+    kept.mlkemKeySha3 === fresh.mlkemKeySha3 &&
+    kept.x25519PublicKey === fresh.x25519PublicKey
+      ? kept
+      : fresh;
+  if (card !== kept) {
+    entry.card = card;
+    save(all);
+  }
+  const want = cardHash(card).toLowerCase();
+  const recorded = await cardHashAt(await snapshot(), p.address);
+  if (recorded && recorded !== want) await setCardOnChain(p, cardHashHex(want));
   const out: ReadyPersona = { ...p, card };
   const wanted = opts.name ?? entry.name;
   if (wanted) {

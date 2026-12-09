@@ -24,6 +24,11 @@ export interface SealOptions {
   /** Hide which keys are readers (no recipient hints). Default true for owner-bound items. */
   anonymous?: boolean;
   chainId?: string;
+  /**
+   * QoreSeal's mode: "hybrid" (ML-KEM-1024 and X25519, the default; every reader needs a card's X25519 key) or
+   * "mlkem" (ML-KEM-1024 alone, to the key an address registered on QoreChain, for a reader with no card: W7.3).
+   */
+  mode?: "hybrid" | "mlkem";
 }
 
 export interface Sealed {
@@ -43,6 +48,7 @@ export function sealItem(o: SealOptions): Sealed {
       recipients: o.readers,
       plaintext: o.plaintext,
       anonymous: o.anonymous ?? true,
+      mode: o.mode ?? "hybrid",
       ...(o.context === undefined ? {} : { aad: utf8(o.context) }),
     });
     return { envelope, hash: sha256Hex(envelope), readers: o.readers.length };
@@ -135,10 +141,15 @@ function isAnonymous(envelope: Uint8Array): boolean {
 }
 
 /** Header facts anyone can read from an envelope: size and reader count. Used by the content-blind server too. */
-export function envelopeFacts(envelope: Uint8Array): { readers: number; anonymous: boolean; size: number } {
+export function envelopeFacts(envelope: Uint8Array): {
+  readers: number;
+  anonymous: boolean;
+  size: number;
+  mode: "hybrid" | "mlkem";
+} {
   try {
     const p = parseEnvelope(envelope);
-    return { readers: p.entries.length, anonymous: p.anonymous, size: envelope.length };
+    return { readers: p.entries.length, anonymous: p.anonymous, size: envelope.length, mode: p.mode };
   } catch (e) {
     throw new MizuhikiError("TAMPERED", "Not a sealed envelope.", { dataState: "nothing-changed", cause: e });
   }

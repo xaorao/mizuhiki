@@ -22,7 +22,14 @@ import {
 } from "@mizuhiki/core";
 import type { SendApi } from "./api";
 import { SendError, asSendError } from "./errors";
-import { CHAIN, resolveRecipient, type ChainReads, type Recipient } from "./resolve";
+import {
+  CHAIN,
+  parseRecipientAddress,
+  resolveAddress,
+  resolveRecipient,
+  type ChainReads,
+  type Recipient,
+} from "./resolve";
 
 const MB = 1024 * 1024;
 /** The longest text one message may hold (the app's message box). */
@@ -87,8 +94,10 @@ export interface Receipt {
   expiresAt: string;
   /** How the owner's keys were read: how many QoreChain nodes agreed, at which block. */
   keysChecked: { nodes: 1 | 2; block: number };
-  /** The version of the owner's signed page the readers came from. */
+  /** The version of the owner's signed page the readers came from (0 for an address given directly). */
   pageVersion: number;
+  /** "hybrid": ML-KEM-1024 and X25519; "mlkem": ML-KEM-1024 alone, to an address's registered key (W7.3). */
+  mode: "hybrid" | "mlkem";
 }
 
 /** The receipt's line for how the keys were checked (the app's wording). */
@@ -112,12 +121,12 @@ export function checkInput(
     problems.push(`The message is longer than ${MAX_TEXT_CHARS.toLocaleString("en-US")} characters.`);
   if ((input.contact ?? "").length > MAX_CONTACT_CHARS)
     problems.push(`The contact line is longer than ${String(MAX_CONTACT_CHARS)} characters.`);
-  if (files.length > 0 && !to.limits.allowFiles) problems.push(`@${to.name} does not take files on their page.`);
+  const who = to.name ? `@${to.name}` : "this address";
+  if (files.length > 0 && !to.limits.allowFiles) problems.push(`${who} does not take files on their page.`);
   const max = to.limits.maxFileMB * MB;
   for (const f of files) {
     const size = f.source instanceof Uint8Array ? f.source.length : f.source.size;
-    if (size > max)
-      problems.push(`“${f.name}” is larger than the ${String(to.limits.maxFileMB)} MB @${to.name} accepts.`);
+    if (size > max) problems.push(`“${f.name}” is larger than the ${String(to.limits.maxFileMB)} MB ${who} accepts.`);
   }
   return problems;
 }
@@ -139,11 +148,15 @@ export async function sendSealed(args: SendArgs): Promise<Receipt> {
     step("keys", 0.05);
     let to = args.to;
     if (Date.now() - to.checkedAt > FRESH_MS) {
-      const again = await resolveRecipient(api, to.name, {
-        chain: args.chain ?? CHAIN,
-        ...(signal ? { signal } : {}),
-        ...(args.onOneNode ? { onOneNode: args.onOneNode } : {}),
-      });
+      const again = await (to.via === "address" ? resolveAddress : resolveRecipient)(
+        api,
+        to.via === "address" ? to.address : to.name,
+        {
+          chain: args.chain ?? CHAIN,
+          ...(signal ? { signal } : {}),
+          ...(args.onOneNode ? { onOneNode: args.onOneNode } : {}),
+        },
+      );
       if (again.address !== to.address)
         throw new SendError(
           "refused",
@@ -204,7 +217,8 @@ export async function sendSealed(args: SendArgs): Promise<Receipt> {
       sentAt: new Date().toISOString(),
     };
     // The owner's page is checked again for removed readers right now: a pass revoked a moment ago must not be sealed to.
-    const floorNow = await (args.chain ?? CHAIN).pageFloor(to.address);
+    // An address given directly has no page and no page readers.
+    const floorNow = to.via === "address" ? { version: 0 } : await (args.chain ?? CHAIN).pageFloor(to.address);
     if (to.pageVersion < floorNow.version)
       throw new SendError(
         "retry",
@@ -216,6 +230,7 @@ export async function sendSealed(args: SendArgs): Promise<Receipt> {
       readers: [to.owner, ...to.extraReaders],
       plaintext: utf8(JSON.stringify(payload)),
       anonymous: true,
+      mode: to.mode ?? "hybrid",
     });
 
     step("stamp", 0.84);
@@ -241,6 +256,7 @@ export async function sendSealed(args: SendArgs): Promise<Receipt> {
       expiresAt: r.expiresAt,
       keysChecked: { nodes: to.keyCheck.nodes, block: Number(to.keyCheck.height) },
       pageVersion: to.pageVersion,
+      mode: to.mode ?? "hybrid",
     };
   } catch (e) {
     throw asSendError(
@@ -258,10 +274,12 @@ export async function sendTo(
   input: Pick<SendArgs, "text" | "contact" | "files" | "onStep" | "signal" | "chain" | "onOneNode">,
 ): Promise<Receipt> {
   input.onStep?.("keys", 0.02);
-  const to = await resolveRecipient(api, name, {
+  const o = {
     ...(input.chain ? { chain: input.chain } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.onOneNode ? { onOneNode: input.onOneNode } : {}),
-  });
+  };
+  // An @name goes through its signed page; a qor1… or 0x… address straight to its keys on QoreChain (W7.3).
+  const to = parseRecipientAddress(name) ? await resolveAddress(api, name, o) : await resolveRecipient(api, name, o);
   return sendSealed({ api, to, ...input });
 }

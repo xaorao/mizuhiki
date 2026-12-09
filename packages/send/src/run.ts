@@ -8,7 +8,15 @@ import { basename, extname, resolve } from "node:path";
 import { fromUtf8 } from "@mizuhiki/core";
 import { DEFAULT_SITE, discoverApi, httpApi, normalizeBaseUrl, type SendApi } from "./api";
 import { SendError, asSendError, type SendErrorKind } from "./errors";
-import { CHAIN, parseName, resolveRecipient, type ChainReads, type Recipient } from "./resolve";
+import {
+  CHAIN,
+  parseName,
+  parseRecipientAddress,
+  resolveAddress,
+  resolveRecipient,
+  type ChainReads,
+  type Recipient,
+} from "./resolve";
 import { SEND_STEP_LABEL, keysCheckedLine, sendSealed, type SendFile, type SendStep } from "./send";
 import pkg from "../package.json" with { type: "json" };
 
@@ -38,15 +46,17 @@ export interface CliIo {
   chain?: ChainReads;
 }
 
-const HELP = `mizuhiki ${pkg.version}: seal a message or files to a Mizuhiki @name, from anywhere
+const HELP = `mizuhiki ${pkg.version}: seal a message or files to a Mizuhiki @name or any QoreChain address, from anywhere
 
 Usage
-  mizuhiki send @name [file ...] [--message text]
-  mizuhiki check @name
+  mizuhiki send <@name | qor1… | 0x…> [file ...] [--message text]
+  mizuhiki check <@name | qor1… | 0x…>
 
-  send   Check @name against QoreChain, seal what you give it on this machine, and drop it in their inbox.
+  send   Check the recipient against QoreChain, seal what you give it on this machine, and drop it in their inbox.
          A file is sent as a file. "-" reads standard input as the message text. Give a file, "-", --message, or all.
-  check  Run the same checks and say whether @name can be sent to. Nothing is sealed or sent.
+         An address with no Mizuhiki account is sealed to the ML-KEM-1024 key it registered on QoreChain alone;
+         its holder collects it at /open with a QoreChain wallet.
+  check  Run the same checks and say whether the recipient can be sent to. Nothing is sealed or sent.
 
 Options
   -m, --message <text>   A note to send with the files, or on its own
@@ -193,7 +203,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     const say = (line: string) => {
       if (!p.quiet) io.err(`${line}\n`);
     };
-    const name = parseName(p.name);
+    // An @name, or a qor1… / 0x… address (W7.3).
+    const address = parseRecipientAddress(p.name);
+    const name = address ? "" : parseName(p.name);
+    const who = address ?? `@${name}`;
 
     // What to send, read before anything is checked: a missing file should not cost two QoreChain reads.
     let text = p.message;
@@ -233,16 +246,21 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
         }
       : undefined;
 
-    say(`Checking @${name} on QoreChain...`);
-    const to: Recipient = await resolveRecipient(api, name, { chain, ...(onOneNode ? { onOneNode } : {}) });
-    say(`  @${to.name} is ${to.displayName}, ${to.address}`);
+    say(`Checking ${who} on QoreChain...`);
+    const ro = { chain, ...(onOneNode ? { onOneNode } : {}) };
+    const to: Recipient = address ? await resolveAddress(api, address, ro) : await resolveRecipient(api, name, ro);
+    if (to.via === "address")
+      say(
+        `  ${to.address}: ${to.mode === "mlkem" ? "no Mizuhiki card, so sealed to its ML-KEM-1024 key on QoreChain alone" : "its Mizuhiki card matches QoreChain"}`,
+      );
+    else say(`  @${to.name} is ${to.displayName}, ${to.address}`);
     say(`  keys checked: ${keysCheckedLine({ nodes: to.keyCheck.nodes, block: Number(to.keyCheck.height) })}`);
 
     if (p.command === "check") {
       io.out(
         p.json
-          ? `${JSON.stringify({ name: to.name, address: to.address, displayName: to.displayName, keysChecked: { nodes: to.keyCheck.nodes, block: Number(to.keyCheck.height) }, pageVersion: to.pageVersion, takesFiles: to.limits.allowFiles, maxFileMB: to.limits.maxFileMB }, null, 2)}\n`
-          : `@${to.name} can be sent to. Nothing was sealed or sent.\n`,
+          ? `${JSON.stringify({ name: to.name, address: to.address, displayName: to.displayName, keysChecked: { nodes: to.keyCheck.nodes, block: Number(to.keyCheck.height) }, pageVersion: to.pageVersion, takesFiles: to.limits.allowFiles, maxFileMB: to.limits.maxFileMB, mode: to.mode ?? "hybrid" }, null, 2)}\n`
+          : `${who} can be sent to. Nothing was sealed or sent.\n`,
       );
       return EXIT.ok;
     }
@@ -269,7 +287,10 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
     } else {
       io.out(
         [
-          `Sealed for ${receipt.to.displayName} (@${receipt.to.name}). Only they can open it.`,
+          receipt.to.name
+            ? `Sealed for ${receipt.to.displayName} (@${receipt.to.name}). Only they can open it.`
+            : `Sealed for ${receipt.to.address}. Only its key can open it.`,
+          `  sealed with   ${receipt.mode === "mlkem" ? "ML-KEM-1024 alone, to the key this address registered on QoreChain" : "ML-KEM-1024 and X25519"}`,
           `  envelope      ${receipt.hash}`,
           `  readers       ${String(receipt.readers)}`,
           `  files         ${String(receipt.files)}${receipt.files > 0 ? ` (${fmtBytes(receipt.bytes)} sealed)` : ""}`,

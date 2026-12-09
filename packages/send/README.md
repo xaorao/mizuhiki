@@ -27,6 +27,7 @@ It sends as an anonymous sender. Signing as yourself, replies to an anonymous se
 
 ```
 mizuhiki send @name [file ...] [--message text]    seal and send
+mizuhiki send qor1… [--message text]               seal to any QoreChain address (no card: its ML-KEM-1024 key alone)
 mizuhiki check @name                               run the checks, send nothing
 ```
 

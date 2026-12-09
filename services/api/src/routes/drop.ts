@@ -20,7 +20,7 @@ import {
 } from "@mizuhiki/core";
 import { blobs, cards, envelopes, pages, replyStatus } from "@mizuhiki/db";
 import type { Ctx } from "../server";
-import { pqKeyOf } from "../lib/chainreads";
+import { kemKeyOf, pqKeyOf } from "../lib/chainreads";
 import { sha256Hex } from "../lib/blobstore";
 import { formNotifies, formRefusal } from "./forms";
 import { fileDropCheck } from "./filerequests";
@@ -135,20 +135,29 @@ export const dropRoutes =
             "A status link can only go with a message, uploaded files or a form answer. Nothing was stored.",
             "nothing-stored",
           );
-        // A recipient needs a Mizuhiki account: a published page, or at least a signed
-        // recipient card (people who only reply or receive forwards may have no page).
+        // A Mizuhiki account (a published page, or at least a signed recipient card: people who only reply or receive
+        // forwards may have no page), or any QoreChain address with both post-quantum keys on chain (W7.3): the sender
+        // seals to its ML-KEM-1024 key alone, and the holder collects it at /open.
         const [page] = await ctx.db.select({ address: pages.address }).from(pages).where(eq(pages.address, address));
         const [card] = page
           ? [page]
           : await ctx.db.select({ address: cards.address }).from(cards).where(eq(cards.address, address));
-        if (!card)
-          return fail(
-            reply,
-            404,
-            "NO_ACCOUNT",
-            "This person does not have a Mizuhiki account. Nothing was stored.",
-            "nothing-stored",
-          );
+        let bare = false;
+        if (!card) {
+          const [pq, kem] = await Promise.all([
+            pqKeyOf(address).catch(() => null),
+            kemKeyOf(address).catch(() => null),
+          ]);
+          if (!pq?.registered || !pq.possessionProven || !kem?.registered)
+            return fail(
+              reply,
+              404,
+              "NO_ACCOUNT",
+              "This address has no Mizuhiki account and no sealing key on QoreChain. Nothing was stored.",
+              "nothing-stored",
+            );
+          bare = true;
+        }
 
         let bytes: Uint8Array;
         let facts: ReturnType<typeof envelopeFacts>;
@@ -159,6 +168,23 @@ export const dropRoutes =
         } catch {
           return fail(reply, 400, "NOT_SEALED", "That is not a sealed envelope. Nothing was stored.", "nothing-stored");
         }
+        // An address with no card has no X25519 key to seal to: only an ML-KEM-only envelope can be for it.
+        if (bare && facts.mode !== "mlkem")
+          return fail(
+            reply,
+            400,
+            "NOT_SEALED",
+            "An address with no Mizuhiki account takes only items sealed to its ML-KEM-1024 key. Nothing was stored.",
+            "nothing-stored",
+          );
+        if (bare && b.data.kind !== "message")
+          return fail(
+            reply,
+            400,
+            "BAD_REQUEST",
+            "An address with no Mizuhiki account takes messages only. Nothing was stored.",
+            "nothing-stored",
+          );
         const hash = sha256Hex(bytes);
         if (!checkPow(b.data.pow, address, hash, ctx.cfg.POW_BITS)) {
           return fail(

@@ -152,6 +152,13 @@ export function chainFor(o: Owner): FakeChain {
         );
       }
     },
+    // Any address (W7.3): its card when it has one, else its ML-KEM-1024 key alone; refused without keys.
+    addressRecipient: async (address, card) => {
+      if (card) return { ...(await c.resolveOwner(address, card)), mode: "hybrid" as const };
+      if (address !== o.address || !c.registered)
+        throw new ChainError("REFUSED", "This address has no post-quantum key on QoreChain yet. Nothing was sent.");
+      return { recipient: { mlkemPublicKey: o.acct.seal.mlkemPublicKey }, mode: "mlkem" as const, check: c.check };
+    },
   };
   return c;
 }

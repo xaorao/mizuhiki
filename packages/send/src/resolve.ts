@@ -9,7 +9,8 @@
  *  5. the readers the owner's page adds (an accountant's pass) come from that same checked page.
  * Nothing the server says decides who a message is sealed to: each of its answers is compared with the chain's.
  */
-import { pageFloor, resolveOwnerChecked, setOneNodeConsent, type NodeCheck } from "@mizuhiki/chain";
+import { addressRecipient, pageFloor, resolveOwnerChecked, setOneNodeConsent, type NodeCheck } from "@mizuhiki/chain";
+import { parseAddress } from "@qorechain/qoresign";
 import {
   nameProblem,
   passReaders,
@@ -28,12 +29,18 @@ export interface ChainReads extends PageChainReads {
   pageFloor(owner: string): Promise<{ version: number }>;
   /** The owner as a sealing recipient, from the card and both nodes' keys, and how they were checked. */
   resolveOwner(address: string, card: RecipientCard): Promise<{ recipient: SealRecipient; check: NodeCheck }>;
+  /** Any QoreChain address as a recipient (W7.3): its card if it has one, else its ML-KEM-1024 key alone. */
+  addressRecipient(
+    address: string,
+    card: RecipientCard | null,
+  ): Promise<{ recipient: SealRecipient; mode: "hybrid" | "mlkem"; check: NodeCheck }>;
 }
 
 export const CHAIN: ChainReads = {
   ...CHAIN_READS,
   pageFloor: (owner) => pageFloor(owner),
   resolveOwner: (address, card) => resolveOwnerChecked(address, card),
+  addressRecipient: (address, card) => addressRecipient(address, card),
 };
 
 type MessageBlock = Extract<Block, { type: "message" }>;
@@ -55,6 +62,59 @@ export interface Recipient {
   limits: { allowFiles: boolean; maxFileMB: number; greeting: string };
   /** When this was checked (ms since 1970, this machine's clock). */
   checkedAt: number;
+  /**
+   * "page": an @name's page owner, checked through their signed page. "address": a QoreChain address given directly
+   * (W7.3), with no page to check: sealed to its card, or with no card to its ML-KEM-1024 key alone (`mode`).
+   */
+  via?: "page" | "address";
+  mode?: "hybrid" | "mlkem";
+}
+
+/** A `qor1…` or `0x…` QoreChain address, or null if `raw` is not one. */
+export function parseRecipientAddress(raw: string): string | null {
+  const t = raw.trim();
+  if (!/^(qor1|0x)/i.test(t)) return null;
+  try {
+    return parseAddress(/^0x/i.test(t) ? t : t.toLowerCase()).bech32;
+  } catch {
+    throw new SendError("usage", `“${t}” is not a QoreChain address. Nothing was sent.`);
+  }
+}
+
+/**
+ * A QoreChain address as a recipient (W7.3): read on both nodes, its card used only when it is the one the account
+ * recorded on the registry, else sealed to the ML-KEM-1024 key the address registered. No page, so no page readers.
+ */
+export async function resolveAddress(api: SendApi, rawAddress: string, opts: ResolveOptions = {}): Promise<Recipient> {
+  const address = parseRecipientAddress(rawAddress);
+  if (!address) throw new SendError("usage", `“${rawAddress}” is not a QoreChain address. Nothing was sent.`);
+  const chain = opts.chain ?? CHAIN;
+  if (opts.onOneNode) setOneNodeConsent(opts.onOneNode);
+  try {
+    let card: RecipientCard | null = null;
+    try {
+      card = (await api.get<{ card: RecipientCard }>(`/cards/${address}`, opts.signal ? { signal: opts.signal } : {}))
+        .card;
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 404)) throw e;
+    }
+    const r = await chain.addressRecipient(address, card);
+    return {
+      name: "",
+      address,
+      displayName: `${address.slice(0, 10)}…${address.slice(-6)}`,
+      owner: r.recipient,
+      extraReaders: [],
+      keyCheck: r.check,
+      pageVersion: 0,
+      limits: { allowFiles: true, maxFileMB: 2048, greeting: "" },
+      checkedAt: Date.now(),
+      via: "address",
+      mode: r.mode,
+    };
+  } catch (e) {
+    throw asSendError(e, "This address could not be checked on QoreChain. Nothing was sent.");
+  }
 }
 
 export interface ResolveOptions {

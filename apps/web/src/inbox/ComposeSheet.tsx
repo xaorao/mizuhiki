@@ -1,9 +1,10 @@
 "use client";
 /**
- * Reply sealed, or forward to another Mizuhiki account (spec 5.8). Both are
- * signed with the owner's keys and sealed to the recipient and to the owner,
- * so the sent copy opens on any of the owner's devices. A forward re-seals the
- * file keys; the sealed pieces are reused, not uploaded again.
+ * Reply sealed, forward, or a new sealed message (spec 5.8). All are signed with the owner's keys and sealed to the
+ * recipient and to the owner, so the sent copy opens on any of the owner's devices. A forward re-seals the file keys;
+ * the sealed pieces are reused, not uploaded again. A forward or a new message may go to an @name or to any QoreChain
+ * address (W7.3): one with no Mizuhiki card gets it sealed to the ML-KEM-1024 key it registered on QoreChain, and
+ * collects it at /open with its wallet.
  */
 import { useState } from "react";
 import {
@@ -20,6 +21,7 @@ import {
   type SealStep,
 } from "@mizuhiki/ui";
 import { normalizeNameInput } from "@mizuhiki/core";
+import { parseAddress } from "@qorechain/qoresign";
 import type { Account } from "@/account/AccountProvider";
 import { SEND_STEP_LABEL, keyCheckLine, sendSealed, type SendResult, type SendStep } from "@/lib/send";
 import type { InboxRow, OpenedMessage } from "./model";
@@ -29,7 +31,10 @@ import { ownerOfName } from "@mizuhiki/chain";
 import { failureText } from "@/lib/failure";
 import { clipAtWord } from "@/lib/clipText";
 
-export type ComposeMode = { kind: "reply"; to: string; toLabel: string } | { kind: "forward" };
+export type ComposeMode = { kind: "reply"; to: string; toLabel: string } | { kind: "forward" } | { kind: "new" };
+
+/** A short form of an address for headings and receipts. */
+const shortAddress = (a: string) => `${a.slice(0, 10)}…${a.slice(-6)}`;
 
 export function ComposeSheet({
   mode,
@@ -40,7 +45,8 @@ export function ComposeSheet({
 }: {
   mode: ComposeMode;
   account: Account;
-  original: { row: InboxRow; opened: OpenedMessage | undefined; check: SenderCheck };
+  /** The message replied to or forwarded; none for a new message. */
+  original?: { row: InboxRow; opened: OpenedMessage | undefined; check: SenderCheck };
   onClose: () => void;
   onSent: () => void;
 }) {
@@ -54,11 +60,27 @@ export function ComposeSheet({
   const [failure, setFailure] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const resolveTarget = async (): Promise<{ address: string; label: string } | null> => {
-    if (mode.kind === "reply") return { address: mode.to, label: mode.toLabel };
-    const name = normalizeNameInput(toName);
+  const resolveTarget = async (): Promise<{ address: string; label: string; bare: boolean } | null> => {
+    if (mode.kind === "reply") return { address: mode.to, label: mode.toLabel, bare: false };
+    const raw = toName.trim();
+    // Any QoreChain address, as qor1… or 0x… (W7.3).
+    if (/^(qor1|0x)/i.test(raw)) {
+      let address: string;
+      try {
+        address = parseAddress(/^0x/i.test(raw) ? raw : raw.toLowerCase()).bech32;
+      } catch {
+        setToErr("That is not a QoreChain address. Check it and try again.");
+        return null;
+      }
+      if (address === account.owner.address) {
+        setToErr("That is you. Pick someone else.");
+        return null;
+      }
+      return { address, label: shortAddress(address), bare: true };
+    }
+    const name = normalizeNameInput(raw);
     if (!name) {
-      setToErr("Type the @name of a Mizuhiki account.");
+      setToErr("Type an @name, or a QoreChain address (qor1… or 0x…).");
       return null;
     }
     try {
@@ -72,7 +94,7 @@ export function ComposeSheet({
         setToErr("That is you. Pick someone else.");
         return null;
       }
-      return { address: owner, label: `@${name}` };
+      return { address: owner, label: `@${name}`, bare: false };
     } catch (e) {
       setToErr(failureText(e, "That name could not be checked. Nothing was sent."));
       return null;
@@ -82,8 +104,12 @@ export function ComposeSheet({
   const send = async () => {
     setToErr(null);
     setError(null);
-    if (mode.kind === "reply" && !text.trim()) {
-      setError("Write your reply first. Nothing has left your device.");
+    if (mode.kind !== "forward" && !text.trim()) {
+      setError(
+        mode.kind === "reply"
+          ? "Write your reply first. Nothing has left your device."
+          : "Write your message first. Nothing has left your device.",
+      );
       return;
     }
     const target = await resolveTarget();
@@ -92,27 +118,31 @@ export function ComposeSheet({
     setSteps(order.map((k) => ({ label: SEND_STEP_LABEL[k], state: "waiting" })));
     setProgress(0.02);
     setPhase("sealing");
-    const { row, opened, check } = original;
+    const row = original?.row;
+    const opened = original?.opened;
+    const check = original?.check;
     try {
       const r = await sendSealed({
-        to: { address: target.address, card: null },
+        to: { address: target.address, card: null, bare: target.bare },
         kind: mode.kind === "reply" ? "reply" : "message",
-        ref: mode.kind === "reply" && row.envelope ? `re:${row.envelope}` : undefined,
-        text: mode.kind === "reply" ? text : (opened?.text ?? ""),
-        contact: mode.kind === "reply" ? "" : (opened?.contact ?? ""),
+        ref: mode.kind === "reply" && row?.envelope ? `re:${row.envelope}` : undefined,
+        text: mode.kind === "forward" ? (opened?.text ?? "") : text,
+        contact: mode.kind === "forward" ? (opened?.contact ?? "") : "",
         files: [],
         sealedFiles: mode.kind === "forward" ? opened?.files : undefined,
         extra:
           mode.kind === "reply"
             ? {
-                ...(row.envelope ? { inReplyTo: row.envelope } : {}),
+                ...(row?.envelope ? { inReplyTo: row.envelope } : {}),
                 ...(opened?.text ? { quote: clipAtWord(opened.text, 280) } : {}),
               }
-            : {
-                forwardedBy: account.owner.address,
-                originalFrom: row.sender && check === "verified" ? row.sender.address : "anonymous",
-                ...(text.trim() ? { forwardNote: text.trim() } : {}),
-              },
+            : mode.kind === "forward"
+              ? {
+                  forwardedBy: account.owner.address,
+                  originalFrom: row?.sender && check === "verified" ? row.sender.address : "anonymous",
+                  ...(text.trim() ? { forwardNote: text.trim() } : {}),
+                }
+              : {},
         maxFileBytes: 2 * 1024 * 1024 * 1024,
         signer: account,
         onStep: (k, p) => {
@@ -137,7 +167,12 @@ export function ComposeSheet({
     }
   };
 
-  const title = mode.kind === "reply" ? `Reply to ${mode.toLabel}` : "Forward sealed";
+  const title =
+    mode.kind === "reply"
+      ? `Reply to ${mode.toLabel}`
+      : mode.kind === "forward"
+        ? "Forward sealed"
+        : "New sealed message";
   return (
     <Sheet
       open
@@ -153,47 +188,59 @@ export function ComposeSheet({
             void send();
           }}
         >
-          {mode.kind === "forward" ? (
+          {mode.kind !== "reply" ? (
             <TextField
-              label="Forward to"
-              prefix="@"
+              label={mode.kind === "forward" ? "Forward to" : "To"}
               value={toName}
               onChange={(e) => {
                 setToName(e.target.value);
                 setToErr(null);
               }}
               error={toErr ?? undefined}
-              hint="Their Mizuhiki name. It is re-sealed to their key; files come along."
+              hint={
+                mode.kind === "forward"
+                  ? "An @name, or any QoreChain address (qor1… or 0x…). It is re-sealed to their key; files come along."
+                  : "An @name, or any QoreChain address (qor1… or 0x…) with its keys on QoreChain."
+              }
+              placeholder="@name or qor1…"
+              autoComplete="off"
+              spellCheck={false}
               autoFocus
             />
           ) : (
             <Readers readers={[{ label: mode.toLabel }, { label: "you" }]} />
           )}
-          {original.opened?.text && mode.kind !== "forward" ? (
+          {original?.opened?.text && mode.kind === "reply" ? (
             <blockquote className={s.quote}>{clipAtWord(original.opened.text, 280)}</blockquote>
           ) : null}
           <TextArea
-            label={mode.kind === "forward" ? "Add a note (optional)" : "Your reply"}
+            label={mode.kind === "forward" ? "Add a note (optional)" : mode.kind === "reply" ? "Your reply" : "Message"}
             value={text}
             onChange={(e) => setText(e.target.value)}
             maxLength={20000}
-            autoFocus={mode.kind !== "forward"}
+            autoFocus={mode.kind === "reply"}
           />
           {error ? <Oops title="Nothing to seal yet">{error}</Oops> : null}
           <p className={s.signedNote}>Signed with your post-quantum key, so they can check it came from you.</p>
           <Button type="submit" variant="cord" size="lg" full icon="lock">
-            {mode.kind === "forward" ? "Seal and forward" : "Seal and reply"}
+            {mode.kind === "forward" ? "Seal and forward" : mode.kind === "reply" ? "Seal and reply" : "Seal and send"}
           </Button>
         </form>
       ) : null}
       {phase === "sealing" ? <SealMoment steps={steps} progress={progress} /> : null}
       {phase === "done" && result ? (
         <SealDone
-          headline={`Sealed for ${result.label} and you.`}
+          headline={
+            result.r.mode === "mlkem"
+              ? `Sealed for ${result.label} and you. They collect it at ${typeof window === "undefined" ? "" : window.location.host}/open with their wallet.`
+              : `Sealed for ${result.label} and you.`
+          }
           onDone={onClose}
           receipt={
             <Receipt
-              title={mode.kind === "forward" ? "Forward sealed" : "Reply sealed"}
+              title={
+                mode.kind === "forward" ? "Forward sealed" : mode.kind === "reply" ? "Reply sealed" : "Message sealed"
+              }
               when={new Date().toLocaleString("en-GB", {
                 day: "numeric",
                 month: "short",
@@ -205,6 +252,13 @@ export function ComposeSheet({
                 { term: "To", value: result.label },
                 { term: "Readers", value: `${result.label} and you` },
                 { term: "Sender", value: "Signed with your key" },
+                {
+                  term: "Sealed with",
+                  value:
+                    result.r.mode === "mlkem"
+                      ? "ML-KEM-1024 alone, to the key this address registered on QoreChain"
+                      : "ML-KEM-1024 and X25519, to their Mizuhiki card",
+                },
                 ...((c) => (c ? [{ term: "Keys checked", value: c }] : []))(keyCheckLine(result.r.keyCheck)),
                 { term: "On chain", value: "Nothing" },
               ]}

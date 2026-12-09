@@ -481,6 +481,41 @@
   display: grid;
   gap: 14px;
 }
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.filePick {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 14px;
+}
+.filePick input {
+  font: inherit;
+  font-weight: 400;
+  padding: 10px;
+  border: 2px dashed var(--ink-subtle);
+  border-radius: var(--radius-md, 14px);
+  background: var(--paper, #fff);
+}
+.openedFile {
+  display: grid;
+  gap: 8px;
+}
+.openedFile pre {
+  margin: 0;
+  padding: 12px 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  max-height: 260px;
+  overflow: auto;
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-md, 14px);
+  background: var(--paper, #fff);
+}
 .signedNote {
   font-size: 13px;
   color: var(--ink-muted);

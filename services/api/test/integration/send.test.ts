@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { signSiwq } from "@qorechain/qoresign";
+import { signRecipientCard } from "@qorechain/qoreseal";
+import { NETWORK } from "@mizuhiki/chain";
 import {
   DEFAULT_THEME,
   Purpose,
@@ -241,7 +243,22 @@ describe("a server that lies is refused by the chain's answers, with nothing sto
   it("serves a card for another account's sealing key", async () => {
     await refuses(
       lyingApi((p, b) => (p.startsWith("/pages/") ? { ...b, card: stranger.card } : b)),
-      /sealing key does not match the key on QoreChain/,
+      // Caught first by the card hash the owner recorded on the registry (W7.3), before the keys are compared.
+      /not the one this account recorded on QoreChain/,
+    );
+  });
+
+  it("serves an older card of the owner's own, validly signed but not the one recorded on the registry (W7.3)", async () => {
+    const older = signRecipientCard({
+      chainId: NETWORK.chainId,
+      address: owner.address,
+      keys: owner.seal,
+      classicalKey: owner.classical,
+      pqKey: owner.pq,
+    });
+    await refuses(
+      lyingApi((p, b) => (p.startsWith("/pages/") ? { ...b, card: older } : b)),
+      /not the one this account recorded on QoreChain/,
     );
   });
 

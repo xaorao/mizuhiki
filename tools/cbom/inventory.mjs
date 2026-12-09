@@ -123,6 +123,11 @@ export const algorithms = [
         "Sign In With QoreChain: the account proves itself with a hybrid signature over a one-time server challenge",
       ),
       use(
+        "services/api/src/lib/auth.ts",
+        /\bverifyMessage\(/,
+        "a wallet's sign-in at /open: QoreSign message-signing-v1 (QoreX signArbitrary), its ML-DSA-87 half checked against the key registered on chain (ARCHITECTURE 8s, W7.3)",
+      ),
+      use(
         "packages/core/src/account.ts",
         /\bderiveCanonicalPqKey\(/,
         "the account's canonical ML-DSA-87 key, derived from the recovery phrase and the address (QoreSign)",
@@ -629,6 +634,11 @@ export const algorithms = [
         ],
         /\b(signSiwq|verifySiwq)\(/,
         "the classical half of the Sign In With QoreChain signature",
+      ),
+      use(
+        "services/api/src/lib/auth.ts",
+        /\bverifyMessage\(/,
+        "the classical (ADR-36) half of a wallet's message signature at /open (W7.3)",
       ),
       use(
         "tests/testnet/src/stolen-key.ts",

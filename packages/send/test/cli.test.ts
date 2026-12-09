@@ -251,11 +251,32 @@ describe("exit codes and what is said when it does not send", () => {
 });
 
 describe("help", () => {
+  it("checks and sends to a QoreChain address with no card: sealed to its ML-KEM-1024 key alone (W7.3)", async () => {
+    const w = setup();
+    w.api.cards.clear();
+    const check = await cli(["check", w.owner.address], w);
+    expect(check.code, check.err).toBe(EXIT.ok);
+    expect(check.out).toContain(`${w.owner.address} can be sent to.`);
+    expect(check.err).toContain("sealed to its ML-KEM-1024 key on QoreChain alone");
+    const sent = await cli(["send", w.owner.address, "--message", "To your key alone."], w);
+    expect(sent.code, sent.err).toBe(EXIT.ok);
+    expect(sent.out).toContain("ML-KEM-1024 alone, to the key this address registered on QoreChain");
+    const [hash] = [...w.api.envelopes.keys()];
+    const env = w.api.envelopes.get(hash ?? "") ?? new Uint8Array();
+    expect(
+      JSON.parse(fromUtf8(openItem({ purpose: Purpose.message, envelope: env, keys: w.owner.acct.seal }))),
+    ).toMatchObject({
+      text: "To your key alone.",
+    });
+    expect((await cli(["send", "qor1nope", "--message", "x"], w)).code).toBe(EXIT.usage);
+  });
+
   it("shows usage, the options and every exit code", async () => {
     const r = await cli(["--help"]);
     expect(r.code).toBe(EXIT.ok);
     for (const s of [
-      "mizuhiki send @name",
+      "mizuhiki send <@name | qor1… | 0x…>",
+      "ML-KEM-1024 key it registered on QoreChain alone",
       "--message",
       "--allow-one-node",
       "--json",

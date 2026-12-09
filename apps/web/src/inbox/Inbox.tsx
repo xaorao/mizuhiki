@@ -6,13 +6,27 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Chip, EmptyState, Icon, Oops, Skeleton, Tabs, TextField, TypeChip, type Tone, Kicker } from "@mizuhiki/ui";
+import {
+  Button,
+  Chip,
+  EmptyState,
+  Icon,
+  Oops,
+  Skeleton,
+  Tabs,
+  TextField,
+  TypeChip,
+  type Tone,
+  Kicker,
+} from "@mizuhiki/ui";
 import { denomByBase, fromBaseUnits } from "@mizuhiki/chain";
 import { useAccount } from "@/account/AccountProvider";
 import { useOwner } from "@/owner/OwnerProvider";
 import { TYPE_LABEL, searchText, type InboxRow, type Opened } from "./model";
 import { useInbox, type Box } from "./useInbox";
 import { Detail } from "./Detail";
+import { ComposeSheet } from "./ComposeSheet";
+import { OpenSealedSheet } from "./OpenSealedSheet";
 import s from "./inbox.module.css";
 
 type Filter = "all" | "unread" | "messages" | "files" | "payments";
@@ -118,6 +132,7 @@ export function Inbox() {
     });
   }, [rows, ib.opened, ib.box, filter, q]);
   const selected = rows.find((r) => r.id === sel) ?? null;
+  const [sheet, setSheet] = useState<"new" | "open" | null>(null);
   const sealedCount = rows.filter((r) => r.envelope && !ib.opened[r.envelope]).length;
 
   const choose = (r: InboxRow) => {
@@ -171,6 +186,14 @@ export function Inbox() {
           ]}
         />
         <div className={s.tools}>
+          <div className={s.actions}>
+            <Button variant="cord" size="sm" icon="send" onClick={() => setSheet("new")}>
+              New sealed message
+            </Button>
+            <Button variant="line" size="sm" icon="key" onClick={() => setSheet("open")}>
+              Open a sealed file
+            </Button>
+          </div>
           <TextField
             label="Search"
             hideLabel
@@ -293,6 +316,15 @@ export function Inbox() {
           </div>
         )}
       </section>
+      {sheet === "new" ? (
+        <ComposeSheet
+          mode={{ kind: "new" }}
+          account={account}
+          onClose={() => setSheet(null)}
+          onSent={() => void ib.loadSent()}
+        />
+      ) : null}
+      {sheet === "open" ? <OpenSealedSheet account={account} onClose={() => setSheet(null)} /> : null}
     </div>
   );
 }

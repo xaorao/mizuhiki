@@ -24,7 +24,7 @@ import {
   type RecipientCard,
   type ReplyAddress,
 } from "@mizuhiki/core";
-import { resolveOwnerChecked, type NodeCheck } from "@mizuhiki/chain";
+import { addressRecipient, resolveOwnerChecked, type NodeCheck } from "@mizuhiki/chain";
 import type { Account } from "@/account/AccountProvider";
 import { api, ApiFailure } from "@/lib/api";
 import { passRecipients } from "@/lib/passKeys";
@@ -82,6 +82,11 @@ export interface SendResult {
   keyCheck?: NodeCheck;
   /** For a message sent with a status link: whether the server set the status up. */
   status?: boolean;
+  /**
+   * How it was sealed: "hybrid" (ML-KEM-1024 and X25519, to a Mizuhiki card) or "mlkem" (ML-KEM-1024 alone, to the key
+   * an address with no card registered on QoreChain: W7.3).
+   */
+  mode: "hybrid" | "mlkem";
 }
 
 /** The receipt's line for how the keys were checked. */
@@ -116,8 +121,19 @@ export async function cardOf(address: string): Promise<RecipientCard> {
   }
 }
 
+/** A recipient's card if our server has one; null when it has none (any other failure is thrown). */
+export async function cardOrNull(address: string): Promise<RecipientCard | null> {
+  try {
+    return (await api.get<{ card: RecipientCard }>(`/cards/${address}`)).card;
+  } catch (e) {
+    if (e instanceof ApiFailure && e.status === 404) return null;
+    throw e;
+  }
+}
+
 export async function sendSealed(args: {
-  to: { address: string; card: RecipientCard | null };
+  /** `bare`: the recipient may be any QoreChain address, with or without a Mizuhiki account (W7.3). */
+  to: { address: string; card: RecipientCard | null; bare?: boolean };
   kind?: "message" | "reply" | "invoice" | "filedrop";
   ref?: string | undefined;
   text: string;
@@ -160,8 +176,17 @@ export async function sendSealed(args: {
         "nothing",
       );
     args.onStep("keys", 0.05);
-    const card = to.card ?? (await cardOf(to.address));
-    const { recipient, check: keyCheck } = await resolveOwnerChecked(to.address, card);
+    // A Mizuhiki account: its card, checked against both keys and the registry. With `bare`, any QoreChain address:
+    // its card if our server has one, else its ML-KEM-1024 key alone, read on both nodes (W7.3).
+    const {
+      recipient,
+      check: keyCheck,
+      mode,
+    } = to.card
+      ? { ...(await resolveOwnerChecked(to.address, to.card)), mode: "hybrid" as const }
+      : to.bare
+        ? await addressRecipient(to.address, await cardOrNull(to.address))
+        : { ...(await resolveOwnerChecked(to.address, await cardOf(to.address))), mode: "hybrid" as const };
     signal?.throwIfAborted();
 
     const cfg = await api.get<{ powBits: number; chunkBytes: number; maxChunks: number }>("/drop/config");
@@ -217,6 +242,7 @@ export async function sendSealed(args: {
       readers,
       plaintext: utf8(JSON.stringify(payload)),
       anonymous: true,
+      mode,
     });
 
     let sender: ReturnType<typeof signRecord<{ envelope: string; to: string; at: string }>> | undefined;
@@ -264,6 +290,7 @@ export async function sendSealed(args: {
       ...(r.late ? { late: true } : {}),
       ...(args.extra?.replyTo ? { status: r.status === true } : {}),
       keyCheck,
+      mode,
     };
   } catch (e) {
     return fail(e, "This browser could not seal it. Reload and try again.");

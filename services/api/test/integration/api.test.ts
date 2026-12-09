@@ -11,7 +11,9 @@ import { generateSealKeys, recipientOf, signRecipientCard } from "@qorechain/qor
 import {
   DEFAULT_THEME,
   Purpose,
+  deriveAccount,
   newId,
+  newPhrase,
   sealItem,
   signRecord,
   solvePow,
@@ -413,10 +415,18 @@ describe("drop and inbox", () => {
     const base = { envelope: toBase64Url(ok.envelope), kind: "message", chunks: [], pow };
     const bad = await drop("not-an-address", base);
     expect(bad.statusCode).toBe(400);
-    const none = await drop(stranger.address, { ...base, pow: solvePow(stranger.address, ok.hash, b) });
+    // An address with no Mizuhiki account and no sealing key on chain: nothing can be for it.
+    const nobody = deriveAccount(newPhrase()).address.bech32;
+    const none = await drop(nobody, { ...base, pow: solvePow(nobody, ok.hash, b) });
     expect(none.statusCode).toBe(404);
     expect(none.json<{ error: { code: string; dataState: string } }>().error).toMatchObject({
       code: "NO_ACCOUNT",
+      dataState: "nothing-stored",
+    });
+    // An address with both keys on chain but no card (W7.3) takes only an envelope sealed to its ML-KEM key alone.
+    const hybridToBare = await drop(stranger.address, { ...base, pow: solvePow(stranger.address, ok.hash, b) });
+    expect(hybridToBare.json<{ error: { code: string; dataState: string } }>().error).toMatchObject({
+      code: "NOT_SEALED",
       dataState: "nothing-stored",
     });
     const junk = new Uint8Array(400).fill(7);
