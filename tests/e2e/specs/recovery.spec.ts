@@ -75,7 +75,7 @@ interface Mine {
  * A contact's browser answers the open request from the given owner, after comparing words: a test run's piece goes at
  * once; a real recovery is approved on QoreChain, and the piece waits for the contract's release.
  */
-async function help(page: Page, expectWords: string, how: "send" | "approve" = "send") {
+async function help(page: Page, expectWords: string, how: "send" | "approve" = "send", shot?: string) {
   await page.reload();
   await page.getByLabel("Device passphrase").fill(PASS);
   await page.getByRole("button", { name: "Unlock" }).click();
@@ -91,6 +91,10 @@ async function help(page: Page, expectWords: string, how: "send" | "approve" = "
   await expect(sheet.getByText(/Your approval is recorded on QoreChain/)).toBeVisible();
   await sheet.getByRole("button", { name: "They match, approve" }).click();
   await expect(page.getByText(/Your approval is on QoreChain/)).toBeVisible({ timeout: 120_000 });
+  // The request now shows the approval, and no button to approve again.
+  await expect(page.getByText("You approved · piece goes after the wait")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("button", { name: `Help @${OWNER}` })).toHaveCount(0);
+  if (shot) await page.screenshot({ path: shot, fullPage: true });
 }
 
 test("spare key: sheet with re-auth, contacts with safety words, pieces, test run, real recovery on a new device after the wait, a stranger's recovery cancelled, offline reader", async ({
@@ -308,7 +312,8 @@ test("spare key: sheet with re-auth, contacts with safety words, pieces, test ru
   await n.getByRole("button", { name: "Start recovery" }).click();
   const newWords = await wordsIn(n, "Words for your contacts");
   await n.screenshot({ path: info.outputPath("06-new-device.png"), fullPage: true });
-  for (const page of contactPages) await help(page, newWords, "approve");
+  for (const [i, page] of contactPages.entries())
+    await help(page, newWords, "approve", info.outputPath(`06b-contact-${i + 1}-approved.png`));
   const mid = (await call<Mine>("/owner/recovery", { token: ownerToken })).requests.find(
     (r) => !r.test && r.status === "waiting",
   );

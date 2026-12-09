@@ -74,7 +74,7 @@
   margin: 0;
   line-height: 1.5;
 }
-.alarmRow > button {
+.alarmRow > * {
   justify-self: start;
 }
 .words {

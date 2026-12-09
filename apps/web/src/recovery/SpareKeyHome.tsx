@@ -155,7 +155,8 @@ export function SpareKeyHome() {
   };
   const waiting =
     (helping?.owners.filter((o) => o.status === "invited").length ?? 0) +
-    (helping?.requests.filter((r) => !r.answeredByMe).length ?? 0);
+    // Requests that still need this person: approved ones wait on the contract, and the piece then goes by itself.
+    (helping?.requests.filter((r) => !r.answeredByMe && !(r.attemptId && r.approvedByMe)).length ?? 0);
 
   return (
     <div className={p.page}>
