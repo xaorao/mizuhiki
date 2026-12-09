@@ -134,6 +134,10 @@ export function Design() {
   if (!d || !look)
     return (
       <div className={s.wrap}>
+        {/* The screen's heading is there from the first paint, for screen readers and the page outline. */}
+        <header className={s.top}>
+          <h1>Design</h1>
+        </header>
         {o.loadError ? (
           <Oops
             title="Your page did not open"

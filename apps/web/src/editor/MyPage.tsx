@@ -147,6 +147,10 @@ export function MyPage() {
     return (
       <div className={s.page}>
         <div className={s.main}>
+          {/* The screen's heading is there from the first paint, for screen readers and the page outline. */}
+          <header className={s.topbar}>
+            <h1>My page</h1>
+          </header>
           {o.loadError ? (
             <Oops
               title="Your page did not open"

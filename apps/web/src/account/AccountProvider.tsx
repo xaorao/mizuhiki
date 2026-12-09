@@ -292,7 +292,10 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const takeOver = useCallback(() => {
-    void holdTabLock(true).granted.then(async () => {
+    const hold = holdTabLock(true);
+    // This tab holds the lock now: opening the account here waits on this grant, not the one refused earlier.
+    grantedRef.current = hold.granted;
+    void hold.granted.then(async () => {
       const raw = await idb.get<string>(VAULT_KEY).catch(() => undefined);
       const v = raw ? parseVault(raw) : undefined;
       setVault(v);
