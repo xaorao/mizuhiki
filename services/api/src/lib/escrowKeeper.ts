@@ -24,7 +24,12 @@ export function dueAction(row: EscrowDepositRow, nowSeconds: bigint): "release" 
 }
 
 /** One pass: refresh the open entries not read for a while, and settle the ones that are due. */
-export async function keepEscrow(db: Db, relayUrl: string | null, log: KeeperLog): Promise<number> {
+export async function keepEscrow(
+  db: Db,
+  relayUrl: string | null,
+  keeperToken: string,
+  log: KeeperLog,
+): Promise<number> {
   let settled = 0;
   for (const stale of await openDeposits(db, 2 * 60_000)) {
     const row = await refreshDeposit(db, stale);
@@ -33,7 +38,7 @@ export async function keepEscrow(db: Db, relayUrl: string | null, log: KeeperLog
     const data = encodeFunctionData({ abi: shopEscrowAbi, functionName: action, args: [row.entryId as Hex] });
     const res = await fetch(relayUrl, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-mzk-keeper": keeperToken },
       body: JSON.stringify({ to: CONTRACTS.shopEscrow, data }),
       signal: AbortSignal.timeout(90_000),
     }).catch(() => null);

@@ -43,9 +43,9 @@ let keeping = false;
 const keeper = setInterval(() => {
   if (keeping) return;
   keeping = true;
-  keepEscrow(ctx.db, relayUrl, app.log)
+  keepEscrow(ctx.db, relayUrl, ctx.keeperToken, app.log)
     .catch((e: unknown) => app.log.error(e, "escrow keeper failed"))
-    .then(() => keepRecovery(ctx.db, relayUrl, ctx.push, app.log))
+    .then(() => keepRecovery(ctx.db, relayUrl, ctx.keeperToken, ctx.push, app.log))
     .catch((e: unknown) => app.log.error(e, "recovery keeper failed"))
     .finally(() => (keeping = false));
 }, 3 * 60_000);

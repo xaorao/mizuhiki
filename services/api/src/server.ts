@@ -1,7 +1,7 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import cors from "@fastify/cors";
 import rateLimit from "@fastify/rate-limit";
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { sessionAddress } from "./lib/auth";
 import { isChainUnreachable } from "./lib/errors";
 import websocket from "@fastify/websocket";
@@ -40,6 +40,11 @@ export interface Ctx {
   blobs: BlobStore;
   events: EventHub;
   push: PushSender;
+  /**
+   * A secret made fresh by each process, so its own keepers (lib/escrowKeeper.ts, lib/recoveryKeeper.ts) can send their
+   * due contract calls through its relay without sharing an anonymous network's small daily allowance.
+   */
+  keeperToken: string;
 }
 
 export async function buildServer(
@@ -52,7 +57,14 @@ export async function buildServer(
   const events = deps.events ?? new EventHub();
   if (!deps.events) await events.start(cfg.DATABASE_URL);
   const push = deps.push ?? makePush(db, cfg);
-  const ctx: Ctx = { cfg, db, blobs: deps.blobs ?? new FsBlobStore(cfg.BLOB_DIR), events, push };
+  const ctx: Ctx = {
+    cfg,
+    db,
+    blobs: deps.blobs ?? new FsBlobStore(cfg.BLOB_DIR),
+    events,
+    push,
+    keeperToken: deps.keeperToken ?? randomBytes(32).toString("hex"),
+  };
   // Every dashboard event may also become a Web Push (only its kind, never content).
   events.onEvent((kind, owner) => {
     void push.fromEvent(kind, owner).catch(() => undefined);

@@ -30,17 +30,22 @@ import {
   mizuhikiRegistryAbi,
   accountInfo,
   crossVmCallMsg,
+  escrowIdOf,
+  escrowPayMessages,
   estimateTx,
   notThisCall,
+  readEscrowEntry,
   readWindow,
+  sampleEscrowTerms,
   sendTx,
+  shopEscrowAbi,
   waitCrossVmTx,
   setOwnSendConsent,
   newCapsuleId,
   signAction,
   type OwnSendQuestion,
 } from "@mizuhiki/chain";
-import { deriveAccount, newPhrase, sha256Hex, utf8 } from "@mizuhiki/core";
+import { deriveAccount, newPhrase, randomBytes, sha256Hex, utf8 } from "@mizuhiki/core";
 import { runMigrations } from "@mizuhiki/db";
 import { ensurePersona, type ReadyPersona } from "@mizuhiki/testnet";
 import { loadConfig } from "../../src/config";
@@ -256,6 +261,55 @@ describe("the relay's limits", () => {
     expect(all.filter((r) => r.statusCode === 429).map((r) => code(r).code)).toEqual(Array(10).fill("ACCOUNT_CAP"));
     for (const r of ok) await nativeTx(r.json<{ txHash: string }>().txHash);
     expect(await relayNonce()).toBe(n + 2n);
+  }, 300_000);
+
+  it("the API's own keepers pass an anonymous network's cap with their token, only for the calls they send", async () => {
+    const cfg = loadConfig({
+      ...process.env,
+      NODE_ENV: "test",
+      DATABASE_URL: DB,
+      BLOB_DIR: mkdtempSync(join(tmpdir(), "mzk-relay-")),
+      SPONSOR_PHRASE: "",
+      RELAY_PHRASE: relayPhrase,
+      RELAY_REQUESTS_PER_MIN: "100",
+      RELAY_RESERVE_UQOR: "300000",
+      RELAY_ANON_PER_IP_DAY: "0",
+    });
+    const keeperToken = "k".repeat(64);
+    const s = await buildServer(cfg, { keeperToken });
+    servers.push(s);
+    const send = (to: string, data: string, header?: string) =>
+      s.app.inject({
+        method: "POST",
+        url: "/relay",
+        payload: { to, data },
+        ...(header ? { headers: { "x-mzk-keeper": header } } : {}),
+      });
+    // A real keeper call that is due: an order deposited in escrow and not delivered by its (short) deadline, which
+    // anyone may return to the buyer. The relay simulates every call before counting it, so it must be one that works.
+    const terms = {
+      ...sampleEscrowTerms(other.address, user.address, "QOR", 1_000n, await chainNow()),
+      deliverBy: (await chainNow()) + 20n,
+      salt: toHex(randomBytes(32)),
+    };
+    const sent = await sendTx(other, escrowPayMessages(other.address, terms));
+    await nativeTx(sent.txHash);
+    for (let i = 0; i < 90 && (await chainNow()) <= terms.deliverBy; i++) await new Promise((r) => setTimeout(r, 1000));
+    const refund = encodeFunctionData({
+      abi: shopEscrowAbi,
+      functionName: "refundUndelivered",
+      args: [escrowIdOf(terms)],
+    });
+    const capped = (r: { statusCode: number; json: () => unknown }) =>
+      r.statusCode === 429 && ["ACCOUNT_CAP", "IP_CAP"].includes(code(r).code);
+    expect(capped(await send(CONTRACTS.shopEscrow, refund))).toBe(true);
+    expect(capped(await send(CONTRACTS.shopEscrow, refund, "x".repeat(64)))).toBe(true);
+    // The token does not widen what it covers: a name reservation is still an anonymous network's.
+    expect(capped(await send(CONTRACTS.registry, commitCall("keeper token"), keeperToken))).toBe(true);
+    const kept = await send(CONTRACTS.shopEscrow, refund, keeperToken);
+    expect(kept.statusCode, kept.body).toBe(200);
+    await nativeTx(kept.json<{ txHash: string }>().txHash);
+    expect((await readEscrowEntry(escrowIdOf(terms))).status).toBe("refunded");
   }, 300_000);
 
   it("a check-in is relayed only for an armed if-quiet capsule, at most hourly, and never held back by other limits", async () => {

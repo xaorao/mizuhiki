@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:71a1ae7c-01fe-5272-b825-51f22b9f1585",
+  "serialNumber": "urn:uuid:bf28aeac-fee1-5d44-9658-fca18313f745",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-09T11:12:31Z",
@@ -901,7 +901,7 @@
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 167,
+            "line": 171,
             "symbol": "randomUUID(",
             "additionalContext": "ids of relay log entries"
           },
@@ -1880,13 +1880,13 @@
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 166,
+            "line": 170,
             "symbol": "createHmac(\"sha256\"",
             "additionalContext": "keyed hash of a network address, so abuse limits can count a network without storing its address"
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 345,
+            "line": 360,
             "symbol": "createHmac(\"sha256\"",
             "additionalContext": "keyed hash of a network address, so abuse limits can count a network without storing its address"
           }
@@ -3676,21 +3676,33 @@
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 93,
+            "line": 105,
             "symbol": "createHash(\"sha256\")",
             "additionalContext": "the internal read key is compared as a digest in constant time, and a bearer token becomes a rate-limit key as its digest"
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 95,
+            "line": 107,
             "symbol": "createHash(\"sha256\")",
             "additionalContext": "the internal read key is compared as a digest in constant time, and a bearer token becomes a rate-limit key as its digest"
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 108,
+            "line": 120,
             "symbol": "createHash(\"sha256\")",
             "additionalContext": "the internal read key is compared as a digest in constant time, and a bearer token becomes a rate-limit key as its digest"
+          },
+          {
+            "location": "services/api/src/routes/relay.ts",
+            "line": 120,
+            "symbol": "createHash(\"sha256\")",
+            "additionalContext": "the keepers' per-process token is compared as a digest in constant time (ARCHITECTURE 8s)"
+          },
+          {
+            "location": "services/api/src/routes/relay.ts",
+            "line": 122,
+            "symbol": "createHash(\"sha256\")",
+            "additionalContext": "the keepers' per-process token is compared as a digest in constant time (ARCHITECTURE 8s)"
           },
           {
             "location": "packages/db/src/migrate.ts",
@@ -6574,7 +6586,7 @@
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 53,
+            "line": 54,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -7725,37 +7737,55 @@
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 166,
+            "line": 120,
+            "symbol": "createHash(",
+            "additionalContext": "a node:crypto call"
+          },
+          {
+            "location": "services/api/src/routes/relay.ts",
+            "line": 122,
+            "symbol": "timingSafeEqual(",
+            "additionalContext": "a node:crypto call"
+          },
+          {
+            "location": "services/api/src/routes/relay.ts",
+            "line": 170,
             "symbol": "createHmac(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 167,
+            "line": 171,
             "symbol": "randomUUID(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "services/api/src/routes/relay.ts",
-            "line": 345,
+            "line": 360,
             "symbol": "createHmac(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 93,
+            "line": 66,
+            "symbol": "randomBytes(",
+            "additionalContext": "a node:crypto call"
+          },
+          {
+            "location": "services/api/src/server.ts",
+            "line": 105,
             "symbol": "createHash(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 95,
+            "line": 107,
             "symbol": "timingSafeEqual(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 108,
+            "line": 120,
             "symbol": "createHash(",
             "additionalContext": "a node:crypto call"
           },

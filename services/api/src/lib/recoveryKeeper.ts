@@ -30,6 +30,7 @@ const told = new Set<string>();
 export async function keepRecovery(
   db: Db,
   relayUrl: string | null,
+  keeperToken: string,
   push: PushSender | null,
   log: KeeperLog,
 ): Promise<void> {
@@ -52,7 +53,7 @@ export async function keepRecovery(
       const data = encodeFunctionData({ abi: recoveryVaultAbi, functionName: "finalize", args: [id] });
       const res = await fetch(relayUrl, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-mzk-keeper": keeperToken },
         body: JSON.stringify({ to: CONTRACTS.recoveryVault, data }),
         signal: AbortSignal.timeout(90_000),
       }).catch(() => null);

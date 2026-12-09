@@ -93,6 +93,17 @@ export const ANONYMOUS_CALLS: ReadonlySet<string> = new Set([
 ]);
 
 /**
+ * The calls this API's own keepers send when the contract says they are due (pay a delivered order's seller, return an
+ * undelivered one, record a recovery's release): none can pay anyone the entry or attempt does not already name, so
+ * the keepers are held only to the relay's overall cap, not to an anonymous network's small one.
+ */
+export const KEEPER_CALLS: ReadonlySet<string> = new Set([
+  "shopEscrow.release",
+  "shopEscrow.refundUndelivered",
+  "recoveryVault.finalize",
+]);
+
+/**
  * How the relay budgets a call. "protect": the safety actions on a time capsule (check in, refuse a release, cancel,
  * release now, finalise, record an outage), which no flood of other calls may crowd out; "unsigned": a name
  * reservation, on a small budget of its own; "signed": every other action.

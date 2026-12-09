@@ -346,6 +346,11 @@ export const algorithms = [
         /createHash\(\s*"sha256"\s*\)/,
         "the internal read key is compared as a digest in constant time, and a bearer token becomes a rate-limit key as its digest",
       ),
+      use(
+        "services/api/src/routes/relay.ts",
+        /createHash\(\s*"sha256"\s*\)/,
+        "the keepers' per-process token is compared as a digest in constant time (ARCHITECTURE 8s)",
+      ),
       use("packages/db/src/migrate.ts", /createHash\(\s*"sha256"\s*\)/, "a checksum of each applied migration file"),
       use(
         "tests/testnet/src/watch.ts",

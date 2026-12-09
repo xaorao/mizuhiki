@@ -14,7 +14,7 @@
  */
 import type { FastifyPluginCallback, FastifyRequest } from "fastify";
 import { and, count, eq, gt, inArray, lt, sql, type SQL } from "drizzle-orm";
-import { createHmac, randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { decodeFunctionData, type Abi, type Address, type Hex } from "viem";
 import {
@@ -24,6 +24,7 @@ import {
   DENOMS,
   PER_ACTION_UQOR,
   ANONYMOUS_CALLS,
+  KEEPER_CALLS,
   anchorBookAbi,
   balanceOf,
   capsuleVaultAbi,
@@ -116,6 +117,9 @@ export const relayRoutes =
         })()
       : null;
     const ipKey = sha256Hex(utf8(`mzk:relay-ip-key|${ctx.cfg.RELAY_PHRASE ?? ""}`));
+    const keeperDigest = createHash("sha256").update(ctx.keeperToken).digest();
+    const isKeeper = (h: string | string[] | undefined) =>
+      typeof h === "string" && timingSafeEqual(createHash("sha256").update(h).digest(), keeperDigest);
     const pub = publicClient();
     const sendLock = lockKey(`mzk:relay-send|${relay?.evm.toLowerCase() ?? ""}`);
     const limitLock = lockKey("mzk:relay-limits");
@@ -211,17 +215,21 @@ export const relayRoutes =
               : [cfg.RELAY_DAILY_CAP, cfg.RELAY_PER_ACCOUNT_DAY, "relayed actions"];
           if ((await n(eq(relayLog.class, cls))) >= overall)
             return new Refusal(429, "CAP", "Mizuhiki has relayed all it can of this kind today. Nothing was sent.");
-          if ((await mine(cls)) >= perAccount)
-            return new Refusal(
-              429,
-              "ACCOUNT_CAP",
-              `You have reached today's limit of ${perAccount} ${label}. Nothing was sent.`,
-            );
-          if (
-            (await n(eq(relayLog.ipHash, ipHash), inArray(relayLog.class, ["signed", "unsigned"]))) >=
-            cfg.RELAY_PER_IP_DAY
-          )
-            return new Refusal(429, "IP_CAP", "This network has used today's relayed actions. Nothing was sent.");
+          // The keepers answer only to the overall cap: their calls are due by the contract, and many orders and
+          // recoveries come due on one busy day.
+          if (account !== "keeper") {
+            if ((await mine(cls)) >= perAccount)
+              return new Refusal(
+                429,
+                "ACCOUNT_CAP",
+                `You have reached today's limit of ${perAccount} ${label}. Nothing was sent.`,
+              );
+            if (
+              (await n(eq(relayLog.ipHash, ipHash), inArray(relayLog.class, ["signed", "unsigned"]))) >=
+              cfg.RELAY_PER_IP_DAY
+            )
+              return new Refusal(429, "IP_CAP", "This network has used today's relayed actions. Nothing was sent.");
+          }
         }
         await tx.insert(relayLog).values({
           id,
@@ -342,7 +350,14 @@ export const relayRoutes =
         const anonymous = !session;
         if (anonymous && !ANONYMOUS_CALLS.has(`${call.contract}.${call.functionName}`))
           return fail(reply, 401, "SIGN_IN", "Sign in again to send this. Nothing was sent.");
-        const account = session ?? `anon:${createHmac("sha256", ipKey).update(networkOf(req.ip)).digest("hex")}`;
+        // This process's own keepers, recognised by the token only this process holds, for the calls they send.
+        const keeper =
+          anonymous &&
+          KEEPER_CALLS.has(`${call.contract}.${call.functionName}`) &&
+          isKeeper(req.headers["x-mzk-keeper"]);
+        const account = keeper
+          ? "keeper"
+          : (session ?? `anon:${createHmac("sha256", ipKey).update(networkOf(req.ip)).digest("hex")}`);
         // A signed call is relayed only for the account that signed it, so a session cannot spend another
         // account's allowance (the signature already stops it acting for one).
         const accountEvm = anonymous ? "" : parseAddress(account).hex.toLowerCase();

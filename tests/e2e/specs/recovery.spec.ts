@@ -117,6 +117,10 @@ test("spare key: sheet with re-auth, contacts with safety words, pieces, test ru
       await call(`/owner/recovery/requests/${r.id}/cancel`, { method: "POST", body: {}, token: ownerToken });
   await call("/owner/recovery/offline", { method: "PUT", body: { key: null }, token: ownerToken });
   sqlRun(`update recovery_settings set sheet_saved_at = null, tested_at = null where owner = '${owner.address}'`);
+  // The stranger's and the new device's browsers each open an attempt through the relay with no session, which counts
+  // against this network's small daily allowance of such calls; earlier runs from this machine must not use it up.
+  // The harness clears only those counters, as it resets the rows above.
+  sqlRun(`delete from relay_log where account like 'anon:%' and created_at > now() - interval '1 day'`);
 
   // ---- owner: the page, the sheet behind a passphrase check
   const { page: o } = await party(browser, problems, "owner");
