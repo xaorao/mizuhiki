@@ -35,7 +35,6 @@ import {
   escrowOrderRef,
   evmAddressOf,
   getTx,
-  readCrossVmTx,
   shopEscrowAbi,
   waitCrossVmTx,
 } from "@mizuhiki/chain";

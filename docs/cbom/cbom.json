@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:81e35303-f672-5216-81db-11afacb3e1b2",
+  "serialNumber": "urn:uuid:128cf185-eae2-5f1f-86e4-ed3d0f586e7a",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-09T13:43:36Z",
@@ -7810,7 +7810,7 @@
           },
           {
             "location": "services/api/src/routes/shop.ts",
-            "line": 34,
+            "line": 42,
             "symbol": "viem",
             "additionalContext": "imported here"
           },
