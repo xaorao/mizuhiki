@@ -357,7 +357,9 @@ export function PayPanel({
             detail={
               hasQorex
                 ? escrowed
-                  ? "QoreX cannot pay into the escrow yet: this payment goes straight to the seller, and a refund is their promise."
+                  ? token === "QOR"
+                    ? "A plain send QoreX shows you, to this order's one-time escrow address. Held until delivered."
+                    : "QoreX cannot pay test dollars into the escrow yet: this one goes straight to the seller, and a refund is their promise."
                   : "QoreX shows the payment and signs it with your post-quantum key."
                 : "Install the QoreX extension, or open this page in the QoreX app's browser."
             }
