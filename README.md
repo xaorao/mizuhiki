@@ -156,7 +156,10 @@ Since the first submission, these promises moved from our server onto QoreChain 
 - **Every write is quantum-safe on the explorer.** Every contract action is a native transaction carrying the
   account's ML-DSA-87 signature, so the explorer marks each one post-quantum.
 - **Shop money held by a contract.** `ShopEscrow` holds a buyer's payment until the seller records the delivery on
-  chain; undelivered orders go back to the buyer, a guaranteed refund needs only the buyer's own device.
+  chain; undelivered orders go back to the buyer, a guaranteed refund needs only the buyer's own device. QoreX signs
+  only plain sends, so a QoreX buyer of a QOR product pays the order's own one-time address instead
+  (`EscrowDepositAddresses`, CREATE2 from the escrow terms): it can only put the money into that escrow entry or send it
+  back to the buyer. fUSD products paid with QoreX go straight to the seller, and the checkout says so first.
 - **The spare key's wait kept by a contract.** `RecoveryVault` holds every recovery: contacts approve on chain, the
   48-hour wait and your "It wasn't me" are the contract's, and a contact's device hands its piece over only once both
   nodes show the recovery released.
@@ -213,13 +216,14 @@ The button opens a frame from our site, so the keys and the sealing never run in
 
 Network `qorechain-diana`, EVM chain id 9800. Source in [`contracts/src`](contracts/src), tests in [`contracts/test`](contracts/test).
 
-| Contract         | Address                                      | Deploy transaction                                                   |
-| ---------------- | -------------------------------------------- | -------------------------------------------------------------------- |
-| MizuhikiRegistry | `0xe5b4e1c95ff9b37aeb6bc33db72a009cd65ba000` | `0x469bca848d23b5f7a86ef5c97079bf52cee30485af20b3d04c14691fa2501af6` |
-| CapsuleVault     | `0x0f68158b5a1f2998c502e5aef3c9f8ea9fc89850` | `0x345eebacfb0047db2b04efb8a977bbce5709c565fdd6bc1ba220365ad0bc0f2c` |
-| AnchorBook       | `0x993cd2b615810bd3cd879d2f4b589114ebb06fd0` | `0x465a69be590b19cc8467d0bae0be277cdb18910f7c075fd3818eb6727910cb86` |
-| ShopEscrow       | `0x3d3045ab651025a40fc1b042669d582a6cc2f670` | `0xb511a22ed5a2efc870e38038616253b805b3ed6d8d6a43adcf72f7bbb09ae4cc` |
-| RecoveryVault    | `0x2072bbcc6feed42ce1c92a0d54769b6794eadb38` | `0xdd837274ff9f9f311b1fcf9ead08f2ba3da5d829d91dc71c8c09c3370de116d3` |
+| Contract               | Address                                      | Deploy transaction                                                   |
+| ---------------------- | -------------------------------------------- | -------------------------------------------------------------------- |
+| MizuhikiRegistry       | `0xe5b4e1c95ff9b37aeb6bc33db72a009cd65ba000` | `0x469bca848d23b5f7a86ef5c97079bf52cee30485af20b3d04c14691fa2501af6` |
+| CapsuleVault           | `0x0f68158b5a1f2998c502e5aef3c9f8ea9fc89850` | `0x345eebacfb0047db2b04efb8a977bbce5709c565fdd6bc1ba220365ad0bc0f2c` |
+| AnchorBook             | `0x993cd2b615810bd3cd879d2f4b589114ebb06fd0` | `0x465a69be590b19cc8467d0bae0be277cdb18910f7c075fd3818eb6727910cb86` |
+| ShopEscrow             | `0x3d3045ab651025a40fc1b042669d582a6cc2f670` | `0xb511a22ed5a2efc870e38038616253b805b3ed6d8d6a43adcf72f7bbb09ae4cc` |
+| RecoveryVault          | `0x2072bbcc6feed42ce1c92a0d54769b6794eadb38` | `0xdd837274ff9f9f311b1fcf9ead08f2ba3da5d829d91dc71c8c09c3370de116d3` |
+| EscrowDepositAddresses | `0x2741d40e82e95604f11f3d612b2831f001923c8a` | `0x2291ca7a488ff4d1f1122362bfe9ae70b367874be8294c552976718cc198729b` |
 
 Explorer: <https://explore.qore.network/?network=testnet>. The `/onchain` page reads each one's code from both QoreChain nodes in your
 browser and compares it with this build; `pnpm verify:contracts` rebuilds the source and compares again. This is the

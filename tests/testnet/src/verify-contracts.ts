@@ -49,15 +49,21 @@ for (const [name, address, recorded] of [
   ["AnchorBook", CONTRACTS.anchorBook, CONTRACTS.runtimeCodeHash.anchorBook],
   ["ShopEscrow", CONTRACTS.shopEscrow, CONTRACTS.runtimeCodeHash.shopEscrow],
   ["RecoveryVault", CONTRACTS.recoveryVault, CONTRACTS.runtimeCodeHash.recoveryVault],
+  ["EscrowDepositAddresses", CONTRACTS.escrowAddresses, CONTRACTS.runtimeCodeHash.escrowAddresses],
 ] as [string, Address, Hex][]) {
   const onChain = await snap.code(address);
   const mine = built(name);
   const a = split(onChain, mine.immutableReferences);
   const b = split(mine.object, mine.immutableReferences);
   // ShopEscrow's one deploy-time value is the stable token it holds: it must be the one this app uses.
+  // EscrowDepositAddresses' one deploy-time value is the escrow it pays into: it must be this app's ShopEscrow.
   const valuesOk =
-    name !== "ShopEscrow" ||
-    a.values.every((v) => v.toLowerCase().endsWith(CONTRACTS.stableToken.slice(2).toLowerCase()));
+    name === "ShopEscrow"
+      ? a.values.every((v) => v.toLowerCase().endsWith(CONTRACTS.stableToken.slice(2).toLowerCase()))
+      : name === "EscrowDepositAddresses"
+        ? a.values.length > 0 &&
+          a.values.every((v) => v.toLowerCase().endsWith(CONTRACTS.shopEscrow.slice(2).toLowerCase()))
+        : true;
   const same = a.masked.length > 0 && a.masked === b.masked && valuesOk;
   const asRecorded = keccak256(onChain) === recorded;
   ok &&= same && asRecorded;

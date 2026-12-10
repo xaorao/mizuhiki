@@ -29,14 +29,31 @@ import {
   type ProductDef,
   type Signed,
 } from "@mizuhiki/core";
-import { CONTRACTS, DENOMS, escrowOrderRef, evmAddressOf, getTx, shopEscrowAbi, waitCrossVmTx } from "@mizuhiki/chain";
+import {
+  CONTRACTS,
+  DENOMS,
+  escrowDepositAddress,
+  escrowIdOf,
+  escrowOrderRef,
+  escrowTermsFromJson,
+  escrowTermsToJson,
+  evmAddressOf,
+  getTx,
+  qorOf,
+  shopEscrowAbi,
+  tokenOfEscrow,
+  waitCrossVmTx,
+  type EscrowTerms,
+} from "@mizuhiki/chain";
 import { refreshDeposit, storeDeposit, storePayments } from "@mizuhiki/indexer";
+import { relayDue } from "../lib/escrowKeeper";
 import { decodeFunctionData } from "viem";
 import {
   blobHolds,
   blobs,
   cards,
   discounts,
+  escrowAddressIntents,
   escrowDeposits,
   media,
   names,
@@ -142,7 +159,9 @@ export const shopRoutes =
       };
       // Payments into the shop escrow (ARCHITECTURE 8s, W7.4): counted while the contract still holds them (or has
       // paid the seller), and only when their terms honour this order's signed product records.
-      const held = (await depositsOf(o, ref)).filter((d) => d.counts && d.row.status !== "refunded");
+      const held = (await depositsOf(o, ref)).filter(
+        (d) => d.counts && ["held", "delivered", "released"].includes(d.row.status),
+      );
       if (held.length === 0) return direct;
       return {
         sum: direct.sum + held.reduce((n, d) => n + BigInt(d.row.held), 0n),
@@ -281,6 +300,10 @@ export const shopRoutes =
           deliverer: t.deliverer,
           counts: d.counts,
           problem: d.problem,
+          via: d.row.via,
+          // A payment to a one-time deposit address (W8.1) names its terms, so the buyer's device can open the address
+          // itself (checking that the terms give this entry and this address) if our keeper has not yet.
+          ...(d.row.via === "address" ? { terms: d.row.terms } : {}),
         };
       });
 
@@ -289,7 +312,17 @@ export const shopRoutes =
       ...orderView(o),
       escrow: await escrowView(o),
       paymentTxs: { now: await paymentTxsOf(o, o.ref), rest: await paymentTxsOf(o, balanceRef(o.ref)) },
+      viaAddress: await viaAddressOf(o),
     });
+
+    /** Terms of this order's payments through one-time deposit addresses (W8.1), for deliverers to check on chain. */
+    const viaAddressOf = async (o: OrderRow) =>
+      (
+        await db
+          .select({ terms: escrowDeposits.terms })
+          .from(escrowDeposits)
+          .where(and(inArray(escrowDeposits.ref, [o.ref, balanceRef(o.ref)]), eq(escrowDeposits.via, "address")))
+      ).map((r) => r.terms as Record<string, string>);
 
     /**
      * Every transaction that paid towards `ref`: direct payments and escrow deposits that count. A payment can come in
@@ -1010,9 +1043,79 @@ export const shopRoutes =
      * Fast path after paying: the buyer's browser names its transaction; the server reads it from QoreChain
      * and records the payment exactly as the indexer would. Nothing is trusted from the request but the hash.
      */
+    // The API's own relay, for opening deposit addresses right after a payment (W8.1).
+    const relayUrl = ctx.cfg.RELAY_PHRASE ? `http://127.0.0.1:${String(ctx.cfg.API_PORT)}/relay` : null;
+    const HEX32 = z.string().regex(/^0x[0-9a-fA-F]{64}$/);
+    const ADDR20 = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
+    const UINT = z.string().regex(/^\d{1,40}$/);
+    const TermsSchema = z.object({
+      orderRef: HEX32,
+      seller: ADDR20,
+      deliverer: ADDR20,
+      token: ADDR20,
+      amount: UINT,
+      deliverBy: UINT,
+      refundSeconds: UINT,
+      refundTo: ADDR20,
+      buyerSecretHash: HEX32,
+      salt: HEX32,
+    });
+
+    /**
+     * Note a one-time deposit address for this order (W8.1), so the keeper watches it. Only terms that could pay this
+     * order are noted (its reference, its seller, QOR); whether a payment there counts is still decided on chain.
+     * Returns the problem, or null when noted.
+     */
+    const announce = async (o: OrderRow, ref: string, t: EscrowTerms): Promise<string | null> => {
+      const refs = [escrowOrderRef(ref), escrowOrderRef(balanceRef(ref))].map((r) => r.toLowerCase());
+      if (!refs.includes(t.orderRef.toLowerCase())) return "These terms are for another order.";
+      if (t.seller.toLowerCase() !== evmAddressOf(o.seller).toLowerCase()) return "These terms pay another seller.";
+      if (o.token !== "QOR" || tokenOfEscrow(t.token) !== "QOR") return "A one-time address takes QOR only.";
+      if (t.amount <= 0n) return "These terms pay nothing.";
+      const part = t.orderRef.toLowerCase() === refs[0] ? ref : balanceRef(ref);
+      await db
+        .insert(escrowAddressIntents)
+        .values({
+          entryId: escrowIdOf(t).toLowerCase(),
+          ref: part,
+          address: qorOf(escrowDepositAddress(t)),
+          terms: escrowTermsToJson(t),
+          createdAt: new Date(),
+          checkedAt: new Date(0),
+        })
+        .onConflictDoNothing();
+      return null;
+    };
+
+    app.post(
+      "/orders/:ref/escrow-address",
+      { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } },
+      async (req, reply) => {
+        const { ref } = req.params as { ref: string };
+        const b = z.object({ terms: TermsSchema }).safeParse(req.body);
+        if (!REF.test(ref) || !b.success)
+          return fail(reply, 400, "BAD_REQUEST", "That request was incomplete. Reload the page and try again.");
+        const [o] = await db.select().from(orders).where(eq(orders.ref, ref));
+        if (!o) return fail(reply, 404, "NOT_FOUND", "No such order.");
+        const t = escrowTermsFromJson(b.data.terms);
+        const problem = await announce(o, ref, t);
+        if (problem) return fail(reply, 400, "BAD_TERMS", `${problem} Nothing was sent.`);
+        return { address: escrowDepositAddress(t), entryId: escrowIdOf(t) };
+      },
+    );
+
     app.post("/orders/:ref/tx", { config: { rateLimit: { max: 30, timeWindow: "1 minute" } } }, async (req, reply) => {
       const { ref } = req.params as { ref: string };
-      const b = z.object({ txHash: z.string().regex(TX) }).safeParse(req.body);
+      const b = z
+        .object({
+          txHash: z.string().regex(TX),
+          /**
+           * For a plain send to a one-time deposit address (W8.1): the terms the address was computed from. Only a
+           * hint: the send must be to exactly that address, from the account the terms refund to.
+           */
+          terms: TermsSchema.optional(),
+        })
+        .safeParse(req.body);
       if (!REF.test(ref) || !b.success)
         return fail(reply, 400, "BAD_REQUEST", "That request was incomplete. Reload the page and try again.");
       const [o] = await db.select().from(orders).where(eq(orders.ref, ref));
@@ -1020,7 +1123,35 @@ export const shopRoutes =
       // A payment into the escrow is read straight from both nodes with its entry (no search index needed, so a
       // report made the moment it confirmed is never missed); a direct one is stored as before.
       const hash = b.data.txHash.toUpperCase();
-      const deposit = await storeDeposit(db, hash).catch(() => null);
+      // Without terms, a payment already stored as going through a one-time address keeps the terms it was stored with.
+      const [known] = b.data.terms
+        ? []
+        : await db
+            .select({ terms: escrowDeposits.terms })
+            .from(escrowDeposits)
+            .where(and(eq(escrowDeposits.txHash, hash), eq(escrowDeposits.via, "address")));
+      const hint = b.data.terms ? [escrowTermsFromJson(b.data.terms)] : known ? [escrowTermsFromJson(known.terms)] : [];
+      if (b.data.terms && hint[0]) await announce(o, ref, hint[0]);
+      const read = () =>
+        storeDeposit(db, hash, hint).catch((e: unknown) => {
+          req.log.warn({ err: e, tx: hash }, "escrow deposit not read");
+          return null;
+        });
+      let deposit = await read();
+      // A payment to a one-time address is read on both nodes; the second may be a block behind the one the buyer's
+      // wallet confirmed on. Wait a little for it (the keeper finds it later regardless: the address is announced).
+      for (let i = 0; hint.length > 0 && !deposit && i < 8; i++) {
+        await new Promise((r) => setTimeout(r, 1500));
+        deposit = await read();
+      }
+      // Paid to its deposit address: open it now through this API's relay, so the order counts at once; the keeper
+      // opens any this misses.
+      if (deposit?.status === "pending" && relayUrl) {
+        const res = await relayDue(relayUrl, ctx.keeperToken, deposit, "open");
+        const opened = (await res?.json().catch(() => null)) as { txHash?: string } | null;
+        if (opened?.txHash) await waitCrossVmTx(opened.txHash, 60_000).catch(() => null);
+        deposit = await refreshDeposit(db, deposit).catch(() => deposit);
+      }
       const t = deposit ? null : await getTx(hash).catch(() => undefined);
       if (t) await storePayments(db, o.seller, t);
       const fresh = await refresh(o);

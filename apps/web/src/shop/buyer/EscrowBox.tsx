@@ -12,12 +12,18 @@ import { Button, Icon, useToast } from "@mizuhiki/ui";
 import { formatAmount } from "@mizuhiki/core";
 import {
   CONTRACTS,
+  depositAddressOpened,
+  escrowDepositAddress,
+  escrowIdOf,
+  escrowTermsFromJson,
   explorerAddress,
   explorerTx,
+  openDepositAddress,
   readEscrowEntry,
   relaySubmit,
   shopEscrowAbi,
   type EscrowEntry,
+  type EscrowTerms,
 } from "@mizuhiki/chain";
 import { reportTx, type OrderView } from "../engine";
 import { localEscrowsOf } from "./store";
@@ -31,6 +37,10 @@ interface Read {
   depositTx: string;
   entry: EscrowEntry;
   secret: Hex | null;
+  /** Paid to the order's one-time deposit address and not in the escrow yet (W8.1): its terms, checked here. */
+  pending: EscrowTerms | null;
+  /** That address was opened and sent the money back to the buyer instead (too late or too little). */
+  returned: boolean;
 }
 
 const at = (secs: bigint) => when(new Date(Number(secs) * 1000).toISOString());
@@ -51,12 +61,22 @@ export function EscrowBox({ o, onChange }: { o: OrderView; onChange?: () => void
       for (const e of listed) {
         const entry = await readEscrowEntry(e.entryId as Hex);
         const local = mine.find((m) => m.entryId.toLowerCase() === e.entryId.toLowerCase());
+        // The server's terms count only if they give exactly this entry: then the address they fix is the one paid.
+        const terms = e.terms ? escrowTermsFromJson(e.terms) : null;
+        const pending =
+          entry.status === "none" && terms && escrowIdOf(terms).toLowerCase() === e.entryId.toLowerCase()
+            ? terms
+            : null;
+        if (entry.status === "none" && !pending) continue;
+        const returned = pending ? await depositAddressOpened(pending) : false;
         out.push({
           id: e.entryId as Hex,
           part: e.part,
           depositTx: e.txHash,
           entry,
           secret: (local?.secret as Hex | undefined) ?? null,
+          pending,
+          returned,
         });
       }
       setReads(out);
@@ -84,6 +104,23 @@ export function EscrowBox({ o, onChange }: { o: OrderView; onChange?: () => void
   if (!reads) return <div className={[s.card, s.refundNote].join(" ")}>Reading the escrow from QoreChain…</div>;
 
   const now = BigInt(Math.floor(Date.now() / 1000));
+  const moveIn = async (r: Read) => {
+    if (!r.pending) return;
+    setBusy(r.id);
+    try {
+      await openDepositAddress(r.pending);
+      await reportTx(o.ref, r.depositTx, r.pending).catch(() => undefined);
+      toast.show("It is in the escrow now.");
+      await load();
+      onChange?.();
+    } catch (e) {
+      toast.show(failureText(e, "It could not be moved just now. It stays at its address; try again."), {
+        tone: "error",
+      });
+    } finally {
+      setBusy(null);
+    }
+  };
   const takeBack = async (r: Read, how: "refundUndelivered" | "claimRefund") => {
     setBusy(r.id);
     try {
@@ -106,6 +143,55 @@ export function EscrowBox({ o, onChange }: { o: OrderView; onChange?: () => void
   return (
     <div className={[s.card, s.refundNote].join(" ")}>
       {reads.map((r) => {
+        if (r.pending && r.returned) {
+          return (
+            <div key={r.id} className={s.escrowRow} data-testid="escrow-entry" data-status="returned">
+              <p>
+                <Icon name="undo" size={18} />
+                <span>
+                  <b>{formatAmount(r.pending.amount, "QOR")} was not held: it was sent back to you.</b> The order&apos;s
+                  one-time address could not put it in the escrow (it arrived late or short), so it returned everything
+                  that reached it.
+                </span>
+              </p>
+              <p className={s.fine}>
+                <a href={explorerAddress(escrowDepositAddress(r.pending))} target="_blank" rel="noreferrer">
+                  The one-time address
+                </a>
+              </p>
+            </div>
+          );
+        }
+        if (r.pending) {
+          const t = r.pending;
+          return (
+            <div key={r.id} className={s.escrowRow} data-testid="escrow-entry" data-status="pending">
+              <p>
+                <Icon name="lock" size={18} />
+                <span>
+                  <b>
+                    {formatAmount(t.amount, "QOR")} paid to this order&apos;s one-time escrow address
+                    {r.part === "rest" ? " (the rest of the commission)" : ""}.
+                  </b>{" "}
+                  It moves into the escrow within a few minutes. That address can only put it in the escrow for this
+                  order or send it back to you.
+                </span>
+              </p>
+              <p className={s.fine}>
+                <a href={explorerTx(r.depositTx)} target="_blank" rel="noreferrer">
+                  The payment
+                </a>{" "}
+                ·{" "}
+                <a href={explorerAddress(escrowDepositAddress(t))} target="_blank" rel="noreferrer">
+                  The one-time address
+                </a>
+              </p>
+              <Button variant="line" icon="lock" busy={busy === r.id} onClick={() => void moveIn(r)}>
+                Move it in now
+              </Button>
+            </div>
+          );
+        }
         const e = r.entry;
         const token = e.token.toLowerCase() === CONTRACTS.stableToken.toLowerCase() ? "fUSD" : "QOR";
         const amount = formatAmount(e.held > 0n ? e.held : e.refunded, token);

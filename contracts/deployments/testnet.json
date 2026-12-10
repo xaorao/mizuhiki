@@ -12,14 +12,17 @@
     "anchorBookTx": "0x465a69be590b19cc8467d0bae0be277cdb18910f7c075fd3818eb6727910cb86",
     "w7Block": "11523106",
     "shopEscrowTx": "0xb511a22ed5a2efc870e38038616253b805b3ed6d8d6a43adcf72f7bbb09ae4cc",
-    "recoveryVaultTx": "0xdd837274ff9f9f311b1fcf9ead08f2ba3da5d829d91dc71c8c09c3370de116d3"
+    "recoveryVaultTx": "0xdd837274ff9f9f311b1fcf9ead08f2ba3da5d829d91dc71c8c09c3370de116d3",
+    "escrowAddressesTx": "0x2291ca7a488ff4d1f1122362bfe9ae70b367874be8294c552976718cc198729b",
+    "w8Block": "11598392"
   },
   "runtimeCodeHash": {
     "registry": "0x55c66d779b0bbcf8a81a4ebf60f428903386c5c5448f82aae787349342235da4",
     "vault": "0xc8d548dc0f25ba75c9a0fefa7eaadc395dc48ac0a378635f5f77c83480aa08d0",
     "anchorBook": "0xaf3dacb429fdd246fd04c95953de8f1057e9ce1c58d176b97eb9c22f20b35206",
     "shopEscrow": "0x7da8fbbe0264c98950fbc40f4ca47d2fe11f6f6fa7fa4611974407adaef7ba61",
-    "recoveryVault": "0xfac116b541c10039fc9894953c6392b807882261778a8c9144220d32d6987371"
+    "recoveryVault": "0xfac116b541c10039fc9894953c6392b807882261778a8c9144220d32d6987371",
+    "escrowAddresses": "0x3d94c428bd53353ec0016b0de3e7c928f1bf80318bcf4f0ae88431a4a05c1cbd"
   },
   "compiler": "solc 0.8.28, via-IR, optimizer 200 runs, EVM cancun (contracts/foundry.toml)",
   "deployer": "0x80BF57CEAB23CE51A0AeC21EB40efBCE492c91D2",
@@ -41,5 +44,6 @@
   },
   "shopEscrow": "0x3d3045ab651025a40fc1b042669d582a6cc2f670",
   "recoveryVault": "0x2072bbcc6feed42ce1c92a0d54769b6794eadb38",
-  "stableToken": "0x97143b771d34ddb9130b807b135ae675a5a963ca"
+  "stableToken": "0x97143b771d34ddb9130b807b135ae675a5a963ca",
+  "escrowAddresses": "0x2741d40e82e95604f11f3d612b2831f001923c8a"
 }

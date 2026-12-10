@@ -21,7 +21,7 @@ import {
   type SealStep,
 } from "@mizuhiki/ui";
 import { formatAmount, type ShopToken } from "@mizuhiki/core";
-import { denomBySymbol, explorerTx, fromBaseUnits } from "@mizuhiki/chain";
+import { denomBySymbol, explorerTx, fromBaseUnits, type EscrowTerms } from "@mizuhiki/chain";
 import { useAccount } from "@/account/AccountProvider";
 import {
   EXT_NAMES,
@@ -45,7 +45,7 @@ import {
 } from "@/lib/pay";
 import { swapLines } from "@/lib/swapLines";
 import { ExtWalletGate } from "@/public/ExtWalletGate";
-import { escrowPaymentFor, orderPayment, reportTx, type OrderView } from "../engine";
+import { announceEscrowAddress, escrowPaymentFor, orderPayment, reportTx, type OrderView } from "../engine";
 import { rememberOrder, rememberTx } from "./store";
 import s from "./buyer.module.css";
 import { useHere } from "@/lib/useClient";
@@ -275,8 +275,15 @@ export function PayPanel({
         ownerName: sellerName,
         p,
         // QoreX 0.4.2 cannot display the escrow's messages (a cross-VM call, a token conversion), so it refuses to sign
-        // them: a QoreX payment goes straight to the seller, as the checkout says before it is made.
+        // them. A QOR order still goes into the escrow, through its one-time deposit address (a plain send QoreX
+        // signs, W8.1); a fUSD order goes straight to the seller, as the checkout says before it is made.
         ...(escrow && method !== "qorex" ? { escrow: escrow.termsFor } : {}),
+        ...(escrow && method === "qorex" && token === "QOR"
+          ? {
+              escrowViaAddress: escrow.termsFor,
+              announceAddress: (t: EscrowTerms) => announceEscrowAddress(placed.ref, t),
+            }
+          : {}),
         onStage: (st: PayStage, h?: string) => {
           if (h && !sentHash) {
             sentHash = h;
@@ -307,7 +314,7 @@ export function PayPanel({
       }
       rememberTx(placed.ref, sellerName, r.txHash);
       setSteps(order.map((o) => ({ label: o.label, state: "done" })));
-      await reportTx(placed.ref, r.txHash).catch(() => undefined);
+      await reportTx(placed.ref, r.txHash, r.escrowTerms).catch(() => undefined);
       if (alive.current) onPaid(placed, r.txHash);
     } catch (e) {
       if (e instanceof PriceMoved) setFee(e.review);
@@ -439,10 +446,16 @@ export function PayPanel({
       {(method === "keplr" || method === "leap") && link?.id !== method ? (
         <ExtWalletGate key={method} id={method} onReady={setLink} />
       ) : null}
-      {method === "qorex" && escrowed ? (
+      {method === "qorex" && escrowed && token === "QOR" ? (
+        <p className={s.fine} data-testid="qorex-escrow-address">
+          QoreX pays this into the escrow through a one-time address made for this order: a plain send QoreX can show
+          you. The contract then holds it until delivery, and anything that cannot be held comes straight back to you.
+        </p>
+      ) : null}
+      {method === "qorex" && escrowed && token === "fUSD" ? (
         <p className={s.fine} data-testid="qorex-direct">
-          QoreX cannot sign the escrow&apos;s payment yet, so this one goes straight to the seller and is not held by
-          the contract. To have it held until delivery, pay with your Mizuhiki wallet, Keplr or Leap.
+          QoreX cannot sign the escrow&apos;s payment in test dollars yet, so this one goes straight to the seller and
+          is not held by the contract. To have it held until delivery, pay with your Mizuhiki wallet, Keplr or Leap.
         </p>
       ) : null}
       {(method === "mizuhiki" || method === "swap") && acct.status === "none" ? (

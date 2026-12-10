@@ -76,6 +76,10 @@ const CONTRACT_TEXT: Record<ContractFacts["key"], { name: string; does: string }
     name: "ShopEscrow",
     does: "Shop payments held until the seller records the delivery; undelivered orders and guaranteed refunds go back to the buyer.",
   },
+  escrowAddresses: {
+    name: "EscrowDepositAddresses",
+    does: "One-time deposit addresses, so a wallet that signs only plain sends can still pay into the shop escrow; whatever cannot be held goes back to the buyer.",
+  },
   recoveryVault: {
     name: "RecoveryVault",
     does: "Spare-key recoveries: contacts approve, a 48-hour wait the owner can stop, then the release contacts' devices check for.",

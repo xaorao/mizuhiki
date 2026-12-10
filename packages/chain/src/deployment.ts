@@ -16,6 +16,8 @@ export const CONTRACTS = {
   anchorBook: d.anchorBook as Address,
   /** Holds a buyer's payment until delivery (ARCHITECTURE 8s, W7.4). */
   shopEscrow: d.shopEscrow as Address,
+  /** One-time deposit addresses for ShopEscrow (ARCHITECTURE 8s, W8.1). */
+  escrowAddresses: d.escrowAddresses as Address,
   /** The spare key's wait and veto (ARCHITECTURE 8s, W7.5). */
   recoveryVault: d.recoveryVault as Address,
   /** The ERC-20 the escrow holds besides QOR (fUSD). */
@@ -23,6 +25,7 @@ export const CONTRACTS = {
   /** The block the escrow and recovery vault were deployed in. */
   w7Block: BigInt(d.deployedAt.w7Block),
   shopEscrowTx: d.deployedAt.shopEscrowTx as Hex,
+  escrowAddressesTx: d.deployedAt.escrowAddressesTx as Hex,
   recoveryVaultTx: d.deployedAt.recoveryVaultTx as Hex,
   deployBlock: BigInt(d.deployedAt.block),
   registryTx: d.deployedAt.registryTx as Hex,
@@ -34,6 +37,7 @@ export const CONTRACTS = {
     vault: d.runtimeCodeHash.vault as Hex,
     anchorBook: d.runtimeCodeHash.anchorBook as Hex,
     shopEscrow: d.runtimeCodeHash.shopEscrow as Hex,
+    escrowAddresses: d.runtimeCodeHash.escrowAddresses as Hex,
     recoveryVault: d.runtimeCodeHash.recoveryVault as Hex,
   },
   v1: {

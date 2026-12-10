@@ -471,7 +471,7 @@ export const algorithms = [
       use(
         "packages/chain/src/escrow.ts",
         /\bkeccak256\(/,
-        "the shop escrow: an entry's id (the hash of its terms), the order reference it holds, and the hash of the buyer's refund secret, computed as ShopEscrow computes them (ARCHITECTURE 8s, W7.4)",
+        "the shop escrow: an entry's id (the hash of its terms), the order reference it holds, and the hash of the buyer's refund secret, computed as ShopEscrow computes them (ARCHITECTURE 8s, W7.4); and an order's one-time deposit address (CREATE2: the hash of the proxy's code with its terms), computed as EscrowDepositAddresses computes it (W8.1)",
       ),
       use(
         "packages/chain/src/xvmEvents.ts",
@@ -1223,6 +1223,12 @@ export const contracts = [
     name: "RecoveryVault",
     source: "contracts/src/RecoveryVault.sol",
     algorithms: ["keccak-256", "ml-dsa-87"],
+  },
+  {
+    key: "escrowAddresses",
+    name: "EscrowDepositAddresses",
+    source: "contracts/src/EscrowDepositAddresses.sol",
+    algorithms: ["keccak-256"],
   },
 ];
 

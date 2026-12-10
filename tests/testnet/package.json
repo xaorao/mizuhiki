@@ -20,7 +20,8 @@
     "pay-ext:live": "tsx src/pay-ext.live.ts",
     "watch": "tsx src/watch.ts",
     "watch:setup": "tsx src/watch-setup.ts",
-    "qday:check": "tsx src/qday-check.ts"
+    "qday:check": "tsx src/qday-check.ts",
+    "deploy:w8": "tsx src/deploy-w8.ts"
   },
   "dependencies": {
     "@cosmjs/amino": "0.39.0",

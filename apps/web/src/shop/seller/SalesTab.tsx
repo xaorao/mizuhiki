@@ -285,15 +285,19 @@ export function SalesTab({ onWaiting }: { onWaiting?: (n: number) => void }) {
                   .map((e) => (
                     <p key={e.entryId} className={s.orderNote} data-testid="sale-escrow" data-status={e.status}>
                       <Icon name="lock" size={13} />{" "}
-                      {e.status === "held"
-                        ? `Held by the escrow: record the delivery by ${when(new Date(e.deliverBy * 1000).toISOString())} to be paid`
-                        : e.status === "delivered"
-                          ? e.refundUntil > 0 && e.refundUntil * 1000 > Date.now()
-                            ? `Delivery recorded: paid to you after ${when(new Date(e.refundUntil * 1000).toISOString())}, when the buyer's refund window ends`
-                            : "Delivery recorded: being paid to you"
-                          : e.status === "released"
-                            ? `Paid to you by the escrow${e.part === "rest" ? " (the rest)" : ""}`
-                            : "Given back to the buyer by the escrow"}
+                      {e.status === "pending"
+                        ? "Paid to the order's one-time escrow address: it moves into the escrow within minutes"
+                        : e.status === "returned"
+                          ? "Sent back to the buyer by the order's one-time escrow address"
+                          : e.status === "held"
+                            ? `Held by the escrow: record the delivery by ${when(new Date(e.deliverBy * 1000).toISOString())} to be paid`
+                            : e.status === "delivered"
+                              ? e.refundUntil > 0 && e.refundUntil * 1000 > Date.now()
+                                ? `Delivery recorded: paid to you after ${when(new Date(e.refundUntil * 1000).toISOString())}, when the buyer's refund window ends`
+                                : "Delivery recorded: being paid to you"
+                              : e.status === "released"
+                                ? `Paid to you by the escrow${e.part === "rest" ? " (the rest)" : ""}`
+                                : "Given back to the buyer by the escrow"}
                     </p>
                   ))}
                 <div className={s.txs}>

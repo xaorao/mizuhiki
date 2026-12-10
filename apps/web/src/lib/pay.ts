@@ -47,6 +47,7 @@ import {
   type ExtSession,
   type ExtWallet,
   type SwapPlan,
+  depositAddressMessages,
   escrowPayMessages,
   type EncodedMsg,
   type EscrowTerms,
@@ -535,6 +536,8 @@ export interface PaidResult {
   noteDelivered: boolean | null;
   /** What the pool actually did for a swap-and-pay, read from the committed transaction (base units). */
   swapped?: { qor: string; fusd: string } | null;
+  /** Paid to a one-time escrow deposit address (W8.1): the terms it was computed from, for the order to name. */
+  escrowTerms?: EscrowTerms;
 }
 
 const swappedOf = (tx: Parameters<typeof swapFillOf>[0], from: string): { qor: string; fusd: string } | null => {
@@ -688,6 +691,13 @@ export async function payWithQorex(args: {
   p: PreparedPayment;
   /** Pay into the shop escrow under these terms instead of straight to the seller. */
   escrow?: EscrowTermsFor;
+  /**
+   * Pay into the shop escrow through the order's one-time deposit address (W8.1): QoreX signs no cross-VM call, but a
+   * plain send of QOR, and the address puts it into the escrow entry these terms describe (or back to the buyer).
+   */
+  escrowViaAddress?: EscrowTermsFor;
+  /** Announce the one-time address to our server before paying it, so its keeper watches it (required with it). */
+  announceAddress?: (terms: EscrowTerms) => Promise<void>;
   onStage: (s: PayStage, txHash?: string) => void;
 }): Promise<PaidResult> {
   const q = qorex();
@@ -700,7 +710,18 @@ export async function payWithQorex(args: {
     // balance first, so nothing is sent that cannot succeed.
     const room = await qorexRoom(key.bech32Address, args.p);
     if (room) throw new PayFailure(room, "no");
-    const messages = payMessages(key.bech32Address, args.owner, args.p, null, args.escrow);
+    const terms = args.escrowViaAddress?.(key.bech32Address);
+    if (terms) {
+      if (!args.announceAddress)
+        throw new PayFailure("This payment's escrow address was not set up. No money moved.", "no");
+      // Nothing is sent to an address our keeper is not watching: a closed tab must never leave money there.
+      await args.announceAddress(terms).catch(() => {
+        throw new PayFailure("Mizuhiki could not set up this order's escrow address just now. No money moved.", "no");
+      });
+    }
+    const messages = terms
+      ? depositAddressMessages(key.bech32Address, terms)
+      : payMessages(key.bech32Address, args.owner, args.p, null, args.escrow);
     args.onStage("signing");
     const r = await q.signAndBroadcast({
       chainId: NETWORK.chainId,
@@ -733,7 +754,14 @@ export async function payWithQorex(args: {
       txHash: r.txHash,
       onStage: args.onStage,
     });
-    return { txHash: r.txHash, height: tx.height, from: key.bech32Address, fee: null, noteDelivered };
+    return {
+      txHash: r.txHash,
+      height: tx.height,
+      from: key.bech32Address,
+      fee: null,
+      noteDelivered,
+      ...(terms ? { escrowTerms: terms } : {}),
+    };
   } catch (e) {
     const f = asFailure(e);
     throw txHash && !f.txHash ? new PayFailure(f.message, f.moved === "no" ? "unknown" : f.moved, txHash) : f;

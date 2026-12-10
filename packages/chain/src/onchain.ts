@@ -18,7 +18,7 @@ import { timedFetch, type Fetch } from "./rest";
 
 // ---- contracts ------------------------------------------------------------------------------------
 
-export type ContractKey = "registry" | "vault" | "anchorBook" | "shopEscrow" | "recoveryVault";
+export type ContractKey = "registry" | "vault" | "anchorBook" | "shopEscrow" | "recoveryVault" | "escrowAddresses";
 
 export interface ContractFacts {
   key: ContractKey;
@@ -41,6 +41,7 @@ const DEPLOYS: { key: ContractKey; address: Address; tx: Hex }[] = [
   { key: "anchorBook", address: CONTRACTS.anchorBook, tx: CONTRACTS.anchorBookTx },
   { key: "shopEscrow", address: CONTRACTS.shopEscrow, tx: CONTRACTS.shopEscrowTx },
   { key: "recoveryVault", address: CONTRACTS.recoveryVault, tx: CONTRACTS.recoveryVaultTx },
+  { key: "escrowAddresses", address: CONTRACTS.escrowAddresses, tx: CONTRACTS.escrowAddressesTx },
 ];
 
 export async function contractFacts(): Promise<ContractFacts[]> {

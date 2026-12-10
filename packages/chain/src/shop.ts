@@ -30,12 +30,14 @@ import { resolveOwner } from "./recipients";
 import { hexToBytes, type Hex } from "viem";
 import {
   escrowOrderRef,
+  escrowTermsFromJson,
   evmAddressOf,
   readDeposit,
   readEscrowEntry,
   recordEscrowDelivery,
   tokenOfEscrow,
   type EscrowStatus,
+  type EscrowTerms,
 } from "./escrow";
 
 export interface DeliverableOrder {
@@ -47,6 +49,11 @@ export interface DeliverableOrder {
   balanceTx: string | null;
   /** Every transaction that paid towards the order and towards its rest, when a payment came in parts. */
   paymentTxs?: { now: string[]; rest: string[] };
+  /**
+   * Terms of payments sent to one-time deposit addresses (W8.1), as our server holds them: only a hint, since each is
+   * checked by the address it fixes and the entry it names on chain.
+   */
+  viaAddress?: readonly unknown[];
 }
 
 export class DeliveryRefused extends Error {
@@ -54,6 +61,16 @@ export class DeliveryRefused extends Error {
     super(message);
     this.name = "DeliveryRefused";
   }
+}
+
+/**
+ * What an escrow payment must honour: the seller's plan and the amount due; and, for a payment sent to a one-time
+ * deposit address (W8.1), the terms it may have been sent under (each is checked by the address it fixes).
+ */
+export interface EscrowOffer {
+  plan: EscrowPlan;
+  due: bigint;
+  viaAddress?: readonly EscrowTerms[];
 }
 
 /** What a payment transaction did for an order: the sum it paid, when, and the escrow entry when it went there. */
@@ -79,7 +96,7 @@ export async function paidOnChain(
   seller: string,
   token: "QOR" | "fUSD",
   ref: string,
-  offer?: { plan: EscrowPlan; due: bigint },
+  offer?: EscrowOffer,
 ): Promise<OrderPayment> {
   const t = await committedTx(txHash);
   if (!t || t.code !== 0) return { sum: 0n, at: null };
@@ -95,7 +112,7 @@ export async function paidOnChain(
   }
   if (sum > 0n || !offer) return { sum, at: t.time };
   // Not sent to the seller: was it deposited into the escrow for this order?
-  const d = await readDeposit(txHash);
+  const d = await readDeposit(txHash, offer.viaAddress ?? []);
   if (!d) return { sum: 0n, at: null };
   const dTok = tokenOfEscrow(d.terms.token);
   if (!dTok || d.terms.orderRef.toLowerCase() !== escrowOrderRef(ref).toLowerCase()) return { sum: 0n, at: null };
@@ -120,6 +137,9 @@ export async function paidOnChain(
   );
   if (problem) return { sum: 0n, at: null, refused: problem };
   const entry = await readEscrowEntry(d.id);
+  // Paid to its one-time deposit address (W8.1) and not opened yet: it counts once the address is opened.
+  if (entry.status === "none" && d.via === "address")
+    return { sum: 0n, at: null, refused: "the payment is at its deposit address and counts once that is opened" };
   if (entry.status === "none" || entry.status === "refunded")
     return { sum: 0n, at: null, refused: "the deposit was given back to the buyer" };
   return {
@@ -138,7 +158,7 @@ export async function paidInParts(
   seller: string,
   token: "QOR" | "fUSD",
   ref: string,
-  offer?: { plan: EscrowPlan; due: bigint },
+  offer?: EscrowOffer,
 ): Promise<OrderPayment> {
   let sum = 0n;
   let at: Date | null = null;
@@ -196,13 +216,14 @@ export async function prepareDelivery(args: {
   const total = orderTotal(order.request, args.products, args.discount);
   if (!order.depositTx) throw new DeliveryRefused("No payment for this order is known yet.");
   const plan = escrowPlanFor(order.request, args.products);
+  const via = (order.viaAddress ?? []).map(escrowTermsFromJson);
   // A payment may have come in parts: each transaction is read from the chain and the parts are added up.
   const deposit = await paidInParts(
     order.paymentTxs?.now.length ? order.paymentTxs.now : [order.depositTx],
     order.seller,
     token,
     order.ref,
-    { plan, due: total.dueNow },
+    { plan, due: total.dueNow, viaAddress: via },
   );
   if (deposit.sum < total.dueNow)
     throw new DeliveryRefused(
@@ -242,7 +263,7 @@ export async function prepareDelivery(args: {
       order.seller,
       token,
       balanceRef(order.ref),
-      { plan, due: total.dueLater },
+      { plan, due: total.dueLater, viaAddress: via },
     );
     restEscrow = rest.escrow;
     if (rest.sum < total.dueLater)

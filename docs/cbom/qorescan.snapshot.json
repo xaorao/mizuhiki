@@ -2,10 +2,10 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:1e41ad43-c45d-567e-8244-39f226af202b",
+  "serialNumber": "urn:uuid:ee2bfb2f-ffd5-5f20-8378-8b39297a9a85",
   "version": 1,
   "metadata": {
-    "timestamp": "2026-12-09T13:43:36Z",
+    "timestamp": "2026-12-10T02:57:14Z",
     "tools": {
       "components": [
         {
@@ -224,7 +224,7 @@
       },
       {
         "name": "qorescan:chain:protocol-features",
-        "value": "437 enabled at height 11567187 (43 PQC-related listed)"
+        "value": "437 enabled at height 11598793 (43 PQC-related listed)"
       },
       {
         "name": "qorescan:chain:pqc:hybrid-signature-mode",
@@ -276,7 +276,7 @@
       },
       {
         "name": "qorescan:solidity:files",
-        "value": "6"
+        "value": "7"
       }
     ]
   },
@@ -744,7 +744,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11567188"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11598795"
           }
         ]
       },
@@ -913,6 +913,18 @@
           {
             "location": "contracts/src/CapsuleVault.sol",
             "line": 277,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "contracts/src/EscrowDepositAddresses.sol",
+            "line": 27,
+            "symbol": "keccak256",
+            "additionalContext": "Keccak-256 hash"
+          },
+          {
+            "location": "contracts/src/EscrowDepositAddresses.sol",
+            "line": 28,
             "symbol": "keccak256",
             "additionalContext": "Keccak-256 hash"
           },
@@ -1656,7 +1668,7 @@
           ],
           "cryptoRefArray": [
             "crypto/algorithm/x25519mlkem768",
-            "crypto/certificate/22cd45c412254fa4",
+            "crypto/certificate/b7828311c19a7022",
             "crypto/certificate/1dfc1605fbad358d",
             "crypto/certificate/76b27b80a58027dc",
             "crypto/algorithm/aes-128-gcm",
@@ -1715,7 +1727,7 @@
           ],
           "cryptoRefArray": [
             "crypto/algorithm/x25519mlkem768",
-            "crypto/certificate/22cd45c412254fa4",
+            "crypto/certificate/b7828311c19a7022",
             "crypto/certificate/1dfc1605fbad358d",
             "crypto/certificate/76b27b80a58027dc",
             "crypto/algorithm/aes-128-gcm",
@@ -1892,7 +1904,7 @@
           ],
           "cryptoRefArray": [
             "crypto/algorithm/x25519mlkem768",
-            "crypto/certificate/22cd45c412254fa4",
+            "crypto/certificate/b7828311c19a7022",
             "crypto/certificate/1dfc1605fbad358d",
             "crypto/certificate/76b27b80a58027dc",
             "crypto/algorithm/aes-128-gcm",
@@ -1951,7 +1963,7 @@
           ],
           "cryptoRefArray": [
             "crypto/algorithm/x25519mlkem768",
-            "crypto/certificate/22cd45c412254fa4",
+            "crypto/certificate/b7828311c19a7022",
             "crypto/certificate/1dfc1605fbad358d",
             "crypto/certificate/76b27b80a58027dc",
             "crypto/algorithm/aes-128-gcm",
@@ -2065,61 +2077,6 @@
         {
           "name": "qorescan:certificate:sha256",
           "value": "1dfc1605fbad358d8bc844f76d15203fac9ca5c1a79fd4857ffaf2864fbebf96"
-        },
-        {
-          "name": "qorescan:source",
-          "value": "tls"
-        }
-      ]
-    },
-    {
-      "type": "cryptographic-asset",
-      "bom-ref": "crypto/certificate/22cd45c412254fa4",
-      "name": "Certificate qore.host",
-      "evidence": {
-        "occurrences": [
-          {
-            "location": "api-testnet.qore.host:443",
-            "symbol": "certificate[0]",
-            "additionalContext": "presented by the server"
-          },
-          {
-            "location": "evm-testnet.qore.host:443",
-            "symbol": "certificate[0]",
-            "additionalContext": "presented by the server"
-          },
-          {
-            "location": "rpc-testnet-2.qore.host:443",
-            "symbol": "certificate[0]",
-            "additionalContext": "presented by the server"
-          },
-          {
-            "location": "rpc-testnet.qore.host:443",
-            "symbol": "certificate[0]",
-            "additionalContext": "presented by the server"
-          }
-        ]
-      },
-      "cryptoProperties": {
-        "assetType": "certificate",
-        "certificateProperties": {
-          "subjectName": "CN=qore.host",
-          "issuerName": "CN=WE1,O=Google Trust Services,C=US",
-          "notValidBefore": "2026-10-11T21:24:58Z",
-          "notValidAfter": "2027-01-09T22:24:55Z",
-          "signatureAlgorithmRef": "crypto/algorithm/ecdsa-sha256",
-          "subjectPublicKeyRef": "crypto/key/certificate/c2ace7bc11323391",
-          "certificateFormat": "X.509"
-        }
-      },
-      "properties": [
-        {
-          "name": "qorescan:certificate:sha256",
-          "value": "22cd45c412254fa44e99eb87d7afb5c0faf281a6fa434f646efb85b8fca2c9da"
-        },
-        {
-          "name": "qorescan:certificate:chain",
-          "value": "verified against the system roots"
         },
         {
           "name": "qorescan:source",
@@ -2284,6 +2241,61 @@
         {
           "name": "qorescan:certificate:sha256",
           "value": "b780bccea3104338b0f1dfb618d1613104d80c3ba127e19dc9307f2c9c56dfc4"
+        },
+        {
+          "name": "qorescan:certificate:chain",
+          "value": "verified against the system roots"
+        },
+        {
+          "name": "qorescan:source",
+          "value": "tls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/certificate/b7828311c19a7022",
+      "name": "Certificate qore.host",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "api-testnet.qore.host:443",
+            "symbol": "certificate[0]",
+            "additionalContext": "presented by the server"
+          },
+          {
+            "location": "evm-testnet.qore.host:443",
+            "symbol": "certificate[0]",
+            "additionalContext": "presented by the server"
+          },
+          {
+            "location": "rpc-testnet-2.qore.host:443",
+            "symbol": "certificate[0]",
+            "additionalContext": "presented by the server"
+          },
+          {
+            "location": "rpc-testnet.qore.host:443",
+            "symbol": "certificate[0]",
+            "additionalContext": "presented by the server"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "certificate",
+        "certificateProperties": {
+          "subjectName": "CN=qore.host",
+          "issuerName": "CN=WE1,O=Google Trust Services,C=US",
+          "notValidBefore": "2026-12-10T00:44:19Z",
+          "notValidAfter": "2027-03-10T01:44:16Z",
+          "signatureAlgorithmRef": "crypto/algorithm/ecdsa-sha256",
+          "subjectPublicKeyRef": "crypto/key/certificate/8f61ecf41e207ce5",
+          "certificateFormat": "X.509"
+        }
+      },
+      "properties": [
+        {
+          "name": "qorescan:certificate:sha256",
+          "value": "b7828311c19a702234a92d451e88b9eb4d33595d7431a025b8fa989f3c388fc9"
         },
         {
           "name": "qorescan:certificate:chain",
@@ -2610,7 +2622,7 @@
           {
             "location": "https://api-testnet.qore.host/cosmos/base/tendermint/v1beta1/validatorsets/latest?pagination.limit=1000",
             "symbol": "validators[].pub_key",
-            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11567188"
+            "additionalContext": "4 active validators with /cosmos.crypto.ed25519.PubKey consensus keys at height 11598795"
           }
         ]
       },
@@ -2682,6 +2694,51 @@
           "id": "spki-sha256:871a9194f4eed5b312ff40c84c1d524aed2f778bbff25f138cf81f680a7adc67",
           "algorithmRef": "crypto/algorithm/rsa-4096",
           "size": 4096,
+          "format": "X.509 SubjectPublicKeyInfo"
+        }
+      },
+      "properties": [
+        {
+          "name": "qorescan:source",
+          "value": "tls"
+        }
+      ]
+    },
+    {
+      "type": "cryptographic-asset",
+      "bom-ref": "crypto/key/certificate/8f61ecf41e207ce5",
+      "name": "Certificate public key (ECDSA P-256)",
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "api-testnet.qore.host:443",
+            "symbol": "certificate[0]",
+            "additionalContext": "presented by the server"
+          },
+          {
+            "location": "evm-testnet.qore.host:443",
+            "symbol": "certificate[0]",
+            "additionalContext": "presented by the server"
+          },
+          {
+            "location": "rpc-testnet-2.qore.host:443",
+            "symbol": "certificate[0]",
+            "additionalContext": "presented by the server"
+          },
+          {
+            "location": "rpc-testnet.qore.host:443",
+            "symbol": "certificate[0]",
+            "additionalContext": "presented by the server"
+          }
+        ]
+      },
+      "cryptoProperties": {
+        "assetType": "related-crypto-material",
+        "relatedCryptoMaterialProperties": {
+          "type": "public-key",
+          "id": "spki-sha256:8f61ecf41e207ce5f68bbab1f68205b6e290da3824ca671f219c10c94a90fe91",
+          "algorithmRef": "crypto/algorithm/ecdsa-p256",
+          "size": 256,
           "format": "X.509 SubjectPublicKeyInfo"
         }
       },
@@ -2794,51 +2851,6 @@
     },
     {
       "type": "cryptographic-asset",
-      "bom-ref": "crypto/key/certificate/c2ace7bc11323391",
-      "name": "Certificate public key (ECDSA P-256)",
-      "evidence": {
-        "occurrences": [
-          {
-            "location": "api-testnet.qore.host:443",
-            "symbol": "certificate[0]",
-            "additionalContext": "presented by the server"
-          },
-          {
-            "location": "evm-testnet.qore.host:443",
-            "symbol": "certificate[0]",
-            "additionalContext": "presented by the server"
-          },
-          {
-            "location": "rpc-testnet-2.qore.host:443",
-            "symbol": "certificate[0]",
-            "additionalContext": "presented by the server"
-          },
-          {
-            "location": "rpc-testnet.qore.host:443",
-            "symbol": "certificate[0]",
-            "additionalContext": "presented by the server"
-          }
-        ]
-      },
-      "cryptoProperties": {
-        "assetType": "related-crypto-material",
-        "relatedCryptoMaterialProperties": {
-          "type": "public-key",
-          "id": "spki-sha256:c2ace7bc11323391086b5833a0f950e4da053578d09fb8a86ca6ed4218802c8e",
-          "algorithmRef": "crypto/algorithm/ecdsa-p256",
-          "size": 256,
-          "format": "X.509 SubjectPublicKeyInfo"
-        }
-      },
-      "properties": [
-        {
-          "name": "qorescan:source",
-          "value": "tls"
-        }
-      ]
-    },
-    {
-      "type": "cryptographic-asset",
       "bom-ref": "crypto/key/certificate/c83bbda20db9e4d3",
       "name": "Certificate public key (RSA-2048)",
       "evidence": {
@@ -2926,11 +2938,11 @@
         "crypto/protocol/tls/rpc-testnet.qore.host:443",
         "crypto/certificate/1324a2c6dcbce405",
         "crypto/certificate/1dfc1605fbad358d",
-        "crypto/certificate/22cd45c412254fa4",
         "crypto/certificate/3ee0278df71fa3c1",
         "crypto/certificate/76b27b80a58027dc",
         "crypto/certificate/b10b6f00e609509e",
         "crypto/certificate/b780bccea3104338",
+        "crypto/certificate/b7828311c19a7022",
         "crypto/key/account-classical/qor14rdlmfr7r9wuk38r4nnutj0cj8e7wt07sqtar4",
         "crypto/key/account-classical/qor1nvcuhyqlyghsll7d0hdqx8qxmk3qqxlqka0r6v",
         "crypto/key/account-classical/qor1szl40n4ty089rg9wcg0tgrhmeeyjeywjgr4y6c",
@@ -2943,9 +2955,9 @@
         "crypto/key/active-validators/ed25519",
         "crypto/key/certificate/103d368d8e8f3acc",
         "crypto/key/certificate/871a9194f4eed5b3",
+        "crypto/key/certificate/8f61ecf41e207ce5",
         "crypto/key/certificate/908769e8d34477cc",
         "crypto/key/certificate/9847e5653e5e9e84",
-        "crypto/key/certificate/c2ace7bc11323391",
         "crypto/key/certificate/c83bbda20db9e4d3",
         "crypto/key/certificate/ead44695f16bed19"
       ]
@@ -2954,7 +2966,7 @@
       "ref": "crypto/protocol/tls/api-testnet.qore.host:443",
       "dependsOn": [
         "crypto/algorithm/x25519mlkem768",
-        "crypto/certificate/22cd45c412254fa4",
+        "crypto/certificate/b7828311c19a7022",
         "crypto/certificate/1dfc1605fbad358d",
         "crypto/certificate/76b27b80a58027dc",
         "crypto/algorithm/aes-128-gcm",
@@ -2967,7 +2979,7 @@
       "ref": "crypto/protocol/tls/evm-testnet.qore.host:443",
       "dependsOn": [
         "crypto/algorithm/x25519mlkem768",
-        "crypto/certificate/22cd45c412254fa4",
+        "crypto/certificate/b7828311c19a7022",
         "crypto/certificate/1dfc1605fbad358d",
         "crypto/certificate/76b27b80a58027dc",
         "crypto/algorithm/aes-128-gcm",
@@ -3006,7 +3018,7 @@
       "ref": "crypto/protocol/tls/rpc-testnet-2.qore.host:443",
       "dependsOn": [
         "crypto/algorithm/x25519mlkem768",
-        "crypto/certificate/22cd45c412254fa4",
+        "crypto/certificate/b7828311c19a7022",
         "crypto/certificate/1dfc1605fbad358d",
         "crypto/certificate/76b27b80a58027dc",
         "crypto/algorithm/aes-128-gcm",
@@ -3019,7 +3031,7 @@
       "ref": "crypto/protocol/tls/rpc-testnet.qore.host:443",
       "dependsOn": [
         "crypto/algorithm/x25519mlkem768",
-        "crypto/certificate/22cd45c412254fa4",
+        "crypto/certificate/b7828311c19a7022",
         "crypto/certificate/1dfc1605fbad358d",
         "crypto/certificate/76b27b80a58027dc",
         "crypto/algorithm/aes-128-gcm",
@@ -3040,13 +3052,6 @@
       "dependsOn": [
         "crypto/algorithm/ecdsa-sha384",
         "crypto/key/certificate/908769e8d34477cc"
-      ]
-    },
-    {
-      "ref": "crypto/certificate/22cd45c412254fa4",
-      "dependsOn": [
-        "crypto/algorithm/ecdsa-sha256",
-        "crypto/key/certificate/c2ace7bc11323391"
       ]
     },
     {
@@ -3075,6 +3080,13 @@
       "dependsOn": [
         "crypto/algorithm/rsa-pkcs1v15-sha256",
         "crypto/key/certificate/103d368d8e8f3acc"
+      ]
+    },
+    {
+      "ref": "crypto/certificate/b7828311c19a7022",
+      "dependsOn": [
+        "crypto/algorithm/ecdsa-sha256",
+        "crypto/key/certificate/8f61ecf41e207ce5"
       ]
     },
     {
@@ -3150,6 +3162,12 @@
       ]
     },
     {
+      "ref": "crypto/key/certificate/8f61ecf41e207ce5",
+      "dependsOn": [
+        "crypto/algorithm/ecdsa-p256"
+      ]
+    },
+    {
       "ref": "crypto/key/certificate/908769e8d34477cc",
       "dependsOn": [
         "crypto/algorithm/ecdsa-p256"
@@ -3159,12 +3177,6 @@
       "ref": "crypto/key/certificate/9847e5653e5e9e84",
       "dependsOn": [
         "crypto/algorithm/ecdsa-p384"
-      ]
-    },
-    {
-      "ref": "crypto/key/certificate/c2ace7bc11323391",
-      "dependsOn": [
-        "crypto/algorithm/ecdsa-p256"
       ]
     },
     {

@@ -54,12 +54,17 @@ import {
   quoteExactOut,
   stableErc20Of,
   configureRelay,
+  depositAddressMessages,
+  escrowDepositAddress,
+  escrowTermsToJson,
   escrowIdOf,
   escrowOrderRef,
   escrowPayMessages,
   escrowToken,
   evmAddressOf,
   msgSend,
+  openDepositAddress,
+  qorOf,
   prepareDelivery,
   readDeposit,
   readEscrowEntry,
@@ -78,6 +83,7 @@ import { bytesToHex, type Hex } from "viem";
 const toHexPrefixed = (b: Uint8Array): Hex => bytesToHex(b);
 import { ensurePersona, type ReadyPersona } from "@mizuhiki/testnet";
 import { DeliveryAgent } from "@mizuhiki/delivery-agent";
+import { watchDepositAddresses } from "@mizuhiki/indexer";
 import type { FastifyInstance } from "fastify";
 import { loadConfig } from "../../src/config";
 import { makeDb, runMigrations } from "@mizuhiki/db";
@@ -211,7 +217,7 @@ beforeAll(async () => {
   await runMigrations(DB);
   const postgres = (await import("postgres")).default;
   const sql = postgres(DB);
-  await sql`truncate products, orders, order_slots, discounts, reviews, payments, escrow_deposits, sessions, auth_nonces, cards, blobs, media`;
+  await sql`truncate products, orders, order_slots, discounts, reviews, payments, escrow_deposits, escrow_address_intents, sessions, auth_nonces, cards, blobs, media`;
   const cfg = loadConfig({
     ...process.env,
     NODE_ENV: "test",
@@ -1053,6 +1059,237 @@ describe("shop: payments held by the escrow (ARCHITECTURE 8s, W7.4)", () => {
     await moveStableToBank(asOwner(seller), erc20);
     expect(await stableErc20Of(seller.address)).toBe(0n);
     expect((await balanceOf(seller.address, DENOMS.fUSD.denom)) - bankBefore).toBe(erc20);
+  }, 600_000);
+
+  /** Terms for `ref`'s order as the checkout makes them, refunding to `payer`. */
+  async function termsFor(req: OrderRequest, ref: string, defs: ProductDef[], amount: bigint, payer = buyer) {
+    const plan = escrowPlanFor(req, defs);
+    const now = await chainNow();
+    const secret = toHexPrefixed(crypto.getRandomValues(new Uint8Array(32)));
+    const terms: EscrowTerms = {
+      orderRef: escrowOrderRef(ref),
+      seller: evmAddressOf(seller.address),
+      deliverer: ZERO_ADDRESS,
+      token: escrowToken("QOR"),
+      amount,
+      deliverBy: BigInt(deliverByFor(plan, Number(now))),
+      refundSeconds: BigInt(plan.refundSeconds),
+      refundTo: evmAddressOf(payer.address),
+      buyerSecretHash: plan.refundSeconds > 0 ? secretHashOf(secret) : `0x${"0".repeat(64)}`,
+      salt: toHexPrefixed(crypto.getRandomValues(new Uint8Array(32))),
+    };
+    return { terms, secret };
+  }
+
+  it("W8.1: a plain send to the order's one-time address is held by the escrow once opened, and delivers", async () => {
+    const p = await publishProduct(
+      { slug: "address-loops", protection: "escrow", deliverDays: 2 },
+      { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "Address loops." }] }] },
+    );
+    const req = request([line(p)]);
+    const placed = (await app.inject({ method: "POST", url: "/orders", payload: { request: req } })).json<{
+      ref: string;
+    }>();
+    const { terms } = await termsFor(req, placed.ref, [p.def], QOR("0.02"));
+    const id = escrowIdOf(terms);
+    const sellerBefore = await balanceOf(seller.address, DENOMS.QOR.denom);
+    // What QoreX signs: one bank send, nothing else.
+    const sent = await sendTx(buyer, depositAddressMessages(buyer.address, terms), `mzk:ord:${placed.ref}`);
+    await waitForTx(sent.txHash);
+    const report = { txHash: sent.txHash, terms: escrowTermsToJson(terms) };
+
+    // Reported without the terms, it is not recognised; with them, it is waiting at its address and does not count.
+    await app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: { txHash: sent.txHash } });
+    expect((await order(placed.ref)).status).not.toBe("paid");
+    await app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: report });
+    const waiting = await order(placed.ref);
+    expect(waiting.status).not.toBe("paid");
+    expect(waiting.escrow).toEqual([expect.objectContaining({ status: "pending", entryId: id.toLowerCase() })]);
+    expect((await readEscrowEntry(id)).status).toBe("none");
+    expect(await balanceOf(qorOf(escrowDepositAddress(terms)), DENOMS.QOR.denom)).toBe(QOR("0.02"));
+    // A delivery refuses an order whose payment is still at its address.
+    await expect(
+      prepareDelivery({
+        order: waiting,
+        products: [p.def],
+        keys: new Map([[p.def.id, { key: p.key, content: p.def.content }]]),
+        discount: null,
+        cardOf,
+      }),
+    ).rejects.toThrow(DeliveryRefused);
+
+    // Anyone may open it (this test runs no relay, so the seller's account sends it); the money is now held.
+    await openDepositAddress(terms, asOwner(seller));
+    expect((await readEscrowEntry(id)).status).toBe("held");
+    expect(await balanceOf(qorOf(escrowDepositAddress(terms)), DENOMS.QOR.denom)).toBe(0n);
+    await app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: report });
+    const o = await order(placed.ref);
+    expect(o.status).toBe("paid");
+    expect(o.escrow).toEqual([expect.objectContaining({ status: "held", counts: true, problem: null })]);
+
+    // The seller's device checks it on chain from the terms the order carries, delivers, and is paid on release.
+    const { envelope, escrow } = await prepareDelivery({
+      order: o,
+      products: [p.def],
+      keys: new Map([[p.def.id, { key: p.key, content: p.def.content }]]),
+      discount: null,
+      cardOf,
+    });
+    expect(escrow).toEqual([id]);
+    const h = await put(envelope);
+    await recordEscrowDelivery(asOwner(seller), id, `0x${h}`);
+    const before = await balanceOf(seller.address, DENOMS.QOR.denom);
+    await releaseEscrow(asOwner(buyer), id);
+    expect((await balanceOf(seller.address, DENOMS.QOR.denom)) - before).toBe(QOR("0.02"));
+    expect(before).toBeLessThanOrEqual(sellerBefore);
+  }, 600_000);
+
+  it("W8.1: terms naming another payer are refused; a short payment goes back to the buyer on opening", async () => {
+    const p = await publishProduct(
+      { slug: "short-loops", protection: "escrow", deliverDays: 2 },
+      { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "Short loops." }] }] },
+    );
+    const req = request([line(p)]);
+    const placed = (await app.inject({ method: "POST", url: "/orders", payload: { request: req } })).json<{
+      ref: string;
+    }>();
+    // Terms refunding the seller, paid by the buyer: the payer is not the account they refund to, so not a deposit.
+    const other = await termsFor(req, placed.ref, [p.def], QOR("0.02"), seller);
+    const odd = await sendTx(
+      buyer,
+      [msgSend(buyer.address, qorOf(escrowDepositAddress(other.terms)), DENOMS.QOR.denom, QOR("0.02"))],
+      `mzk:ord:${placed.ref}`,
+    );
+    await waitForTx(odd.txHash);
+    await app.inject({
+      method: "POST",
+      url: `/orders/${placed.ref}/tx`,
+      payload: { txHash: odd.txHash, terms: escrowTermsToJson(other.terms) },
+    });
+    expect((await order(placed.ref)).escrow).toEqual([]);
+    // Opening it still does only what the terms say: the escrow holds it for the account they refund to (the seller
+    // here), and it never counts for this order, whoever reports it.
+    await openDepositAddress(other.terms, asOwner(buyer));
+    expect((await readEscrowEntry(escrowIdOf(other.terms))).status).toBe("held");
+    await app.inject({
+      method: "POST",
+      url: `/orders/${placed.ref}/tx`,
+      payload: { txHash: odd.txHash, terms: escrowTermsToJson(other.terms) },
+    });
+    expect((await order(placed.ref)).escrow).toEqual([]);
+    expect((await order(placed.ref)).status).not.toBe("paid");
+
+    // Less than the terms' amount: on opening, nothing enters the escrow and all of it returns to the buyer.
+    const { terms } = await termsFor(req, placed.ref, [p.def], QOR("0.02"));
+    const short = await sendTx(
+      buyer,
+      [msgSend(buyer.address, qorOf(escrowDepositAddress(terms)), DENOMS.QOR.denom, QOR("0.01"))],
+      `mzk:ord:${placed.ref}`,
+    );
+    await waitForTx(short.txHash);
+    await app.inject({
+      method: "POST",
+      url: `/orders/${placed.ref}/tx`,
+      payload: { txHash: short.txHash, terms: escrowTermsToJson(terms) },
+    });
+    expect((await order(placed.ref)).status).not.toBe("paid");
+    const buyerBefore = await balanceOf(buyer.address, DENOMS.QOR.denom);
+    await openDepositAddress(terms, asOwner(seller));
+    expect((await readEscrowEntry(escrowIdOf(terms))).status).toBe("none");
+    expect(await balanceOf(buyer.address, DENOMS.QOR.denom)).toBe(buyerBefore + QOR("0.01"));
+    expect((await order(placed.ref)).status).not.toBe("paid");
+
+    // Opened after its delivery time: the escrow refuses it, the address returns it all, and the order says so
+    // (and stops asking the keeper to open it).
+    const late = (await termsFor(req, placed.ref, [p.def], QOR("0.02"))).terms;
+    late.deliverBy = (await chainNow()) + 20n;
+    const lateSent = await sendTx(buyer, depositAddressMessages(buyer.address, late), `mzk:ord:${placed.ref}`);
+    await waitForTx(lateSent.txHash);
+    const lateReport = { txHash: lateSent.txHash, terms: escrowTermsToJson(late) };
+    await app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: lateReport });
+    expect((await order(placed.ref)).escrow).toEqual([
+      expect.objectContaining({ entryId: escrowIdOf(late).toLowerCase(), status: "pending", counts: false }),
+    ]);
+    while ((await chainNow()) <= late.deliverBy) await new Promise((r) => setTimeout(r, 2000));
+    const back = await balanceOf(buyer.address, DENOMS.QOR.denom);
+    await openDepositAddress(late, asOwner(seller));
+    expect((await readEscrowEntry(escrowIdOf(late))).status).toBe("none");
+    expect(await balanceOf(buyer.address, DENOMS.QOR.denom)).toBe(back + QOR("0.02"));
+    await app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: lateReport });
+    const after = await order(placed.ref);
+    expect(after.escrow).toEqual([expect.objectContaining({ status: "returned" })]);
+    expect(after.status).not.toBe("paid");
+  }, 600_000);
+
+  it("W8.1: an announced address is found and stored by the keeper's watch, with no report from the buyer", async () => {
+    const p = await publishProduct(
+      { slug: "watched-loops", protection: "escrow", deliverDays: 2 },
+      { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "Watched loops." }] }] },
+    );
+    const req = request([line(p)]);
+    const placed = (await app.inject({ method: "POST", url: "/orders", payload: { request: req } })).json<{
+      ref: string;
+    }>();
+    const { terms } = await termsFor(req, placed.ref, [p.def], QOR("0.02"));
+    const announce = (t: EscrowTerms) =>
+      app.inject({
+        method: "POST",
+        url: `/orders/${placed.ref}/escrow-address`,
+        payload: { terms: escrowTermsToJson(t) },
+      });
+    // Only terms that could pay this order are noted.
+    expect((await announce({ ...terms, seller: evmAddressOf(buyer.address) })).statusCode).toBe(400);
+    expect((await announce({ ...terms, orderRef: escrowOrderRef("zzzzzzzzzzzzzzzzzzzzzz") })).statusCode).toBe(400);
+    expect((await announce({ ...terms, token: escrowToken("fUSD") })).statusCode).toBe(400);
+    const ok = await announce(terms);
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect(ok.json<{ address: string }>().address).toBe(escrowDepositAddress(terms));
+
+    // The buyer pays and closes the tab: nothing is reported.
+    const sent = await sendTx(buyer, depositAddressMessages(buyer.address, terms), `mzk:ord:${placed.ref}`);
+    await waitForTx(sent.txHash);
+    expect((await order(placed.ref)).escrow).toEqual([]);
+    const { db: d, sql: q } = makeDb(DB);
+    try {
+      // The watch reads every announced address not yet opened (earlier tests' too); this payment must be among them.
+      for (let i = 0; i < 20 && (await order(placed.ref)).escrow.length === 0; i++) {
+        await watchDepositAddresses(d, 0);
+        if ((await order(placed.ref)).escrow.length === 0) await new Promise((r) => setTimeout(r, 2000));
+      }
+    } finally {
+      await q.end();
+    }
+    expect((await order(placed.ref)).escrow).toEqual([
+      expect.objectContaining({ status: "pending", txHash: sent.txHash.toUpperCase() }),
+    ]);
+    await openDepositAddress(terms, asOwner(seller));
+    await app.inject({ method: "POST", url: `/orders/${placed.ref}/tx`, payload: { txHash: sent.txHash } });
+    // Reported without terms after the keeper stored it: the stored row is refreshed from the chain.
+    const o = await order(placed.ref);
+    expect(o.status).toBe("paid");
+    expect(o.escrow).toEqual([expect.objectContaining({ status: "held", counts: true })]);
+
+    // A second send after it was opened: the watch reports it, and opening again returns it to the buyer.
+    const at = qorOf(escrowDepositAddress(terms));
+    const again = await sendTx(buyer, [msgSend(buyer.address, at, DENOMS.QOR.denom, QOR("0.005"))], "");
+    await waitForTx(again.txHash);
+    const { db: d2, sql: q2 } = makeDb(DB);
+    try {
+      await q2`update escrow_address_intents set checked_at = to_timestamp(0)`;
+      let strays: EscrowTerms[] = [];
+      for (let i = 0; i < 20 && strays.length === 0; i++) {
+        strays = (await watchDepositAddresses(d2, 0)).strays;
+        if (strays.length === 0) await new Promise((r) => setTimeout(r, 2000));
+      }
+      expect(strays.map(escrowIdOf)).toContain(escrowIdOf(terms));
+    } finally {
+      await q2.end();
+    }
+    const back = await balanceOf(buyer.address, DENOMS.QOR.denom);
+    await openDepositAddress(terms, asOwner(seller));
+    expect(await balanceOf(buyer.address, DENOMS.QOR.denom)).toBe(back + QOR("0.005"));
+    expect(await balanceOf(at, DENOMS.QOR.denom)).toBe(0n);
+    expect((await readEscrowEntry(escrowIdOf(terms))).status).toBe("held");
   }, 600_000);
 });
 

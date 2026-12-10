@@ -15,6 +15,7 @@ import {
   decodeFunctionData,
   encodeAbiParameters,
   encodeFunctionData,
+  concatHex,
   getAddress,
   hexToBigInt,
   keccak256,
@@ -23,7 +24,8 @@ import {
   type Hex,
 } from "viem";
 import { addressFromBytes, parseAddress } from "@qorechain/qoresign";
-import { shopEscrowAbi } from "./abi";
+import { escrowDepositAddressesAbi, shopEscrowAbi } from "./abi";
+import { depositProxyBytecode } from "./bytecode";
 import { DENOMS } from "./config";
 import { CROSSVM_CALL_TYPE_URL, decodeCrossVmCall } from "./crossvmCodec";
 import { CONTRACTS } from "./deployment";
@@ -71,6 +73,88 @@ const TERMS_TUPLE = {
 
 /** The entry's id: ShopEscrow.idOf, keccak256(abi.encode(terms)). */
 export const escrowIdOf = (t: EscrowTerms): Hex => keccak256(encodeAbiParameters([TERMS_TUPLE], [t]));
+
+// ---- one-time deposit addresses (ARCHITECTURE 8s, W8.1) -------------------------------------------------------------
+
+/**
+ * The address a buyer pays `t` to with a plain send, when their wallet signs no cross-VM call (QoreX): computed here
+ * from the proxy's code and the terms (CREATE2 by EscrowDepositAddresses, salt = the escrow id), never asked of a
+ * server or one node. Whatever arrives there can go only into the entry `t` describes or back to `t.refundTo`.
+ */
+export function escrowDepositAddress(t: EscrowTerms): Address {
+  const init = concatHex([
+    depositProxyBytecode,
+    encodeAbiParameters([{ type: "address" }, TERMS_TUPLE], [CONTRACTS.escrowAddresses, t]),
+  ]);
+  const h = keccak256(concatHex(["0xff", CONTRACTS.escrowAddresses, escrowIdOf(t), keccak256(init)]));
+  return getAddress(`0x${h.slice(-40)}`);
+}
+
+/** Terms as JSON carries them (numbers as decimal strings), back as the contract's tuple. */
+export function escrowTermsFromJson(t: unknown): EscrowTerms {
+  const x = t as Record<string, string>;
+  return {
+    orderRef: x.orderRef as Hex,
+    seller: x.seller as Address,
+    deliverer: x.deliverer as Address,
+    token: x.token as Address,
+    amount: BigInt(x.amount ?? "0"),
+    deliverBy: BigInt(x.deliverBy ?? "0"),
+    refundSeconds: BigInt(x.refundSeconds ?? "0"),
+    refundTo: x.refundTo as Address,
+    buyerSecretHash: x.buyerSecretHash as Hex,
+    salt: x.salt as Hex,
+  };
+}
+
+/** The same terms as JSON (numbers as decimal strings), for sending to our API. */
+export function escrowTermsToJson(t: EscrowTerms): Record<string, string> {
+  return {
+    orderRef: t.orderRef,
+    seller: t.seller,
+    deliverer: t.deliverer,
+    token: t.token,
+    amount: t.amount.toString(),
+    deliverBy: t.deliverBy.toString(),
+    refundSeconds: t.refundSeconds.toString(),
+    refundTo: t.refundTo,
+    buyerSecretHash: t.buyerSecretHash,
+    salt: t.salt,
+  };
+}
+
+/** The buyer's payment to a deposit address: one plain send of the order's QOR, with the order's memo. QOR only. */
+export function depositAddressMessages(payer: string, t: EscrowTerms): EncodedMsg[] {
+  if (tokenOfEscrow(t.token) !== "QOR")
+    throw new ChainError("REFUSED", "A deposit address takes QOR only. Nothing was sent.");
+  return [
+    {
+      typeUrl: MSG_SEND,
+      value: MsgSend.encode({
+        fromAddress: payer,
+        toAddress: qorOf(escrowDepositAddress(t)),
+        amount: [{ denom: DENOMS.QOR.denom, amount: t.amount.toString() }],
+      }).finish(),
+    },
+  ];
+}
+
+/**
+ * Open a deposit address: the proxy created there deposits what arrived into the escrow, or returns it to the buyer.
+ * It needs nobody's key, so it goes through the relay without a session (relay.ts ANONYMOUS_CALLS); a `sender` with
+ * funds of its own sends it instead. Returns the transaction hash.
+ */
+export async function openDepositAddress(t: EscrowTerms, sender?: Owner): Promise<string> {
+  const args = {
+    address: CONTRACTS.escrowAddresses,
+    abi: escrowDepositAddressesAbi,
+    functionName: "open",
+    args: [t],
+  } as const;
+  if (sender) return (await submitCall(sender, args)).txHash;
+  const { relaySubmit } = await import("./relay");
+  return (await relaySubmit(null, { to: CONTRACTS.escrowAddresses, data: encodeFunctionData(args) })).txHash;
+}
 
 /** The order reference as the escrow holds it: keccak256 of the payment memo's order part. */
 export const escrowOrderRef = (ref: string): Hex => keccak256(toBytes(`mzk:ord:${ref}`));
@@ -141,6 +225,11 @@ export interface DepositRead {
   payer: string;
   terms: EscrowTerms;
   id: Hex;
+  /**
+   * "call": the buyer's transaction deposited itself. "address": a plain send to the terms' one-time deposit address
+   * (W8.1); the entry exists once that address is opened (openDepositAddress).
+   */
+  via: "call" | "address";
 }
 
 /**
@@ -148,13 +237,14 @@ export interface DepositRead {
  * token and at least the amount) and the deposit call, from the same account, and have succeeded (a failed deposit
  * fails the whole transaction). Null when the transaction is not a deposit into this escrow.
  */
-export async function readDeposit(hash: string): Promise<DepositRead | null> {
+export async function readDeposit(hash: string, viaAddress: readonly EscrowTerms[] = []): Promise<DepositRead | null> {
   const t = await committedTx(hash);
   if (!t) return null;
   const body = TxBody.decode(TxRaw.decode(t.bytes).bodyBytes);
   const escrow = CONTRACTS.shopEscrow.toLowerCase();
   let call: { payer: string; terms: EscrowTerms } | null = null;
   let moved: { payer: string; token: "QOR" | "fUSD"; amount: bigint } | null = null;
+  let via: "call" | "address" = "call";
   for (const m of body.messages) {
     if (m.typeUrl === CROSSVM_CALL_TYPE_URL) {
       const c = decodeCrossVmCall(m.value);
@@ -170,6 +260,19 @@ export async function readDeposit(hash: string): Promise<DepositRead | null> {
       const coin = s.amount.find((x) => x.denom === DENOMS.QOR.denom);
       if (s.toAddress === qorOf(CONTRACTS.shopEscrow) && coin)
         moved = { payer: s.fromAddress, token: "QOR", amount: BigInt(coin.amount) };
+      // A plain send to a one-time deposit address (W8.1): the terms come from the caller and are checked by the
+      // address they fix; the payer must be the account the terms refund to.
+      else if (coin)
+        for (const t of viaAddress)
+          if (
+            tokenOfEscrow(t.token) === "QOR" &&
+            s.toAddress === qorOf(escrowDepositAddress(t)) &&
+            evmAddressOf(s.fromAddress).toLowerCase() === t.refundTo.toLowerCase()
+          ) {
+            call = { payer: s.fromAddress, terms: t };
+            moved = { payer: s.fromAddress, token: "QOR", amount: BigInt(coin.amount) };
+            via = "address";
+          }
     } else if (m.typeUrl === MSG_CONVERT_COIN) {
       const c = decodeConvertCoin(m.value);
       if (c.receiver.toLowerCase() === escrow && c.denom === DENOMS.fUSD.denom)
@@ -188,6 +291,7 @@ export async function readDeposit(hash: string): Promise<DepositRead | null> {
     payer: call.payer,
     terms: call.terms,
     id: escrowIdOf(call.terms),
+    via,
   };
 }
 
@@ -253,6 +357,15 @@ export interface EscrowEntry {
 export const ESCROW_SLOTS = { nonceOf: 0n, entries: 1n, heldTotal: 2n } as const;
 
 /** One entry, read on both nodes at one block (nodes.ts snapshot). */
+/**
+ * Whether `t`'s deposit address has been opened: its proxy's code is there, read on both nodes. Opened with no escrow
+ * entry means the money went back to the buyer (too late, too little, or not QOR).
+ */
+export async function depositAddressOpened(t: EscrowTerms, opts: ReadOpts = {}): Promise<boolean> {
+  const code = await (await snapshot(opts)).code(escrowDepositAddress(t));
+  return code !== "0x" && code.length > 2;
+}
+
 export async function readEscrowEntry(id: Hex, opts: ReadOpts = {}): Promise<EscrowEntry> {
   const snap = await snapshot(opts);
   const base = mapSlot("bytes32", id, ESCROW_SLOTS.entries);

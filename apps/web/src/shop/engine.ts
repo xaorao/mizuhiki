@@ -67,7 +67,9 @@ import {
   CONTRACTS,
   ZERO_ADDRESS,
   chainNow,
+  escrowDepositAddress,
   escrowIdOf,
+  escrowTermsToJson,
   escrowOrderRef,
   escrowToken,
   evmAddressOf,
@@ -161,7 +163,11 @@ export interface EscrowEntryView {
   txHash: string;
   entryId: string;
   part: "deposit" | "rest";
-  status: "held" | "delivered" | "refunded" | "released";
+  /**
+   * "pending": paid to the order's one-time deposit address, not in the escrow yet; "returned": that address sent it
+   * back to the buyer when opened (W8.1).
+   */
+  status: "held" | "delivered" | "refunded" | "released" | "pending" | "returned";
   amount: string;
   held: string;
   deliverBy: number;
@@ -171,6 +177,10 @@ export interface EscrowEntryView {
   /** Whether the deposit's terms honour the order's offer; one that does not, does not pay for the order. */
   counts: boolean;
   problem: string | null;
+  /** How it was paid: by the buyer's own deposit call, or to a one-time deposit address (W8.1). */
+  via?: "call" | "address";
+  /** For a deposit-address payment: its terms, as JSON (escrowTermsFromJson). */
+  terms?: Record<string, string>;
 }
 
 export interface DiscountRow {
@@ -797,9 +807,23 @@ export async function escrowPaymentFor(
   };
 }
 
+/**
+ * Announce an order's one-time escrow address before paying it (W8.1). The address is computed here; an answer naming
+ * any other is refused, and nothing is paid.
+ */
+export async function announceEscrowAddress(ref: string, terms: EscrowTerms): Promise<void> {
+  const r = await api.post<{ address: string }>(`/orders/${ref}/escrow-address`, { terms: escrowTermsToJson(terms) });
+  if (r.address.toLowerCase() !== escrowDepositAddress(terms).toLowerCase())
+    throw new Error("Our server named another escrow address. Nothing was paid.");
+}
+
 /** Tell the server the payment's transaction, so it reads it from QoreChain now rather than at the next index pass. */
-export const reportTx = (ref: string, txHash: string) =>
-  api.post<OrderView & { seen: boolean }>(`/orders/${ref}/tx`, { txHash });
+export const reportTx = (ref: string, txHash: string, terms?: EscrowTerms) =>
+  api.post<OrderView & { seen: boolean }>(`/orders/${ref}/tx`, {
+    txHash,
+    // A payment to a one-time deposit address names the terms the address was computed from (W8.1).
+    ...(terms ? { terms: escrowTermsToJson(terms) } : {}),
+  });
 export const getOrder = (ref: string) => api.get<OrderView>(`/orders/${ref}`);
 
 // ---- buyer: purchases ---------------------------------------------------------------------------

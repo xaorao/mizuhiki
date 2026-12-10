@@ -1,0 +1,1 @@
+ALTER TABLE "escrow_deposits" ADD COLUMN "via" text DEFAULT 'call' NOT NULL;

@@ -5,7 +5,7 @@
  * Whether a deposit pays a given order (its terms honouring that order's signed product records) is decided where
  * the order is known, not here.
  */
-import { and, eq, inArray, lt } from "drizzle-orm";
+import { and, eq, gt, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { parseMemo } from "@mizuhiki/core";
 import {
   CONTRACTS,
@@ -15,9 +15,14 @@ import {
   readEscrowEntry,
   searchTxs,
   tokenOfEscrow,
+  balanceOf,
+  DENOMS,
+  depositAddressOpened,
+  escrowTermsFromJson,
   type EscrowEntry,
+  type EscrowTerms,
 } from "@mizuhiki/chain";
-import { escrowDeposits, indexCheckpoints, type Db } from "@mizuhiki/db";
+import { escrowAddressIntents, escrowDeposits, indexCheckpoints, type Db } from "@mizuhiki/db";
 import { getAddress } from "viem";
 
 export type EscrowDepositRow = typeof escrowDeposits.$inferSelect;
@@ -40,8 +45,12 @@ const stamp = (e: EscrowEntry) => ({
  * Read a transaction on both nodes and, if it is a successful payment into the escrow naming an order, store it with
  * its entry. Returns the row, or null when the transaction is not one.
  */
-export async function storeDeposit(db: Db, txHash: string): Promise<EscrowDepositRow | null> {
-  const d = await readDeposit(txHash);
+export async function storeDeposit(
+  db: Db,
+  txHash: string,
+  viaAddress: readonly EscrowTerms[] = [],
+): Promise<EscrowDepositRow | null> {
+  const d = await readDeposit(txHash, viaAddress);
   if (!d || d.code !== 0) return null;
   const ref = refOf(d.memo);
   const token = tokenOfEscrow(d.terms.token);
@@ -50,7 +59,8 @@ export async function storeDeposit(db: Db, txHash: string): Promise<EscrowDeposi
   // entry's id. A deposit whose orderRef is not this order's is not this order's payment (security review of W7.4).
   if (d.terms.orderRef.toLowerCase() !== escrowOrderRef(ref).toLowerCase()) return null;
   const entry = await readEscrowEntry(d.id);
-  if (entry.status === "none") return null;
+  // No entry: not a deposit, unless the money was sent to the terms' deposit address and is waiting to be opened.
+  if (entry.status === "none" && d.via !== "address") return null;
   const terms = {
     orderRef: d.terms.orderRef,
     seller: getAddress(d.terms.seller),
@@ -74,35 +84,54 @@ export async function storeDeposit(db: Db, txHash: string): Promise<EscrowDeposi
     terms,
     height: d.height,
     time: d.time,
+    via: d.via,
     ...stamp(entry),
+    ...(await waiting(entry, d.via, d.terms)),
   };
   const [out] = await db
     .insert(escrowDeposits)
     .values(row)
-    .onConflictDoUpdate({ target: escrowDeposits.txHash, set: stamp(entry) })
+    .onConflictDoUpdate({
+      target: escrowDeposits.txHash,
+      set: { ...stamp(entry), ...(await waiting(entry, d.via, d.terms)) },
+    })
     .returning();
   return out ?? null;
+}
+
+/**
+ * A deposit-address payment with no escrow entry yet (W8.1): "pending" until its address is opened, then "returned"
+ * (the address sent it back to the buyer), so the keeper never opens it twice.
+ */
+async function waiting(entry: EscrowEntry, via: string, terms: EscrowTerms): Promise<{ status?: string }> {
+  if (entry.status !== "none" || via !== "address") return {};
+  return { status: (await depositAddressOpened(terms)) ? "returned" : "pending" };
 }
 
 /** Read an entry's status from the contract (both nodes) and store it. */
 export async function refreshDeposit(db: Db, row: EscrowDepositRow): Promise<EscrowDepositRow> {
   const entry = await readEscrowEntry(row.entryId as `0x${string}`);
+  const still = await waiting(entry, row.via, escrowTermsFromJson(row.terms));
   const [out] = await db
     .update(escrowDeposits)
-    .set(stamp(entry))
+    .set({ ...stamp(entry), ...still })
     .where(eq(escrowDeposits.txHash, row.txHash))
     .returning();
   return out ?? row;
 }
 
 /** Deposits whose status can still change, not checked for `olderThanMs`. */
-export function openDeposits(db: Db, olderThanMs: number): Promise<EscrowDepositRow[]> {
+export function openDeposits(
+  db: Db,
+  olderThanMs: number,
+  statuses: readonly string[] = ["held", "delivered", "pending"],
+): Promise<EscrowDepositRow[]> {
   return db
     .select()
     .from(escrowDeposits)
     .where(
       and(
-        inArray(escrowDeposits.status, ["held", "delivered"]),
+        inArray(escrowDeposits.status, [...statuses]),
         lt(escrowDeposits.checkedAt, new Date(Date.now() - olderThanMs)),
       ),
     )
@@ -143,4 +172,47 @@ export async function indexEscrowDeposits(db: Db): Promise<number> {
     .values({ stream: STREAM(), position: top.toString() })
     .onConflictDoUpdate({ target: indexCheckpoints.stream, set: { position: top.toString(), updatedAt: new Date() } });
   return n;
+}
+
+/**
+ * Watch the one-time deposit addresses checkouts announced (W8.1), for 14 days: every payment that reached one is
+ * stored (checked on chain against the address its terms fix, storeDeposit), so the keeper opens it even if the
+ * buyer's page never reported it. Unopened addresses are read every minute, opened ones hourly: anything found at an
+ * opened address arrived late, and is returned in `strays` for the keeper to send back (opening again returns it).
+ */
+export async function watchDepositAddresses(
+  db: Db,
+  olderThanMs = 60_000,
+): Promise<{ stored: number; strays: EscrowTerms[] }> {
+  const now = Date.now();
+  const due = await db
+    .select()
+    .from(escrowAddressIntents)
+    .where(
+      and(
+        gt(escrowAddressIntents.createdAt, new Date(now - 14 * 86_400_000)),
+        or(
+          and(isNull(escrowAddressIntents.settledAt), lt(escrowAddressIntents.checkedAt, new Date(now - olderThanMs))),
+          and(
+            isNotNull(escrowAddressIntents.settledAt),
+            lt(escrowAddressIntents.checkedAt, new Date(now - Math.max(olderThanMs, 60 * 60_000))),
+          ),
+        ),
+      ),
+    )
+    .limit(100);
+  let stored = 0;
+  const strays: EscrowTerms[] = [];
+  for (const intent of due) {
+    const terms = escrowTermsFromJson(intent.terms);
+    const opened = await depositAddressOpened(terms);
+    const { txs } = await searchTxs(`transfer.recipient='${intent.address}'`, { limit: 20, orderBy: "ORDER_BY_ASC" });
+    for (const t of txs) if ((await storeDeposit(db, t.txhash, [terms]).catch(() => null)) !== null) stored++;
+    if (opened && (await balanceOf(intent.address, DENOMS.QOR.denom)) > 0n) strays.push(terms);
+    await db
+      .update(escrowAddressIntents)
+      .set({ checkedAt: new Date(), ...(opened && !intent.settledAt ? { settledAt: new Date() } : {}) })
+      .where(eq(escrowAddressIntents.entryId, intent.entryId));
+  }
+  return { stored, strays };
 }

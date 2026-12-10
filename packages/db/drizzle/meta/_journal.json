@@ -204,6 +204,20 @@
       "when": 1796823161759,
       "tag": "0028_recovery_test_record",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796868103518,
+      "tag": "0029_escrow_deposit_via",
+      "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796869402671,
+      "tag": "0030_escrow_address_intents",
+      "breakpoints": true
     }
   ]
 }

@@ -149,6 +149,28 @@ export const envelopes = pgTable(
  * and the contract's entry, whose status the keeper keeps current. An order counts one only when its terms honour
  * the order's signed product records (escrowTermsProblem); that check is made where the order is known.
  */
+/**
+ * One-time escrow deposit addresses a checkout announced before the buyer's wallet paid them (ARCHITECTURE 8s, W8.1),
+ * so the keeper finds and opens what arrives there even if the buyer's page never reports the payment. The terms are
+ * the buyer's; each payment found is still checked on chain against the address they fix (storeDeposit).
+ */
+export const escrowAddressIntents = pgTable(
+  "escrow_address_intents",
+  {
+    entryId: text("entry_id").primaryKey(),
+    /** The order reference the terms name (`<ref>` or a commission's `<ref>-2`). */
+    ref: text("ref").notNull(),
+    /** qor1 form of the one-time address. */
+    address: text("address").notNull(),
+    terms: jsonb("terms").notNull(),
+    createdAt: ts("created_at").notNull(),
+    checkedAt: ts("checked_at").notNull(),
+    /** Set once the address is opened (its proxy's code is there): nothing more can arrive that it would move. */
+    settledAt: ts("settled_at"),
+  },
+  (t) => [index("escrow_address_intents_open").on(t.settledAt, t.checkedAt)],
+);
+
 export const escrowDeposits = pgTable(
   "escrow_deposits",
   {
@@ -163,7 +185,10 @@ export const escrowDeposits = pgTable(
     amount: text("amount").notNull(),
     /** The deposit's terms as the contract holds them (addresses in EVM form, numbers as strings). */
     terms: jsonb("terms").notNull(),
+    /** The entry's status, or "pending": paid to its one-time deposit address, not opened yet (W8.1). */
     status: text("status").notNull(),
+    /** "call": deposited by the buyer's own transaction; "address": through a one-time deposit address (W8.1). */
+    via: text("via").notNull().default("call"),
     held: text("held").notNull(),
     deliverBy: bigint("deliver_by", { mode: "bigint" }).notNull(),
     refundUntil: bigint("refund_until", { mode: "bigint" }).notNull(),

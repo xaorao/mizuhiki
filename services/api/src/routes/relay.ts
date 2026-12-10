@@ -33,6 +33,7 @@ import {
   mizuhikiRegistryAbi,
   recoveryVaultAbi,
   shopEscrowAbi,
+  escrowDepositAddressesAbi,
   chainNow,
   lastCheckInOf,
   parseRelayCall,
@@ -59,6 +60,7 @@ const ABIS: Record<RelayContract, Abi> = {
   anchorBook: anchorBookAbi,
   shopEscrow: shopEscrowAbi,
   recoveryVault: recoveryVaultAbi,
+  escrowAddresses: escrowDepositAddressesAbi,
 };
 
 /** Safety actions are sent down to this balance: a few native calls, with room. */

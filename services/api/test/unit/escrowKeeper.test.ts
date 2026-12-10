@@ -20,4 +20,11 @@ describe("the escrow keeper settles only what the contract allows", () => {
   it("leaves settled entries alone", () => {
     for (const status of ["released", "refunded"]) expect(dueAction(row({ status, deliverBy: 0n }), NOW)).toBeNull();
   });
+  it("opens a payment waiting at its one-time deposit address (W8.1), and only such a payment", () => {
+    expect(dueAction(row({ status: "pending", via: "address" }), NOW)).toBe("open");
+    expect(dueAction(row({ status: "pending", via: "call" }), NOW)).toBeNull();
+    // Once opened it is an ordinary entry: held until delivered, given back after its time.
+    expect(dueAction(row({ status: "held", via: "address", deliverBy: NOW + 60n }), NOW)).toBeNull();
+    expect(dueAction(row({ status: "held", via: "address", deliverBy: NOW - 1n }), NOW)).toBe("refundUndelivered");
+  });
 });

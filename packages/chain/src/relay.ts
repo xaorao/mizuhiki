@@ -15,7 +15,14 @@ import {
   type Address,
   type Hex,
 } from "viem";
-import { anchorBookAbi, capsuleVaultAbi, mizuhikiRegistryAbi, recoveryVaultAbi, shopEscrowAbi } from "./abi";
+import {
+  anchorBookAbi,
+  capsuleVaultAbi,
+  escrowDepositAddressesAbi,
+  mizuhikiRegistryAbi,
+  recoveryVaultAbi,
+  shopEscrowAbi,
+} from "./abi";
 import { CONTRACTS } from "./deployment";
 import { ChainError } from "./errors";
 import { relayEndpoint, relayTokenGetter, type RelayToken } from "./hooks";
@@ -23,7 +30,7 @@ import { publicClient, revertSentence } from "./evm";
 import { getTx } from "./rest";
 import { isNativeHash, notThisCall, waitCrossVmTx, type CrossVmTx } from "./xvm";
 
-export type RelayContract = "registry" | "vault" | "anchorBook" | "shopEscrow" | "recoveryVault";
+export type RelayContract = "registry" | "vault" | "anchorBook" | "shopEscrow" | "recoveryVault" | "escrowAddresses";
 
 /**
  * Every write the product makes, by contract. `signer` names the argument holding the account whose ML-DSA-87
@@ -74,6 +81,9 @@ export const RELAY_CALLS: Record<RelayContract, Record<string, { signer: string 
     finalize: { signer: null },
     noteOutage: { signer: null },
   },
+  // ARCHITECTURE 8s, W8.1: opening a one-time deposit address sends what arrived there into the escrow entry its
+  // terms describe, or back to the buyer; it needs nobody's key.
+  escrowAddresses: { open: { signer: null } },
 };
 
 /**
@@ -91,6 +101,7 @@ export const ANONYMOUS_CALLS: ReadonlySet<string> = new Set([
   "recoveryVault.open",
   "recoveryVault.finalize",
   "recoveryVault.noteOutage",
+  "escrowAddresses.open",
 ]);
 
 /**
@@ -103,6 +114,7 @@ export const KEEPER_CALLS: ReadonlySet<string> = new Set([
   "shopEscrow.refundUndelivered",
   "recoveryVault.finalize",
   "recoveryVault.noteOutage",
+  "escrowAddresses.open",
 ]);
 
 /**
@@ -128,10 +140,18 @@ const ABIS: Record<RelayContract, Abi> = {
   vault: capsuleVaultAbi,
   anchorBook: anchorBookAbi,
   shopEscrow: shopEscrowAbi,
+  escrowAddresses: escrowDepositAddressesAbi,
   recoveryVault: recoveryVaultAbi,
 };
 
-const RELAY_CONTRACTS: readonly RelayContract[] = ["registry", "vault", "anchorBook", "shopEscrow", "recoveryVault"];
+const RELAY_CONTRACTS: readonly RelayContract[] = [
+  "registry",
+  "vault",
+  "anchorBook",
+  "shopEscrow",
+  "recoveryVault",
+  "escrowAddresses",
+];
 
 export function relayContractOf(address: string): RelayContract | undefined {
   const a = address.toLowerCase();
@@ -191,9 +211,14 @@ export function parseRelayCall(to: string, data: string): RelayCall {
 export function contractErrorName(data: Hex): string | undefined {
   try {
     return decodeErrorResult({
-      abi: [...mizuhikiRegistryAbi, ...capsuleVaultAbi, ...anchorBookAbi, ...shopEscrowAbi, ...recoveryVaultAbi].filter(
-        (x) => x.type === "error",
-      ),
+      abi: [
+        ...mizuhikiRegistryAbi,
+        ...capsuleVaultAbi,
+        ...anchorBookAbi,
+        ...shopEscrowAbi,
+        ...recoveryVaultAbi,
+        ...escrowDepositAddressesAbi,
+      ].filter((x) => x.type === "error"),
       data,
     }).errorName;
   } catch {

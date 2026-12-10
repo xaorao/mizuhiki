@@ -1446,6 +1446,66 @@ release, the owner's veto cancelling, a re-split superseding an attempt and the 
 (the chain read reports that attempt released); the contract's release rules are Foundry-tested. The live 48-hour
 release is `tests/e2e/specs/recovery.after-wait.spec.ts`, run once the wait started by `recovery.spec.ts` has passed.
 
+### W8 QoreX buyers and readers, without waiting for QoreX
+
+**Facts checked (2026-12-09/10, real QoreX 0.4.2 and testnet).** QoreX refuses `MsgCrossVMCall` and `MsgConvertCoin`
+("cannot show what … does"), and refuses `MsgRegisterKEMKey` from any site ("managed by the wallet itself, not by a
+website"; `qorechain-docs/docs/qorex/dapp-integration.md#wallet-only`); it offers pages no decryption. It signs a plain
+`MsgSend` and `signArbitrary` (hybrid, ML-DSA-87 half included). A plain bank send of QOR to an address with no code
+credits its EVM balance (1 uqor = 1e12 wei); a contract later created there with CREATE2 by a native cross-VM call
+holds and can move it (probe tx `FEB99844…`, `qa-evidence/2026-12-09/w73/create2-probe.ts`). Bank fUSD sent the same
+way stays on the bank side (ERC-20 balance 0), so this cannot carry fUSD.
+
+**W8.1 Escrow for QoreX buyers, QOR products: one-time deposit addresses.** A new contract, `EscrowDepositAddresses`,
+next to the unchanged `ShopEscrow`:
+
+- `addressOf(terms)`: the CREATE2 address of a `DepositProxy` whose salt is the hash of the escrow terms. It is fixed
+  by the terms, so nobody can take or redirect what is paid there; the buyer's browser computes it locally from the
+  proxy's code (never from a server or one node) and checks it against the contract.
+- The QoreX buyer signs one plain `MsgSend` of the order's QOR to that address (memo names the order).
+- `open(terms)`, callable by anyone (our keeper, through the relay): creates the proxy there. Its constructor hands
+  exactly `terms.amount` to the escrow and records the deposit in one call (`depositFor`, which reverts as a unit), and
+  sends anything else (an overpayment, or everything if the terms are refused or the amount did not arrive) to
+  `terms.refundTo`, the buyer. Money is never left at the address; a later stray send there is swept back to the buyer
+  by `sweep()`.
+- Server and app: `/orders/:ref/tx` takes the send and the terms; the address must be `addressOf(terms)` and the terms
+  must honour the order's offer (`escrowTermsProblem`); the keeper opens due addresses; the deposit is read from the
+  open transaction on both nodes and counts like any other escrow deposit.
+- fUSD products bought with QoreX stay paid straight to the seller, said before paying (bank fUSD cannot reach a
+  contract without `MsgConvertCoin`).
+
+**W8.1 as built.** `EscrowDepositAddresses` `0x2741d40e…` (tx `0x2291ca7a…`, block 11598392; an earlier build at
+`0xbd86f1aa…` was replaced before use so that `open` became repeatable). Decisions taken while building:
+
+- The checkout announces the address (`POST /orders/:ref/escrow-address`, terms checked against the order: its
+  reference, seller and QOR) before QoreX signs, and refuses to pay if that fails, so no money is ever sent to an
+  address our keeper is not watching. The keeper reads every announced address for 14 days (`transfer.recipient`
+  search; unopened every minute, opened hourly), stores what arrived (`storeDeposit`, checked on chain) and opens it.
+- A payment counts only from a send to exactly `addressOf(terms)` by the account `terms.refundTo` names, and only once
+  the escrow entry exists (`readDeposit(hash, viaAddress)`); until then the order shows it as `pending`, and a delivery
+  refuses it. Opened with no entry (late, short) it is `returned`. Deliverers get the terms in the order view and check
+  each against the chain themselves (`paidOnChain` with `viaAddress`).
+- `open` called again on an opened address returns whatever arrived since to the buyer (`Swept`), so a late or second
+  payment comes back without the buyer's key; the keeper does it when the hourly read finds a balance there.
+- `open` is relayed without a session and as a keeper call (`relay.ts`); it can pay only the escrow entry or the buyer.
+- The buyer's escrow box shows a waiting payment, the one-time address on the explorer, and "Move it in now" (the same
+  `open`, from the browser through the relay).
+- Tests: Foundry 11 (fuzzed), unit (address vector read from the deployed contract), and testnet integration in
+  `services/api/test/integration/shop.test.ts` (paid, pending, opened, delivered and released; wrong payer; short;
+  late; announced and found with no report; a late second send returned).
+
+**W8.2 Reading at /open: a reader key the wallet vouches for.** At /open the browser makes a QoreSeal key pair (kept in
+this browser's storage, with a printable backup) and the holder signs, with QoreX `signArbitrary`, a reader card naming
+it: address, keys, issued time, site. Our server keeps the card; a sender's browser verifies it against the address's
+ML-DSA-87 key on both nodes (proven possession) and seals to it (hybrid) in addition to, or instead of, the on-chain
+ML-KEM key. The holder then opens items on /open with that key. The card's signature is the same proof the chain's own
+key registration rests on (the account's ML-DSA-87 key); revoking is a newer card.
+
+**Tests.** Foundry for the deposit contract (address equals CREATE2; exact deposit; over-, under- and wrong-token
+payments refunded; refused terms refunded; second open refused; sweep; id parity with ShopEscrow). Integration on
+testnet (deposit address paid by plain send, opened by the relay, counted). Unit for the reader card. Live e2e with
+the real QoreX for both.
+
 ### Order and gates
 
 W7.1 first (every later contract write rides on it), then W7.4 and W7.5 (new contracts, one deploy, one QCAI run),
