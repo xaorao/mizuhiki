@@ -16,7 +16,7 @@ import { FileItem } from "@/inbox/Detail";
 import { openRowWith, type Opened } from "@/inbox/model";
 import { ReaderKeyPanel } from "./ReaderKeyPanel";
 import { holds, readerCardOf, readerKeyOf, type ReaderKey } from "./readerKey";
-import { Purpose, verifyRecord, type Signed } from "@mizuhiki/core";
+import { Purpose, envelopeFacts, verifyRecord, type Signed } from "@mizuhiki/core";
 import { getQorexNative } from "@qorechain/qorex-types";
 import { api } from "@/lib/api";
 import { cardOrNull } from "@/lib/send";
@@ -208,6 +208,23 @@ function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
     if (!signed.mizuhiki) loadReader();
   }, [loadReader, signed.mizuhiki]);
   const ready = !!reader && holds(reader.card, reader.local);
+  // Which items a reader key can open: those sealed hybrid. Ones sealed to the on-chain ML-KEM key alone are saved.
+  const [modes, setModes] = useState<Record<string, "hybrid" | "mlkem">>({});
+  useEffect(() => {
+    if (!ready || !rows) return;
+    let live = true;
+    for (const r of rows)
+      if (r.envelope && !(r.id in modes))
+        void api
+          .blob(r.envelope)
+          .then((b) => live && setModes((m) => ({ ...m, [r.id]: envelopeFacts(b).mode })))
+          .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+    // `modes` only grows; reading it here must not start the fetches again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, rows]);
   const open = async (r: InboxRow) => {
     if (!reader?.local) return;
     setOpened((x) => ({ ...x, [r.id]: { s: "busy" } }));
@@ -303,10 +320,11 @@ function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
                   {" · "}
                   {(r.size / 1024).toFixed(1)} KB
                   {senderLine(r, signed.address, checks[r.id])}
+                  {ready && modes[r.id] === "mlkem" ? " · sealed to your on-chain key: save it to open" : ""}
                 </small>
               </span>
               <span className={o.actions}>
-                {ready && opened[r.id]?.s !== "open" ? (
+                {ready && modes[r.id] === "hybrid" && opened[r.id]?.s !== "open" ? (
                   <Button
                     variant="cord"
                     size="sm"

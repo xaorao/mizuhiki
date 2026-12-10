@@ -56,7 +56,10 @@ export function ReaderKeyPanel({
           address={address}
           replacing={!!card}
           sign={sign}
-          onDone={onChange}
+          onDone={(c, k) => {
+            setFlow("idle");
+            onChange(c, k);
+          }}
           onBack={() => setFlow(card ? (ready ? "idle" : "restore") : "idle")}
         />
       </div>
@@ -67,7 +70,10 @@ export function ReaderKeyPanel({
         <RestoreReaderKey
           address={address}
           card={card}
-          onDone={(k) => onChange(card, k)}
+          onDone={(k) => {
+            setFlow("idle");
+            onChange(card, k);
+          }}
           onNew={() => setFlow("new")}
         />
       </div>
