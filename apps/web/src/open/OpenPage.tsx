@@ -16,7 +16,7 @@ import { FileItem } from "@/inbox/Detail";
 import { openRowWith, type Opened } from "@/inbox/model";
 import { ReaderKeyPanel } from "./ReaderKeyPanel";
 import { holds, readerCardOf, readerKeyOf, type ReaderKey } from "./readerKey";
-import { Purpose, envelopeFacts, verifyRecord, type Signed } from "@mizuhiki/core";
+import { Purpose, envelopeFacts, openItem, verifyRecord, type Signed } from "@mizuhiki/core";
 import { getQorexNative } from "@qorechain/qorex-types";
 import { api } from "@/lib/api";
 import { cardOrNull } from "@/lib/send";
@@ -208,8 +208,9 @@ function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
     if (!signed.mizuhiki) loadReader();
   }, [loadReader, signed.mizuhiki]);
   const ready = !!reader && holds(reader.card, reader.local);
-  // Which items a reader key can open: those sealed hybrid. Ones sealed to the on-chain ML-KEM key alone are saved.
-  const [modes, setModes] = useState<Record<string, "hybrid" | "mlkem">>({});
+  // Which items this reader key opens: tried here, in this browser. Others were sealed to an older reader key or to the
+  // on-chain ML-KEM key alone, and are saved instead.
+  const [modes, setModes] = useState<Record<string, "mine" | "older" | "mlkem">>({});
   useEffect(() => {
     if (!ready || !rows) return;
     let live = true;
@@ -217,7 +218,19 @@ function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
       if (r.envelope && !(r.id in modes))
         void api
           .blob(r.envelope)
-          .then((b) => live && setModes((m) => ({ ...m, [r.id]: envelopeFacts(b).mode })))
+          .then((b) => {
+            const mode = envelopeFacts(b).mode;
+            let kind: "mine" | "older" | "mlkem" = "mlkem";
+            if (mode === "hybrid" && reader.local) {
+              try {
+                openItem({ purpose: Purpose.message, envelope: b, keys: reader.local.keys });
+                kind = "mine";
+              } catch {
+                kind = "older";
+              }
+            }
+            if (live) setModes((m) => ({ ...m, [r.id]: kind }));
+          })
           .catch(() => undefined);
     return () => {
       live = false;
@@ -321,10 +334,13 @@ function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
                   {(r.size / 1024).toFixed(1)} KB
                   {senderLine(r, signed.address, checks[r.id])}
                   {ready && modes[r.id] === "mlkem" ? " · sealed to your on-chain key: save it to open" : ""}
+                  {ready && modes[r.id] === "older"
+                    ? " · sealed to an earlier reader key: save it; it opens with that key's 12 words in QoreSeal"
+                    : ""}
                 </small>
               </span>
               <span className={o.actions}>
-                {ready && modes[r.id] === "hybrid" && opened[r.id]?.s !== "open" ? (
+                {ready && modes[r.id] === "mine" && opened[r.id]?.s !== "open" ? (
                   <Button
                     variant="cord"
                     size="sm"

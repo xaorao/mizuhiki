@@ -120,4 +120,8 @@
   .actions > * {
     flex: 1;
   }
+  .list > li > .opened,
+  .list > li > p {
+    flex-basis: auto;
+  }
 }
