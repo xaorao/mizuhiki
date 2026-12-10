@@ -1,14 +1,21 @@
 "use client";
 /**
- * /open: collect what was sealed to a QoreChain address that has no Mizuhiki account (ARCHITECTURE 8s, W7.3). The
- * holder proves the address with a wallet's message signature (QoreX `signArbitrary`: secp256k1 and ML-DSA-87, checked
- * by our server against the key on chain), sees what is waiting, and saves each item as its QoreSeal v1 envelope,
- * byte for byte. It is opened wherever the address's ML-KEM-1024 secret key lives; never on our server.
+ * /open: collect what was sealed to a QoreChain address that has no Mizuhiki account (ARCHITECTURE 8s, W7.3, W8.2).
+ * The holder proves the address with a wallet's message signature (QoreX `signArbitrary`: secp256k1 and ML-DSA-87,
+ * checked by our server against the key on chain) and sees what is waiting. With a reader key (12 words kept by the
+ * holder, its card signed by the wallet) items sealed to it open here, files included, in this browser only. Items
+ * sealed to the address's on-chain ML-KEM-1024 key alone are saved as their QoreSeal v1 envelope, byte for byte, to
+ * open wherever that key lives. Never on our server.
  */
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Button, Kicker, LockLine, Oops, StatusChip, Wordmark } from "@mizuhiki/ui";
-import { NETWORK, isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
+import { NETWORK, isNodesDisagree, isUnreachable, pqKeyOnChain, type ReaderCard } from "@mizuhiki/chain";
+import type { MessageSignature } from "@qorechain/qoresign";
+import { FileItem } from "@/inbox/Detail";
+import { openRowWith, type Opened } from "@/inbox/model";
+import { ReaderKeyPanel } from "./ReaderKeyPanel";
+import { holds, readerCardOf, readerKeyOf, type ReaderKey } from "./readerKey";
 import { Purpose, verifyRecord, type Signed } from "@mizuhiki/core";
 import { getQorexNative } from "@qorechain/qorex-types";
 import { api } from "@/lib/api";
@@ -164,11 +171,59 @@ function senderLine(r: InboxRow, _to: string, c: Check | undefined): string {
   return " · checking the sender's signature…";
 }
 
+/** The wallet's message signing, for the reader card: QoreX `signArbitrary` as this address. */
+function walletSign(address: string) {
+  return async (text: string): Promise<MessageSignature> => {
+    const q = qorexSigner();
+    if (!q) throw new Error("QoreX was not found in this browser, or it cannot sign messages yet.");
+    const sig = await (q.signArbitrary as unknown as SignArbitrary)(NETWORK.chainId, address, text);
+    return {
+      signatureType: sig.signatureType,
+      classical: sig.classical,
+      ...(sig.pq ? { pq: sig.pq } : {}),
+    };
+  };
+}
+
+type OpenState = { s: "busy" } | { s: "open"; item: Opened } | { s: "failed"; why: string };
+
 function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
   const [rows, setRows] = useState<InboxRow[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [checks, setChecks] = useState<Record<string, Check>>({});
+  // The reader key (W8.2): the card in force, and the words this browser keeps for this address.
+  const [reader, setReader] = useState<{ card: ReaderCard | null; local: ReaderKey | null } | null>(null);
+  const [readerErr, setReaderErr] = useState<string | null>(null);
+  const [opened, setOpened] = useState<Record<string, OpenState>>({});
+  const loadReader = useCallback(() => {
+    setReaderErr(null);
+    Promise.all([readerCardOf(signed.address), readerKeyOf(signed.address)])
+      .then(([card, local]) => setReader({ card, local }))
+      .catch((e: unknown) =>
+        setReaderErr(failureText(e, "Your reader key could not be looked up. Reload to try again.")),
+      );
+  }, [signed.address]);
+  useEffect(() => {
+    if (!signed.mizuhiki) loadReader();
+  }, [loadReader, signed.mizuhiki]);
+  const ready = !!reader && holds(reader.card, reader.local);
+  const open = async (r: InboxRow) => {
+    if (!reader?.local) return;
+    setOpened((x) => ({ ...x, [r.id]: { s: "busy" } }));
+    try {
+      const item = await openRowWith(reader.local.keys, { ...r, kind: "message" });
+      setOpened((x) => ({ ...x, [r.id]: { s: "open", item } }));
+    } catch {
+      setOpened((x) => ({
+        ...x,
+        [r.id]: {
+          s: "failed",
+          why: "This one is not sealed to your reader key: it was sealed before you made it, or to your address's key on QoreChain. Save the sealed file instead.",
+        },
+      }));
+    }
+  };
   useEffect(() => {
     if (!rows) return;
     for (const r of rows) void checkSender(r, signed.address).then((c) => setChecks((x) => ({ ...x, [r.id]: c })));
@@ -219,6 +274,16 @@ function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
           , on a device where you unlock it.
         </p>
       ) : null}
+      {!signed.mizuhiki && reader ? (
+        <ReaderKeyPanel
+          address={signed.address}
+          card={reader.card}
+          local={reader.local}
+          sign={walletSign(signed.address)}
+          onChange={(card, local) => setReader({ card, local })}
+        />
+      ) : null}
+      {readerErr ? <Oops title="Reader key not looked up">{readerErr}</Oops> : null}
       {err ? <Oops title="Not listed">{err}</Oops> : null}
       {rows === null && !err ? <p>Looking for what was sealed to you…</p> : null}
       {rows && rows.length === 0 ? <StatusChip status="neutral">Nothing is waiting for this address</StatusChip> : null}
@@ -240,32 +305,76 @@ function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
                   {senderLine(r, signed.address, checks[r.id])}
                 </small>
               </span>
-              <Button
-                variant="line"
-                size="sm"
-                icon="download"
-                busy={saving === r.envelope}
-                onClick={() => void save(r)}
-              >
-                Save sealed file
-              </Button>
+              <span className={o.actions}>
+                {ready && opened[r.id]?.s !== "open" ? (
+                  <Button
+                    variant="cord"
+                    size="sm"
+                    icon="eye"
+                    busy={opened[r.id]?.s === "busy"}
+                    onClick={() => void open(r)}
+                  >
+                    Open
+                  </Button>
+                ) : null}
+                <Button
+                  variant="line"
+                  size="sm"
+                  icon="download"
+                  busy={saving === r.envelope}
+                  onClick={() => void save(r)}
+                >
+                  Save sealed file
+                </Button>
+              </span>
+              {((st) =>
+                st?.s === "open" ? (
+                  <OpenedItem item={st.item} />
+                ) : st?.s === "failed" ? (
+                  <p className={o.hint} role="status">
+                    {st.why}
+                  </p>
+                ) : null)(opened[r.id])}
             </li>
           ))}
         </ul>
       ) : null}
       <div className={o.facts}>
         <p>
-          Each file is a QoreSeal v1 envelope, sealed with ML-KEM-1024 to the key your address registered on QoreChain.
-          Open it with that key in any QoreSeal app: chain <code>{NETWORK.chainId}</code>, purpose{" "}
-          <code>{Purpose.message}</code>.
+          Items sealed to your reader key open here, in this browser: ML-KEM-1024 and X25519, to the two keys your
+          wallet signed. Each one is also a QoreSeal v1 envelope you can save: chain <code>{NETWORK.chainId}</code>,
+          purpose <code>{Purpose.message}</code>.
         </p>
         <p>
-          QoreX can sign you in here but cannot open sealed files yet: it offers pages no way to use its decryption key.
-          Until it does, open them with the QoreSeal library, or in Mizuhiki&rsquo;s inbox (&ldquo;Open a sealed
-          file&rdquo;) on an account that holds the key.
+          Items sealed to the ML-KEM-1024 key your address registered on QoreChain open wherever that key lives: QoreX
+          offers pages no way to use its decryption key, so save them and open them with the QoreSeal library, or in
+          Mizuhiki&rsquo;s inbox (&ldquo;Open a sealed file&rdquo;) on an account that holds the key.
         </p>
       </div>
       <LockLine>Mizuhiki stores these sealed and cannot read them.</LockLine>
     </>
+  );
+}
+
+/** What an item said, opened in this browser with the reader key. */
+function OpenedItem({ item }: { item: Opened }) {
+  if (item.kind !== "message")
+    return <p className={o.hint}>This item opened, but it is not a message this page shows.</p>;
+  return (
+    <div className={o.opened} data-testid="opened-item">
+      {item.text ? <p className={o.text}>{item.text}</p> : null}
+      {item.contact ? (
+        <p className={o.hint}>
+          Reply to: <code>{item.contact}</code>
+        </p>
+      ) : null}
+      {item.files.length > 0 ? (
+        <ul className={o.files} aria-label="Files">
+          {item.files.map((f) => (
+            <FileItem key={f.chunks[0] ?? f.name} f={f} />
+          ))}
+        </ul>
+      ) : null}
+    </div>
   );
 }

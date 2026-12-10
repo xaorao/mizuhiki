@@ -15,6 +15,7 @@ import { mapSlot } from "./nodes";
 import { ChainError } from "./errors";
 import { snapshot, type NodeCheck, type ReadOpts, type Snapshot } from "./nodes";
 import { decodeAccountResponse, decodeKemResponse, encodeAddressRequest } from "./pqcproto";
+import { verifyReaderCard, type ReaderCard } from "./readerCard";
 
 /** PQC module algorithm ids (`/qorechain/pqc/v1/algorithms`): 1 is ML-DSA-87 (dilithium5), 2 is ML-KEM-1024. */
 const ML_DSA_87 = 1;
@@ -136,17 +137,19 @@ export async function resolveOwner(address: string, card: RecipientCard, opts: R
 }
 
 /**
- * Any QoreChain address as a sealing recipient (W7.3), read at one block on both nodes. With a card that is the
- * account's current one (above): hybrid, as for every Mizuhiki account. With no card: ML-KEM-1024 alone, to the key the
- * address registered on QoreChain, which QoreSeal opens in any app holding that key. Refused without a proven ML-DSA-87
- * key and an ML-KEM-1024 key, and refused when the address recorded a card on the registry that our server does not
- * give (never a silent step down from hybrid).
+ * Any QoreChain address as a sealing recipient (W7.3, W8.2), read at one block on both nodes. With a card that is the
+ * account's current one (above): hybrid, as for every Mizuhiki account. With no Mizuhiki card but a reader card the
+ * address signed with its wallet (W8.2): hybrid, to the keys it names, which its holder opens at /open. Otherwise
+ * ML-KEM-1024 alone, to the key the address registered on QoreChain, which QoreSeal opens in any app holding that key.
+ * Refused without a proven ML-DSA-87 key (and, with no reader card, an ML-KEM-1024 key), and refused when the address
+ * recorded a card on the registry that our server does not give (never a silent step down from hybrid).
  */
 export async function addressRecipient(
   address: string,
   card: RecipientCard | null,
   opts: ReadOpts = {},
-): Promise<{ recipient: SealRecipient; mode: "hybrid" | "mlkem"; check: NodeCheck }> {
+  reader: { card: ReaderCard; sites: readonly string[] } | null = null,
+): Promise<{ recipient: SealRecipient; mode: "hybrid" | "mlkem" | "reader"; check: NodeCheck }> {
   if (card) {
     const r = await resolveOwnerChecked(address, card, opts);
     return { ...r, mode: "hybrid" };
@@ -168,17 +171,21 @@ export async function addressRecipient(
       "REFUSED",
       "This address has not proven it holds its post-quantum key on QoreChain. Nothing was sent.",
     );
-  if (!kem.registered || !kem.publicKey)
-    throw new ChainError(
-      "REFUSED",
-      "This address has no sealing key (ML-KEM-1024) on QoreChain, so nothing can be sealed to it. Its owner can register one with the QoreChain SDK or a wallet that offers it. Nothing was sent.",
-    );
-  // A Mizuhiki account always has a card; without one from our server, sealing to the ML-KEM key alone would be a
-  // step down the server chose for the sender. Refused instead.
+  // A Mizuhiki account always has a card; without one from our server, sealing to anything else would be a step down
+  // the server chose for the sender. Refused instead.
   if (onRegistry || named)
     throw new ChainError(
       "REFUSED",
       "This is a Mizuhiki account, but Mizuhiki's server did not give its sealing card. Nothing was sent; try again later.",
+    );
+  if (reader) {
+    const recipient = verifyReaderCard({ card: reader.card, address, pqPublicKey: pq.publicKey, sites: reader.sites });
+    return { recipient, mode: "reader", check: snap.check };
+  }
+  if (!kem.registered || !kem.publicKey)
+    throw new ChainError(
+      "REFUSED",
+      "This address has no sealing key (ML-KEM-1024) on QoreChain, so nothing can be sealed to it. Its owner can register one with the QoreChain SDK or a wallet that offers it. Nothing was sent.",
     );
   return { recipient: { mlkemPublicKey: kem.publicKey }, mode: "mlkem", check: snap.check };
 }

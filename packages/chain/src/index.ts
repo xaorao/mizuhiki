@@ -27,3 +27,4 @@ export * from "./xvmEvents";
 export * from "./escrow";
 export * from "./crossvmCodec";
 export * from "./recovery";
+export * from "./readerCard";

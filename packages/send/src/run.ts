@@ -247,11 +247,11 @@ export async function runCli(argv: string[], io: CliIo): Promise<number> {
       : undefined;
 
     say(`Checking ${who} on QoreChain...`);
-    const ro = { chain, ...(onOneNode ? { onOneNode } : {}) };
+    const ro = { chain, sites: [new URL(site).host], ...(onOneNode ? { onOneNode } : {}) };
     const to: Recipient = address ? await resolveAddress(api, address, ro) : await resolveRecipient(api, name, ro);
     if (to.via === "address")
       say(
-        `  ${to.address}: ${to.mode === "mlkem" ? "no Mizuhiki card, so sealed to its ML-KEM-1024 key on QoreChain alone" : "its Mizuhiki card matches QoreChain"}`,
+        `  ${to.address}: ${to.mode === "mlkem" ? "no Mizuhiki card, so sealed to its ML-KEM-1024 key on QoreChain alone" : to.mode === "reader" ? "its reader card is signed by its keys on QoreChain" : "its Mizuhiki card matches QoreChain"}`,
       );
     else say(`  @${to.name} is ${to.displayName}, ${to.address}`);
     say(`  keys checked: ${keysCheckedLine({ nodes: to.keyCheck.nodes, block: Number(to.keyCheck.height) })}`);

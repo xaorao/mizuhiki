@@ -18,7 +18,7 @@ import {
   verifyRecord,
   type Signed,
 } from "@mizuhiki/core";
-import { blobs, cards, envelopes, pages, replyStatus } from "@mizuhiki/db";
+import { blobs, cards, envelopes, pages, readerCards, replyStatus } from "@mizuhiki/db";
 import type { Ctx } from "../server";
 import { kemKeyOf, pqKeyOf } from "../lib/chainreads";
 import { sha256Hex } from "../lib/blobstore";
@@ -145,6 +145,15 @@ export const dropRoutes =
         // No account here: the address's keys are read on chain, but only after everything cheap has passed (the
         // envelope's shape, its kind and the anti-spam stamp), so this cannot be used to make us read the chain.
         const bare = !card;
+        // An address that made a reader card at /open (W8.2) has an X25519 key too, and reads at /open with every
+        // piece: it takes hybrid messages with files. The card was checked against the chain when stored, and every
+        // sender checks it again before sealing.
+        const [reader] = bare
+          ? await ctx.db
+              .select({ address: readerCards.address })
+              .from(readerCards)
+              .where(eq(readerCards.address, address))
+          : [];
 
         let bytes: Uint8Array;
         let facts: ReturnType<typeof envelopeFacts>;
@@ -155,8 +164,8 @@ export const dropRoutes =
         } catch {
           return fail(reply, 400, "NOT_SEALED", "That is not a sealed envelope. Nothing was stored.", "nothing-stored");
         }
-        // An address with no card has no X25519 key to seal to: only an ML-KEM-only envelope can be for it.
-        if (bare && facts.mode !== "mlkem")
+        // An address with no card of either kind has no X25519 key to seal to: only an ML-KEM-only envelope can be for it.
+        if (bare && !reader && facts.mode !== "mlkem")
           return fail(
             reply,
             400,
@@ -172,8 +181,8 @@ export const dropRoutes =
             "An address with no Mizuhiki account takes messages only. Nothing was stored.",
             "nothing-stored",
           );
-        // Its holder collects the envelope alone at /open, so file pieces could never be fetched: refused.
-        if (bare && b.data.chunks.length > 0)
+        // With no reader card its holder collects the envelope alone, so file pieces could never be fetched: refused.
+        if (bare && !reader && b.data.chunks.length > 0)
           return fail(
             reply,
             400,
@@ -205,7 +214,7 @@ export const dropRoutes =
             );
           }
           const [pq, kem] = keys;
-          if (!pq.registered || !pq.possessionProven || !kem.registered)
+          if (!pq.registered || !pq.possessionProven || (!kem.registered && !reader))
             return fail(
               reply,
               404,

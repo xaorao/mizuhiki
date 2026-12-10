@@ -27,7 +27,7 @@ import {
   type SealKeyPair,
   type Signed,
 } from "@mizuhiki/core";
-import { ChainError, type NodeCheck } from "@mizuhiki/chain";
+import { ChainError, verifyReaderCard, type NodeCheck, type ReaderCard } from "@mizuhiki/chain";
 import { ApiError, type ChainReads, type SendApi } from "../src";
 
 export interface Owner {
@@ -152,11 +152,23 @@ export function chainFor(o: Owner): FakeChain {
         );
       }
     },
-    // Any address (W7.3): its card when it has one, else its ML-KEM-1024 key alone; refused without keys.
-    addressRecipient: async (address, card) => {
+    // Any address (W7.3, W8.2): its card when it has one, else its reader card checked against its ML-DSA-87 key, else
+    // its ML-KEM-1024 key alone; refused without keys.
+    addressRecipient: async (address, card, reader) => {
       if (card) return { ...(await c.resolveOwner(address, card)), mode: "hybrid" as const };
       if (address !== o.address || !c.registered)
         throw new ChainError("REFUSED", "This address has no post-quantum key on QoreChain yet. Nothing was sent.");
+      if (reader)
+        return {
+          recipient: verifyReaderCard({
+            card: reader.card,
+            address,
+            pqPublicKey: o.acct.pq.publicKey,
+            sites: reader.sites,
+          }),
+          mode: "reader" as const,
+          check: c.check,
+        };
       return { recipient: { mlkemPublicKey: o.acct.seal.mlkemPublicKey }, mode: "mlkem" as const, check: c.check };
     },
   };
@@ -171,6 +183,8 @@ export interface FakeApi extends SendApi {
   calls: string[];
   page: { record: Signed<Manifest>; card: RecipientCard | null; registry: { owner: string; cardHash: string } } | null;
   cards: Map<string, RecipientCard>;
+  /** Reader cards (W8.2), by address. */
+  readerCards: Map<string, ReaderCard>;
   powBits: number;
   /** Make the next drop fail with this. */
   failDrop?: ApiError | undefined;
@@ -185,6 +199,7 @@ export function apiFor(o: Owner, record: Signed<Manifest>, powBits = 8): FakeApi
     calls: [],
     page: { record, card: o.card, registry: { owner: o.address, cardHash: "00" } },
     cards: new Map([[o.address, o.card]]),
+    readerCards: new Map(),
     powBits,
     get: (path) => {
       api.calls.push(`GET ${path}`);
@@ -204,6 +219,8 @@ export function apiFor(o: Owner, record: Signed<Manifest>, powBits = 8): FakeApi
           );
         return Promise.resolve({ card: c } as never);
       }
+      const rc = /^\/reader-cards\/([^?]+)\?missing=ok$/.exec(path);
+      if (rc) return Promise.resolve({ card: api.readerCards.get(rc[1] ?? "") ?? null } as never);
       if (path === "/drop/config")
         return Promise.resolve({ powBits: api.powBits, chunkBytes: 4 * 1024 * 1024, maxChunks: 600 } as never);
       return Promise.reject(new ApiError(404, "NOT_FOUND", "no such route", "nothing-changed"));

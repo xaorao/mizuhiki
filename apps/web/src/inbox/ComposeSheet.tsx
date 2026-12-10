@@ -233,7 +233,7 @@ export function ComposeSheet({
         <SealDone
           headline={`Sealed for ${result.label} and you.`}
           extra={
-            result.r.mode === "mlkem" ? (
+            result.r.mode === "mlkem" || result.r.mode === "reader" ? (
               <p className={s.signedNote}>
                 They collect it at {typeof window === "undefined" ? "" : window.location.host}/open with their wallet.
               </p>
@@ -261,7 +261,9 @@ export function ComposeSheet({
                   value:
                     result.r.mode === "mlkem"
                       ? "ML-KEM-1024 alone, to the key this address registered on QoreChain"
-                      : "ML-KEM-1024 and X25519, to their Mizuhiki card",
+                      : result.r.mode === "reader"
+                        ? "ML-KEM-1024 and X25519, to the reader card this address signed with its QoreChain keys"
+                        : "ML-KEM-1024 and X25519, to their Mizuhiki card",
                 },
                 ...((c) => (c ? [{ term: "Keys checked", value: c }] : []))(keyCheckLine(result.r.keyCheck)),
                 { term: "On chain", value: "Nothing" },

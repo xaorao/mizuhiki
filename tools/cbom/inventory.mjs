@@ -134,6 +134,11 @@ export const algorithms = [
         "a wallet's sign-in at /open: QoreSign message-signing-v1 (QoreX signArbitrary), its ML-DSA-87 half checked against the key registered on chain (ARCHITECTURE 8s, W7.3)",
       ),
       use(
+        "packages/chain/src/readerCard.ts",
+        /\bverifyMessage\(/,
+        "a reader card's wallet signature (QoreX signArbitrary), its ML-DSA-87 half checked against the address's key on chain by our server and every sender (W8.2)",
+      ),
+      use(
         "packages/core/src/account.ts",
         /\bderiveCanonicalPqKey\(/,
         "the account's canonical ML-DSA-87 key, derived from the recovery phrase and the address (QoreSign)",
@@ -253,6 +258,11 @@ export const algorithms = [
         "apps/web/src/shop/engine.ts",
         /name: "AES-GCM"/,
         "wraps a buyer's 12-word key in browser storage under a non-extractable device key",
+      ),
+      use(
+        "apps/web/src/open/readerKey.ts",
+        /name: "AES-GCM"/,
+        "wraps an address's 12-word reader key in browser storage under a non-extractable device key (W8.2)",
       ),
     ],
   ),
@@ -409,6 +419,11 @@ export const algorithms = [
         "packages/core/src/seal.ts",
         /\b(qsSeal|qsOpen|verifyRecipientCard)\(/,
         "inside QoreSeal: the hybrid combiner, recipient hints and the recipient card's hash of the ML-KEM-1024 key",
+      ),
+      use(
+        "packages/chain/src/readerCard.ts",
+        /\bsha3_256\(/,
+        "a reader card names its ML-KEM-1024 key by SHA3-256 in the text the wallet signs, as QoreSeal's recipient card does (W8.2)",
       ),
     ],
   ),
@@ -671,6 +686,11 @@ export const algorithms = [
         "services/api/src/lib/auth.ts",
         /\bverifyMessage\(/,
         "the classical (ADR-36) half of a wallet's message signature at /open (W7.3)",
+      ),
+      use(
+        "packages/chain/src/readerCard.ts",
+        /\bverifyMessage\(/,
+        "the classical (ADR-36) half of a reader card's wallet signature (W8.2)",
       ),
       use(
         "tests/testnet/src/stolen-key.ts",
@@ -1059,7 +1079,7 @@ export const libraries = {
   },
   "@noble/hashes": {
     role: "SHA-256 for item ids, file integrity, proof of work and the app's hashes; SHA-3, HKDF, HMAC and PBKDF2 beneath QoreSeal and QoreSign.",
-    specifiers: ["@noble/hashes/sha2.js", "@noble/hashes/utils.js", "@noble/hashes/hkdf.js"],
+    specifiers: ["@noble/hashes/sha2.js", "@noble/hashes/utils.js", "@noble/hashes/hkdf.js", "@noble/hashes/sha3.js"],
     provides: ["sha-256", "sha3-256", "keccak-256", "hkdf-sha256", "hmac-sha256", "hmac-sha512", "pbkdf2-hmac-sha512"],
   },
   "@noble/curves": {

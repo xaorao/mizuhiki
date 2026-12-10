@@ -9,7 +9,15 @@
  *  5. the readers the owner's page adds (an accountant's pass) come from that same checked page.
  * Nothing the server says decides who a message is sealed to: each of its answers is compared with the chain's.
  */
-import { addressRecipient, pageFloor, resolveOwnerChecked, setOneNodeConsent, type NodeCheck } from "@mizuhiki/chain";
+import {
+  addressRecipient,
+  pageFloor,
+  resolveOwnerChecked,
+  setOneNodeConsent,
+  type NodeCheck,
+  type ReaderCard,
+} from "@mizuhiki/chain";
+import { DEFAULT_SITE } from "./api";
 import { parseAddress } from "@qorechain/qoresign";
 import {
   nameProblem,
@@ -29,18 +37,22 @@ export interface ChainReads extends PageChainReads {
   pageFloor(owner: string): Promise<{ version: number }>;
   /** The owner as a sealing recipient, from the card and both nodes' keys, and how they were checked. */
   resolveOwner(address: string, card: RecipientCard): Promise<{ recipient: SealRecipient; check: NodeCheck }>;
-  /** Any QoreChain address as a recipient (W7.3): its card if it has one, else its ML-KEM-1024 key alone. */
+  /**
+   * Any QoreChain address as a recipient (W7.3, W8.2): its card if it has one, else the reader card it signed, else
+   * its ML-KEM-1024 key alone.
+   */
   addressRecipient(
     address: string,
     card: RecipientCard | null,
-  ): Promise<{ recipient: SealRecipient; mode: "hybrid" | "mlkem"; check: NodeCheck }>;
+    reader: { card: ReaderCard; sites: readonly string[] } | null,
+  ): Promise<{ recipient: SealRecipient; mode: "hybrid" | "mlkem" | "reader"; check: NodeCheck }>;
 }
 
 export const CHAIN: ChainReads = {
   ...CHAIN_READS,
   pageFloor: (owner) => pageFloor(owner),
   resolveOwner: (address, card) => resolveOwnerChecked(address, card),
-  addressRecipient: (address, card) => addressRecipient(address, card),
+  addressRecipient: (address, card, reader) => addressRecipient(address, card, {}, reader),
 };
 
 type MessageBlock = Extract<Block, { type: "message" }>;
@@ -67,7 +79,7 @@ export interface Recipient {
    * (W7.3), with no page to check: sealed to its card, or with no card to its ML-KEM-1024 key alone (`mode`).
    */
   via?: "page" | "address";
-  mode?: "hybrid" | "mlkem";
+  mode?: "hybrid" | "mlkem" | "reader";
 }
 
 /** A `qor1…` or `0x…` QoreChain address, or null if `raw` is not one. */
@@ -104,7 +116,20 @@ export async function resolveAddress(api: SendApi, rawAddress: string, opts: Res
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 404)) throw e;
     }
-    const r = await chain.addressRecipient(address, card);
+    // No Mizuhiki card: the reader card the address signed at /open, if it made one (W8.2), checked by addressRecipient.
+    let reader: ReaderCard | null = null;
+    if (!card)
+      reader = (
+        await api.get<{ card: ReaderCard | null }>(
+          `/reader-cards/${address}?missing=ok`,
+          opts.signal ? { signal: opts.signal } : {},
+        )
+      ).card;
+    const r = await chain.addressRecipient(
+      address,
+      card,
+      reader ? { card: reader, sites: opts.sites ?? [new URL(DEFAULT_SITE).host] } : null,
+    );
     return {
       name: "",
       address,
@@ -113,8 +138,12 @@ export async function resolveAddress(api: SendApi, rawAddress: string, opts: Res
       extraReaders: [],
       keyCheck: r.check,
       pageVersion: 0,
-      // Its holder collects the envelope alone (at /open, or in a Mizuhiki inbox): no file pieces.
-      limits: { allowFiles: false, maxFileMB: 0, greeting: "" },
+      // With a reader card its holder opens everything at /open, files included; otherwise the envelope alone is
+      // collected (at /open, or in a Mizuhiki inbox): no file pieces.
+      limits:
+        r.mode === "reader"
+          ? { allowFiles: true, maxFileMB: READER_MAX_FILE_MB, greeting: "" }
+          : { allowFiles: false, maxFileMB: 0, greeting: "" },
       checkedAt: Date.now(),
       via: "address",
       mode: r.mode,
@@ -124,8 +153,13 @@ export async function resolveAddress(api: SendApi, rawAddress: string, opts: Res
   }
 }
 
+/** The largest file sent to a reader card: opened in the holder's browser at /open, so kept to what a phone holds. */
+export const READER_MAX_FILE_MB = 100;
+
 export interface ResolveOptions {
   chain?: ChainReads;
+  /** The site hosts a reader card may name (the site this sender was pointed at); default the public site. */
+  sites?: readonly string[];
   signal?: AbortSignal;
   /** Readers for items sent at this moment (default now). */
   at?: Date;

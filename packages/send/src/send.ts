@@ -96,8 +96,11 @@ export interface Receipt {
   keysChecked: { nodes: 1 | 2; block: number };
   /** The version of the owner's signed page the readers came from (0 for an address given directly). */
   pageVersion: number;
-  /** "hybrid": ML-KEM-1024 and X25519; "mlkem": ML-KEM-1024 alone, to an address's registered key (W7.3). */
-  mode: "hybrid" | "mlkem";
+  /**
+   * "hybrid": ML-KEM-1024 and X25519; "reader": the same, to the reader card an address signed (W8.2); "mlkem":
+   * ML-KEM-1024 alone, to an address's registered key (W7.3).
+   */
+  mode: "hybrid" | "mlkem" | "reader";
 }
 
 /** The receipt's line for how the keys were checked (the app's wording). */
@@ -235,7 +238,8 @@ export async function sendSealed(args: SendArgs): Promise<Receipt> {
       readers: [to.owner, ...to.extraReaders],
       plaintext: utf8(JSON.stringify(payload)),
       anonymous: true,
-      mode: to.mode ?? "hybrid",
+      // A reader card names both keys, so it is sealed hybrid like a Mizuhiki card.
+      mode: to.mode === "mlkem" ? "mlkem" : "hybrid",
     });
 
     step("stamp", 0.84);

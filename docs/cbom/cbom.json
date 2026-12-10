@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:44e7002e-4818-5c05-b897-f01288d5318b",
+  "serialNumber": "urn:uuid:c7416837-4cc5-52c9-ac8f-7ad5b8ef4d20",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-10T02:57:14Z",
@@ -739,6 +739,24 @@
             "line": 675,
             "symbol": "name: \"AES-GCM\"",
             "additionalContext": "wraps a buyer's 12-word key in browser storage under a non-extractable device key"
+          },
+          {
+            "location": "apps/web/src/open/readerKey.ts",
+            "line": 41,
+            "symbol": "name: \"AES-GCM\"",
+            "additionalContext": "wraps an address's 12-word reader key in browser storage under a non-extractable device key (W8.2)"
+          },
+          {
+            "location": "apps/web/src/open/readerKey.ts",
+            "line": 50,
+            "symbol": "name: \"AES-GCM\"",
+            "additionalContext": "wraps an address's 12-word reader key in browser storage under a non-extractable device key (W8.2)"
+          },
+          {
+            "location": "apps/web/src/open/readerKey.ts",
+            "line": 60,
+            "symbol": "name: \"AES-GCM\"",
+            "additionalContext": "wraps an address's 12-word reader key in browser storage under a non-extractable device key (W8.2)"
           }
         ]
       }
@@ -1495,6 +1513,12 @@
             "line": 132,
             "symbol": "verifyMessage(",
             "additionalContext": "the classical (ADR-36) half of a wallet's message signature at /open (W7.3)"
+          },
+          {
+            "location": "packages/chain/src/readerCard.ts",
+            "line": 152,
+            "symbol": "verifyMessage(",
+            "additionalContext": "the classical (ADR-36) half of a reader card's wallet signature (W8.2)"
           },
           {
             "location": "tests/testnet/src/stolen-key.ts",
@@ -2735,7 +2759,7 @@
           },
           {
             "location": "packages/chain/src/recipients.ts",
-            "line": 121,
+            "line": 122,
             "symbol": "verifyRecipientCard(",
             "additionalContext": "a recipient card is checked against the ML-DSA-87 key registered on chain before anything is sealed to it"
           },
@@ -2938,6 +2962,12 @@
             "additionalContext": "a wallet's sign-in at /open: QoreSign message-signing-v1 (QoreX signArbitrary), its ML-DSA-87 half checked against the key registered on chain (ARCHITECTURE 8s, W7.3)"
           },
           {
+            "location": "packages/chain/src/readerCard.ts",
+            "line": 152,
+            "symbol": "verifyMessage(",
+            "additionalContext": "a reader card's wallet signature (QoreX signArbitrary), its ML-DSA-87 half checked against the address's key on chain by our server and every sender (W8.2)"
+          },
+          {
             "location": "packages/core/src/account.ts",
             "line": 45,
             "symbol": "deriveCanonicalPqKey(",
@@ -3132,6 +3162,12 @@
             "location": "apps/web/src/judge/tamper.ts",
             "line": 62,
             "symbol": "generateSealKeys(",
+            "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
+          },
+          {
+            "location": "apps/web/src/open/readerKey.ts",
+            "line": 30,
+            "symbol": "deriveSealKeys(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
           {
@@ -3853,19 +3889,19 @@
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 105,
+            "line": 106,
             "symbol": "createHash(\"sha256\")",
             "additionalContext": "the internal read key is compared as a digest in constant time, and a bearer token becomes a rate-limit key as its digest"
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 107,
+            "line": 108,
             "symbol": "createHash(\"sha256\")",
             "additionalContext": "the internal read key is compared as a digest in constant time, and a bearer token becomes a rate-limit key as its digest"
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 120,
+            "line": 121,
             "symbol": "createHash(\"sha256\")",
             "additionalContext": "the internal read key is compared as a digest in constant time, and a bearer token becomes a rate-limit key as its digest"
           },
@@ -4023,6 +4059,18 @@
             "line": 167,
             "symbol": "verifyRecipientCard(",
             "additionalContext": "inside QoreSeal: the hybrid combiner, recipient hints and the recipient card's hash of the ML-KEM-1024 key"
+          },
+          {
+            "location": "packages/chain/src/readerCard.ts",
+            "line": 104,
+            "symbol": "sha3_256(",
+            "additionalContext": "a reader card names its ML-KEM-1024 key by SHA3-256 in the text the wallet signs, as QoreSeal's recipient card does (W8.2)"
+          },
+          {
+            "location": "packages/chain/src/readerCard.ts",
+            "line": 149,
+            "symbol": "sha3_256(",
+            "additionalContext": "a reader card names its ML-KEM-1024 key by SHA3-256 in the text the wallet signs, as QoreSeal's recipient card does (W8.2)"
           }
         ]
       }
@@ -6215,6 +6263,12 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "packages/chain/src/readerCard.ts",
+            "line": 14,
+            "symbol": "@noble/hashes/sha3.js",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "packages/core/src/bytes.ts",
             "line": 1,
             "symbol": "@noble/hashes/sha2.js",
@@ -6457,6 +6511,12 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "apps/web/src/open/readerKey.ts",
+            "line": 7,
+            "symbol": "@qorechain/qoreseal",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "apps/web/src/passes/engine.ts",
             "line": 43,
             "symbol": "@qorechain/qoreseal",
@@ -6520,6 +6580,12 @@
             "location": "packages/chain/src/keys.ts",
             "line": 5,
             "symbol": "@qorechain/qoreseal/network",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "packages/chain/src/readerCard.ts",
+            "line": 16,
+            "symbol": "@qorechain/qoreseal",
             "additionalContext": "imported here"
           },
           {
@@ -6702,6 +6768,24 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "apps/web/src/open/OpenPage.tsx",
+            "line": 14,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "apps/web/src/open/ReaderKeyPanel.tsx",
+            "line": 11,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
+          },
+          {
+            "location": "apps/web/src/open/readerKey.ts",
+            "line": 17,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "apps/web/src/rooms/crypto.ts",
             "line": 24,
             "symbol": "@qorechain/qoresign",
@@ -6792,6 +6876,12 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "packages/chain/src/readerCard.ts",
+            "line": 15,
+            "symbol": "@qorechain/qoresign",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "packages/chain/src/recipients.ts",
             "line": 8,
             "symbol": "@qorechain/qoresign",
@@ -6847,7 +6937,7 @@
           },
           {
             "location": "packages/send/src/resolve.ts",
-            "line": 13,
+            "line": 21,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -8088,25 +8178,25 @@
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 66,
+            "line": 67,
             "symbol": "randomBytes(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 105,
+            "line": 106,
             "symbol": "createHash(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 107,
+            "line": 108,
             "symbol": "timingSafeEqual(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "services/api/src/server.ts",
-            "line": 120,
+            "line": 121,
             "symbol": "createHash(",
             "additionalContext": "a node:crypto call"
           },
@@ -8291,6 +8381,24 @@
           {
             "location": "apps/web/src/inbox/model.ts",
             "line": 226,
+            "symbol": ".subtle.",
+            "additionalContext": "a Web Crypto call"
+          },
+          {
+            "location": "apps/web/src/open/readerKey.ts",
+            "line": 41,
+            "symbol": ".subtle.",
+            "additionalContext": "a Web Crypto call"
+          },
+          {
+            "location": "apps/web/src/open/readerKey.ts",
+            "line": 50,
+            "symbol": ".subtle.",
+            "additionalContext": "a Web Crypto call"
+          },
+          {
+            "location": "apps/web/src/open/readerKey.ts",
+            "line": 60,
             "symbol": ".subtle.",
             "additionalContext": "a Web Crypto call"
           },

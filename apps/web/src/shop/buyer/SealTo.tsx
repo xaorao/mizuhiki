@@ -312,7 +312,7 @@ function KeyChoice({
 }
 
 /** Three positions to retype, different each time. */
-function pickPositions(): number[] {
+export function pickPositions(): number[] {
   const out = new Set<number>();
   const r = crypto.getRandomValues(new Uint32Array(12));
   for (const x of r) {

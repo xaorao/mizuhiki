@@ -72,6 +72,17 @@ export const cards = pgTable("cards", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
 });
 
+/**
+ * Reader cards (W8.2): the sealing keys a QoreChain address with no Mizuhiki account made at /open and signed with its
+ * wallet. One per address, the newest; every sender checks it against the address's ML-DSA-87 key on chain.
+ */
+export const readerCards = pgTable("reader_cards", {
+  address: text("address").primaryKey(),
+  card: jsonb("card").notNull(),
+  issuedAt: ts("issued_at").notNull(),
+  updatedAt: ts("updated_at").notNull().defaultNow(),
+});
+
 /** Published, owner-signed page manifests. */
 export const pages = pgTable("pages", {
   address: text("address").primaryKey(),

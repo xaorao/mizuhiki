@@ -28,6 +28,7 @@ import { recoveryRoutes } from "./routes/recovery";
 import { capsuleRoutes } from "./routes/capsules";
 import { insightRoutes } from "./routes/insights";
 import { grantRoutes } from "./routes/grants";
+import { readerCardRoutes } from "./routes/readerCards";
 import { relayRoutes } from "./routes/relay";
 import { proxyTrust } from "./lib/proxy";
 import { settingsRoutes } from "./routes/settings";
@@ -175,6 +176,7 @@ export async function buildServer(
   await app.register(settingsRoutes(ctx));
   await app.register(grantRoutes(ctx));
   await app.register(relayRoutes(ctx));
+  await app.register(readerCardRoutes(ctx));
   return {
     app,
     ctx,

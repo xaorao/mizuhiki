@@ -24,7 +24,8 @@ import {
   type RecipientCard,
   type ReplyAddress,
 } from "@mizuhiki/core";
-import { addressRecipient, resolveOwnerChecked, type NodeCheck } from "@mizuhiki/chain";
+import { addressRecipient, resolveOwnerChecked, type NodeCheck, type ReaderCard } from "@mizuhiki/chain";
+import { SITE_URL } from "./site";
 import type { Account } from "@/account/AccountProvider";
 import { api, ApiFailure } from "@/lib/api";
 import { passRecipients } from "@/lib/passKeys";
@@ -83,10 +84,11 @@ export interface SendResult {
   /** For a message sent with a status link: whether the server set the status up. */
   status?: boolean;
   /**
-   * How it was sealed: "hybrid" (ML-KEM-1024 and X25519, to a Mizuhiki card) or "mlkem" (ML-KEM-1024 alone, to the key
-   * an address with no card registered on QoreChain: W7.3).
+   * How it was sealed: "hybrid" (ML-KEM-1024 and X25519, to a Mizuhiki card), "reader" (the same, to the reader card an
+   * address with no account signed with its wallet: W8.2) or "mlkem" (ML-KEM-1024 alone, to the key an address with no
+   * card registered on QoreChain: W7.3).
    */
-  mode: "hybrid" | "mlkem";
+  mode: "hybrid" | "mlkem" | "reader";
 }
 
 /** The receipt's line for how the keys were checked. */
@@ -119,6 +121,16 @@ export async function cardOf(address: string): Promise<RecipientCard> {
       );
     throw e;
   }
+}
+
+/** The hosts a reader card may name: this site, under the name it is reached by and its configured one (W8.2). */
+export const readerSites = (): string[] => [
+  ...new Set([new URL(SITE_URL).host, ...(typeof window === "undefined" ? [] : [window.location.host])]),
+];
+
+/** An address's reader card if our server has one (W8.2); null when it has none. Checked by the caller. */
+export async function readerCardOrNull(address: string): Promise<ReaderCard | null> {
+  return (await api.get<{ card: ReaderCard | null }>(`/reader-cards/${address}?missing=ok`)).card;
 }
 
 /** A recipient's card if our server has one; null when it has none (any other failure is thrown). */
@@ -172,7 +184,8 @@ export async function sendSealed(args: {
       );
     args.onStep("keys", 0.05);
     // A Mizuhiki account: its card, checked against both keys and the registry. With `bare`, any QoreChain address:
-    // its card if our server has one, else its ML-KEM-1024 key alone, read on both nodes (W7.3).
+    // its card if our server has one, else the reader card it signed at /open (W8.2), else its ML-KEM-1024 key alone,
+    // read on both nodes (W7.3).
     const {
       recipient,
       check: keyCheck,
@@ -180,7 +193,11 @@ export async function sendSealed(args: {
     } = to.card
       ? { ...(await resolveOwnerChecked(to.address, to.card)), mode: "hybrid" as const }
       : to.bare
-        ? await addressRecipient(to.address, await cardOrNull(to.address))
+        ? await (async () => {
+            const card = await cardOrNull(to.address);
+            const reader = card ? null : await readerCardOrNull(to.address);
+            return addressRecipient(to.address, card, {}, reader ? { card: reader, sites: readerSites() } : null);
+          })()
         : { ...(await resolveOwnerChecked(to.address, await cardOf(to.address))), mode: "hybrid" as const };
     signal?.throwIfAborted();
     // An address with no card collects the envelope alone (at /open): file pieces could never reach it.
@@ -243,7 +260,7 @@ export async function sendSealed(args: {
       readers,
       plaintext: utf8(JSON.stringify(payload)),
       anonymous: true,
-      mode,
+      mode: mode === "mlkem" ? "mlkem" : "hybrid",
     });
 
     let sender: ReturnType<typeof signRecord<{ envelope: string; to: string; at: string }>> | undefined;

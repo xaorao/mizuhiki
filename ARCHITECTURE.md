@@ -1501,6 +1501,24 @@ ML-DSA-87 key on both nodes (proven possession) and seals to it (hybrid) in addi
 ML-KEM key. The holder then opens items on /open with that key. The card's signature is the same proof the chain's own
 key registration rests on (the account's ML-DSA-87 key); revoking is a newer card.
 
+**W8.2 as built.** `packages/chain/src/readerCard.ts`: a reader card is our own signed text ("Mizuhiki reader card
+v1": what signing does, site, chain, address, SHA3-256 of the ML-KEM-1024 key, X25519 key, time), carrying the full
+ML-KEM-1024 key, because QoreSeal's recipient card binds to an ML-KEM key on chain that a QoreX address cannot publish
+from a site. `verifyReaderCard` checks the site against this deployment's hosts, the key against its hash, and the
+wallet signature (`verifyMessage`, ML-DSA-87 half required) against the address's proven key read on both nodes.
+
+- Server: `reader_cards` (one per address), `GET/POST /reader-cards`; a card is stored only after the same check,
+  only over an older one (one conditional upsert), never for a Mizuhiki account, and not dated ahead. The drop route
+  takes hybrid messages with files for an address with a card; without one, ML-KEM-only messages as before.
+- Senders (web and `@mizuhiki/send`): Mizuhiki card first, then the reader card (mode `reader`, sealed hybrid, files
+  allowed), then the on-chain ML-KEM key. The receipt says which.
+- /open: after the wallet sign-in, "Make my reader key" shows 12 words once (PDF sheet), asks for three of them back,
+  and has QoreX sign the card; the words are kept wrapped by a non-extractable browser key, as buyer keys are, and
+  bring the key back on another device. Items sealed to it open in the page, files included; others are saved as
+  envelopes. A new key replaces the card; older items need the older words.
+- Not prevented, and said in THREAT_MODEL: our server can withhold the card (senders then use the on-chain ML-KEM key
+  or refuse) or serve an older card of the same holder (still the holder's own key).
+
 **Tests.** Foundry for the deposit contract (address equals CREATE2; exact deposit; over-, under- and wrong-token
 payments refunded; refused terms refunded; second open refused; sweep; id parity with ShopEscrow). Integration on
 testnet (deposit address paid by plain send, opened by the relay, counted). Unit for the reader card. Live e2e with

@@ -9,6 +9,7 @@ import {
   parseFileFacts,
   recipientFromCard,
   sha256Hex,
+  newPhrase,
   utf8,
   type FileFacts,
 } from "@mizuhiki/core";
@@ -27,6 +28,9 @@ import {
   type SendStep,
 } from "../src";
 import { apiFor, chainFor, makeOwner, manifestOf, messageBlock, passKey, setup, signPage } from "./world";
+import { NETWORK, assembleReaderCard, readerCardFields, readerCardText } from "@mizuhiki/chain";
+import { deriveSealKeys } from "@qorechain/qoreseal";
+import { signMessage } from "@qorechain/qoresign";
 
 const failure = async (p: Promise<unknown>): Promise<SendError> => {
   try {
@@ -324,6 +328,54 @@ describe("sendTo: a QoreChain address given directly (W7.3)", () => {
     expect(envelopeFacts(api.envelopes.get(receipt.hash) ?? new Uint8Array()).mode).toBe("mlkem");
     expect(openStored(api, receipt.hash, owner.acct.seal).text).toBe("Sealed to your on-chain key alone.");
     expect(() => openStored(api, receipt.hash, makeOwner().acct.seal)).toThrow();
+  });
+
+  it("with a reader card (W8.2): hybrid to the card's keys, files allowed, opened with the 12-word keys alone", async () => {
+    const { owner, api, chain } = setup();
+    api.cards.clear();
+    const keys = deriveSealKeys({ mnemonic: newPhrase(12), index: 0 });
+    const fields = readerCardFields({ address: owner.address, site: "mizuhiki-app.vercel.app", keys });
+    api.readerCards.set(
+      owner.address,
+      assembleReaderCard(
+        fields,
+        signMessage({
+          chainId: NETWORK.chainId,
+          signer: owner.address,
+          data: readerCardText(fields),
+          classicalKey: owner.acct.classical,
+          pqKey: owner.acct.pq,
+        }),
+      ),
+    );
+    const receipt = await sendTo(api, owner.address, {
+      chain,
+      text: "Read it at /open.",
+      files: [{ name: "note.txt", type: "text/plain", source: utf8("attached") }],
+    });
+    expect(receipt.mode).toBe("reader");
+    expect(receipt.files).toBe(1);
+    expect(envelopeFacts(api.envelopes.get(receipt.hash) ?? new Uint8Array()).mode).toBe("hybrid");
+    expect(openStored(api, receipt.hash, keys).text).toBe("Read it at /open.");
+    expect(() => openStored(api, receipt.hash, owner.acct.seal)).toThrow();
+    // A card made on another site is refused, and nothing leaves.
+    api.envelopes.clear();
+    const elsewhere = { ...fields, site: "elsewhere.example" };
+    api.readerCards.set(
+      owner.address,
+      assembleReaderCard(
+        elsewhere,
+        signMessage({
+          chainId: NETWORK.chainId,
+          signer: owner.address,
+          data: readerCardText(elsewhere),
+          classicalKey: owner.acct.classical,
+          pqKey: owner.acct.pq,
+        }),
+      ),
+    );
+    expect((await failure(sendTo(api, owner.address, { chain, text: "x" }))).message).toMatch(/made on elsewhere/);
+    expect(api.envelopes.size).toBe(0);
   });
 
   it("refuses an address that is not one, and one with no keys on QoreChain, before anything leaves", async () => {

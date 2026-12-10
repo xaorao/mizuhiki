@@ -11,8 +11,30 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { signMessage } from "@qorechain/qoresign";
 import { open as qsOpen, recipientOf } from "@qorechain/qoreseal";
-import { Purpose, deriveAccount, fromUtf8, newPhrase, sealItem, solvePow, toBase64Url, utf8 } from "@mizuhiki/core";
-import { NETWORK, addressRecipient, cardHashAt, snapshot } from "@mizuhiki/chain";
+import {
+  Purpose,
+  decryptFile,
+  deriveAccount,
+  encryptFile,
+  fromUtf8,
+  newPhrase,
+  openItem,
+  sealItem,
+  solvePow,
+  toBase64Url,
+  utf8,
+} from "@mizuhiki/core";
+import { deriveSealKeys } from "@qorechain/qoreseal";
+import {
+  NETWORK,
+  addressRecipient,
+  assembleReaderCard,
+  cardHashAt,
+  readerCardFields,
+  readerCardText,
+  snapshot,
+  type ReaderCard,
+} from "@mizuhiki/chain";
 import { runMigrations } from "@mizuhiki/db";
 import { ensurePersona, type ReadyPersona } from "@mizuhiki/testnet";
 import type { FastifyInstance } from "fastify";
@@ -25,6 +47,7 @@ let app: FastifyInstance;
 let close: () => Promise<void>;
 let bare: ReadyPersona;
 let sender: ReadyPersona;
+let holder: ReadyPersona;
 const code = (r: { json: () => unknown }) => (r.json() as { error: { code: string } }).error.code;
 
 beforeAll(async () => {
@@ -33,6 +56,10 @@ beforeAll(async () => {
   const sql = postgres(DB);
   bare = await ensurePersona("addr-bare");
   sender = await ensurePersona("addr-sender");
+  holder = await ensurePersona("addr-reader");
+  await sql`delete from cards where address = ${holder.address}`;
+  await sql`delete from pages where address = ${holder.address}`;
+  await sql`delete from reader_cards where address = ${holder.address}`;
   // The recipient has no Mizuhiki card on this server (an earlier run may have left one).
   await sql`delete from cards where address = ${bare.address}`;
   await sql`delete from pages where address = ${bare.address}`;
@@ -242,5 +269,132 @@ describe("sealing to a bare QoreChain address", () => {
       },
     });
     expect(code(r)).toBe("BAD_REQUEST");
+  });
+});
+
+describe("reader cards: an address reads at /open with keys its wallet vouches for (W8.2)", () => {
+  const SITE = new URL(ORIGIN).host;
+  const keysOf = () => deriveSealKeys({ mnemonic: newPhrase(12), index: 0 });
+  /** A card for `p`, signed with its wallet keys as QoreX signArbitrary signs one. */
+  function cardFor(
+    p: ReadyPersona,
+    keys = keysOf(),
+    o: { site?: string; at?: Date; withPq?: boolean } = {},
+  ): ReaderCard {
+    const fields = readerCardFields({
+      address: p.address,
+      site: o.site ?? SITE,
+      keys,
+      ...(o.at ? { issuedAt: o.at } : {}),
+    });
+    const signature = signMessage({
+      chainId: NETWORK.chainId,
+      signer: p.address,
+      data: readerCardText(fields),
+      classicalKey: p.classical,
+      ...(o.withPq === false ? {} : { pqKey: p.pq }),
+    });
+    return assembleReaderCard(fields, signature);
+  }
+  const post = (card: ReaderCard) => app.inject({ method: "POST", url: "/reader-cards", payload: { card } });
+
+  it("stores a card the chain vouches for, the newest only; refuses others with nothing stored", async () => {
+    expect((await app.inject({ url: `/reader-cards/${holder.address}?missing=ok` })).json()).toEqual({ card: null });
+    expect((await app.inject({ url: `/reader-cards/${holder.address}` })).statusCode).toBe(404);
+    expect(code(await post(cardFor(holder, keysOf(), { site: "evil.example" })))).toBe("BAD_CARD");
+    expect(code(await post(cardFor(holder, keysOf(), { withPq: false })))).toBe("BAD_CARD");
+    expect(code(await post(cardFor(holder, keysOf(), { at: new Date(Date.now() + 3600_000) })))).toBe("BAD_TIME");
+    // Signed by another wallet for this address: its keys on chain do not match.
+    const forged = cardFor(sender);
+    expect(code(await post({ ...forged, address: holder.address }))).toBe("BAD_CARD");
+    expect((await app.inject({ url: `/reader-cards/${holder.address}?missing=ok` })).json()).toEqual({ card: null });
+
+    const older = cardFor(holder, keysOf(), { at: new Date(Date.now() - 120_000) });
+    const newer = cardFor(holder, keysOf(), { at: new Date(Date.now() - 60_000) });
+    expect((await post(newer)).statusCode).toBe(200);
+    expect(code(await post(older))).toBe("OLDER_CARD");
+    expect(code(await post(newer))).toBe("OLDER_CARD");
+    expect((await app.inject({ url: `/reader-cards/${holder.address}` })).json<{ card: ReaderCard }>().card).toEqual(
+      newer,
+    );
+
+    // A Mizuhiki account reads in its inbox: no reader card for it.
+    const postgres = (await import("postgres")).default;
+    const sql = postgres(DB);
+    await sql`insert into cards (address, card, card_hash) values (${sender.address}, ${sql.json({})}, ${"00"}) on conflict do nothing`;
+    try {
+      expect(code(await post(cardFor(sender)))).toBe("HAS_ACCOUNT");
+    } finally {
+      await sql`delete from cards where address = ${sender.address} and card_hash = ${"00"}`;
+      await sql.end();
+    }
+  });
+
+  it("a sender seals to the card in force, files included; the holder opens message and file with the 12-word keys", async () => {
+    const keys = keysOf();
+    expect((await post(cardFor(holder, keys))).statusCode).toBe(200);
+    const served = (await app.inject({ url: `/reader-cards/${holder.address}` })).json<{ card: ReaderCard }>().card;
+    // The sender's check: on both nodes, against the address's ML-DSA-87 key; sealed hybrid to the card's keys.
+    const r = await addressRecipient(holder.address, null, {}, { card: served, sites: [SITE] });
+    expect(r.mode).toBe("reader");
+    expect(r.check.nodes).toBe(2);
+    expect(r.recipient.x25519PublicKey).toEqual(keys.x25519PublicKey);
+    // Another site's sender list would not accept it.
+    await expect(
+      addressRecipient(holder.address, null, {}, { card: served, sites: ["elsewhere.example"] }),
+    ).rejects.toThrow(/made on/);
+
+    const fileBytes = crypto.getRandomValues(new Uint8Array(65_000));
+    const pieces: string[] = [];
+    const facts = await encryptFile({
+      source: fileBytes,
+      name: "minutes.bin",
+      type: "application/octet-stream",
+      onChunk: async (c) => {
+        const put = await app.inject({
+          method: "PUT",
+          url: "/blobs",
+          headers: { "content-type": "application/octet-stream" },
+          payload: Buffer.from(c.bytes),
+        });
+        pieces.push(put.json<{ hash: string }>().hash);
+      },
+    });
+    const sealed = sealItem({
+      purpose: Purpose.message,
+      readers: [r.recipient],
+      plaintext: utf8(JSON.stringify({ v: 1, kind: "message", text: "Read at /open", contact: "", files: [facts] })),
+      mode: "hybrid",
+    });
+    const dropped = await app.inject({
+      method: "POST",
+      url: `/drop/${holder.address}`,
+      payload: {
+        envelope: toBase64Url(sealed.envelope),
+        kind: "message",
+        chunks: pieces,
+        pow: solvePow(holder.address, sealed.hash, await bits()),
+      },
+    });
+    expect(dropped.statusCode, dropped.body).toBe(200);
+
+    // The holder, signed in with the wallet, finds it and opens it with the keys from the 12 words alone.
+    const { res } = await walletSignIn(holder);
+    const token = res.json<{ token: string }>().token;
+    const listed = await app.inject({ url: "/owner/inbox?box=inbox", headers: { authorization: `Bearer ${token}` } });
+    const row = listed.json<{ rows: { envelope: string }[] }>().rows.find((x) => x.envelope === sealed.hash);
+    expect(row).toBeTruthy();
+    const stored = (await app.inject({ url: `/blobs/${sealed.hash}` })).rawPayload;
+    const opened = JSON.parse(
+      fromUtf8(openItem({ purpose: Purpose.message, envelope: new Uint8Array(stored), keys })),
+    ) as { text: string; files: (typeof facts)[] };
+    expect(opened.text).toBe("Read at /open");
+    const parts = await decryptFile({
+      facts: opened.files[0]!,
+      fetchChunk: async (h) => new Uint8Array((await app.inject({ url: `/blobs/${h}` })).rawPayload),
+    });
+    expect(Buffer.concat(parts.map((p) => Buffer.from(p)))).toEqual(Buffer.from(fileBytes));
+    // Someone else's keys open nothing.
+    expect(() => openItem({ purpose: Purpose.message, envelope: new Uint8Array(stored), keys: keysOf() })).toThrow();
   });
 });

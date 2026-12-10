@@ -163,9 +163,10 @@ Since the first submission, these promises moved from our server onto QoreChain 
 - **The spare key's wait kept by a contract.** `RecoveryVault` holds every recovery: contacts approve on chain, the
   48-hour wait and your "It wasn't me" are the contract's, and a contact's device hands its piece over only once both
   nodes show the recovery released.
-- **Seal to any QoreChain address.** An address with no Mizuhiki account is sealed to the ML-KEM-1024 key it
-  registered on chain; its holder collects it at `/open` with a wallet signature. QoreSeal files from other apps open
-  in the inbox.
+- **Seal to any QoreChain address.** An address with no Mizuhiki account signs in at `/open` with QoreX and makes a
+  reader key: 12 words it keeps, and a card its wallet signs, which every sender checks against the address's
+  ML-DSA-87 key on chain before sealing to it, files included. Items then open right there. Without a reader card an
+  address is sealed to the ML-KEM-1024 key it registered on chain. QoreSeal files from other apps open in the inbox.
 - **Break the classical key yourself.** On `/judge` a throwaway account's X25519 secret is published: a line sealed the
   classical way opens with it; the same line sealed as Mizuhiki seals it does not. `pnpm qday:check` repeats it.
 

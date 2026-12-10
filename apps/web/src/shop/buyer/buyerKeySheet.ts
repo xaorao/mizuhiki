@@ -19,9 +19,12 @@ export async function buildBuyerKeySheet(input: {
   shop: string;
   site: string;
   createdAt: Date;
+  /** A reader key made at /open for this address (W8.2), not a buyer key. */
+  readerFor?: string;
 }): Promise<Uint8Array> {
+  const r = input.readerFor;
   const doc = await PDFDocument.create();
-  doc.setTitle("Mizuhiki buyer key");
+  doc.setTitle(r ? "Mizuhiki reader key" : "Mizuhiki buyer key");
   doc.setCreator("Mizuhiki");
   doc.setProducer("Mizuhiki");
   const page = doc.addPage([595.28, 841.89]);
@@ -43,13 +46,22 @@ export async function buildBuyerKeySheet(input: {
   }
   page.drawCircle({ x: 64, y: y - 4, size: 3.6, color: INK });
   text(page, "mizuhiki", 92, y - 12, 22, bold);
-  text(page, "Buyer key", W - 150, y - 10, 14, bold, CORD);
+  text(page, r ? "Reader key" : "Buyer key", W - 150, y - 10, 14, bold, CORD);
   y -= 52;
-  text(page, "Your purchases open with these 12 words", 48, y, 22, bold);
+  text(
+    page,
+    r ? "What is sealed to you opens with these 12 words" : "Your purchases open with these 12 words",
+    48,
+    y,
+    r ? 19 : 22,
+    bold,
+  );
   y -= 20;
   text(
     page,
-    `Made ${input.createdAt.toISOString().slice(0, 10)} on your device while buying from @${input.shop}. Mizuhiki never saw them.`,
+    r
+      ? `Made ${input.createdAt.toISOString().slice(0, 10)} on your device for ${r.slice(0, 14)}…${r.slice(-6)}. Mizuhiki never saw them.`
+      : `Made ${input.createdAt.toISOString().slice(0, 10)} on your device while buying from @${input.shop}. Mizuhiki never saw them.`,
     48,
     y,
     10,
@@ -66,7 +78,16 @@ export async function buildBuyerKeySheet(input: {
     borderColor: INK,
     borderWidth: 1.5,
   });
-  text(page, "Anyone with these words can open what you bought. Without them, nobody can.", 54, y - 10, 11.5, bold);
+  text(
+    page,
+    r
+      ? "Anyone with these words can read what is sealed to this key. Without them, nobody can."
+      : "Anyone with these words can open what you bought. Without them, nobody can.",
+    54,
+    y - 10,
+    11.5,
+    bold,
+  );
   text(
     page,
     "Mizuhiki cannot reset them. Keep this sheet somewhere safe, like a receipt you cannot reprint.",
@@ -79,7 +100,7 @@ export async function buildBuyerKeySheet(input: {
   text(page, "Key fingerprint", 48, y, 10, bold, MUTED);
   text(page, input.fingerprint, 48, y - 16, 12, mono);
   y -= 46;
-  text(page, "Buyer key (12 words, in order)", 48, y, 12, bold);
+  text(page, r ? "Reader key (12 words, in order)" : "Buyer key (12 words, in order)", 48, y, 12, bold);
   y -= 12;
   const words = input.phrase.split(" ");
   const colW = (W - 96) / 3;
@@ -101,14 +122,23 @@ export async function buildBuyerKeySheet(input: {
   });
   y -= 4 * 30 + 44;
   text(page, "How to use it", 48, y, 12, bold);
-  [
-    `1. On any device, open ${input.site}/library and choose Open with my 12 words.`,
-    "2. Type the words in order. Your purchases open on that device; nothing is sent.",
-    "3. Want a full Mizuhiki account? Log in with Use your recovery phrase and these same words.",
-  ].forEach((h, i) => text(page, h, 48, y - 18 - i * 15, 10, reg));
+  (r
+    ? [
+        `1. On any device, open ${input.site}/open and sign in with QoreX as this address.`,
+        "2. Choose Use my 12 words and type them in order. What was sealed to you opens there; nothing is sent.",
+        "3. Making a new reader key later? Keep this sheet: older items stay sealed to these words.",
+      ]
+    : [
+        `1. On any device, open ${input.site}/library and choose Open with my 12 words.`,
+        "2. Type the words in order. Your purchases open on that device; nothing is sent.",
+        "3. Want a full Mizuhiki account? Log in with Use your recovery phrase and these same words.",
+      ]
+  ).forEach((h, i) => text(page, h, 48, y - 18 - i * 15, 10, reg));
   text(
     page,
-    "Public on chain: the payment, its amount and the paying address. Sealed: what you bought.",
+    r
+      ? "Public: your reader card (the two public keys, signed by your wallet). Sealed: everything sent to it."
+      : "Public on chain: the payment, its amount and the paying address. Sealed: what you bought.",
     48,
     40,
     8.5,

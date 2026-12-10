@@ -218,6 +218,13 @@
       "when": 1796869402671,
       "tag": "0030_escrow_address_intents",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1796873630187,
+      "tag": "0031_reader_cards",
+      "breakpoints": true
     }
   ]
 }
