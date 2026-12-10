@@ -336,3 +336,8 @@
     min-width: var(--tap);
   }
 }
+/* A row naming an address or a hash wraps inside the screen instead of pushing past it. */
+.never li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
