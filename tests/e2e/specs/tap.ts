@@ -124,6 +124,15 @@ export async function pastRightEdge(page: Page): Promise<string[]> {
       if (el.closest("[aria-hidden='true']")) continue;
       // A marquee scrolls past the edge on purpose, inside its own clipped strip.
       if (el.closest("[data-marquee]")) continue;
+      // A row meant to be scrolled sideways (tabs, a gallery) holds more than one screen on purpose.
+      let a: HTMLElement | null = el.parentElement;
+      let scrolls = false;
+      while (a && !scrolls) {
+        const ox = getComputedStyle(a).overflowX;
+        scrolls = ox === "auto" || ox === "scroll";
+        a = a.parentElement;
+      }
+      if (scrolls) continue;
       if (b.right > w + 1)
         out.push(`${el.tagName.toLowerCase()}.${el.className.split(" ")[0] ?? ""} ends at ${Math.round(b.right)}`);
     }

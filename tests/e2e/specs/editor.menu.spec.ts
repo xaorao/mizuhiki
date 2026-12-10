@@ -65,7 +65,7 @@ test("block menu by keyboard: focus moves into it, arrows, Home, End, Escape and
   await expect(more).toBeFocused();
 });
 
-test("phone: the last block's menu opens upwards and every item can be tapped", async ({ page }, info) => {
+test("phone: the last block's menu stays clear of the tab bar and every item can be tapped", async ({ page }, info) => {
   test.skip(info.project.name !== "phone", "phone layout");
   test.setTimeout(240_000);
   const owner = await ensureOwner("e2e-editor", "mzk-e2e-editor");
@@ -74,7 +74,9 @@ test("phone: the last block's menu opens upwards and every item can be tapped", 
   const last = page.locator("ol li[data-block]").last();
   await last.getByRole("button", { name: /More for/ }).click();
   const menu = page.getByRole("menu");
-  await expect(menu).toHaveAttribute("data-placement", "above");
+  // Above or below, whichever has room: the page now leaves space under its last block for the Preview button, so
+  // the menu may fit below (QA round 2). What matters is that all of it is above the tab bar.
+  await expect(menu).toHaveAttribute("data-placement", /^(above|below)$/);
   await page.waitForTimeout(300); // the pop-in animation
   await evidence(page, info, "sw05-phone-last");
   const tabbar = await page.getByRole("navigation", { name: "Owner sections" }).boundingBox();

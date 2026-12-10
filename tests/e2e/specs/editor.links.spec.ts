@@ -62,7 +62,7 @@ test("email link: typed as mailto:, switched on, published, and the public page 
   await field.fill("mailto:qa@example.org?subject=Hello");
   await evidence(page, info, "ed07-typed");
   await expect(card.getByRole("switch")).toBeEnabled();
-  await card.getByRole("switch").click();
+  // Finishing its setup switches the block on by itself (QA round 2): it no longer stays silently off.
   await expect(card.getByRole("switch")).toHaveAttribute("aria-checked", "true");
   await evidence(page, info, "ed07-editor");
 

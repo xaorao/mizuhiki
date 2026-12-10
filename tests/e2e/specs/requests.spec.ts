@@ -17,6 +17,10 @@ import type { Browser, Page } from "@playwright/test";
 import { test, expect } from "./fixtures";
 import { API, apiToken, ensureOwner, restoreInBrowser } from "./owner";
 
+// Missing pages and items answer 404 (QA round 2), and the browser logs that answer as "Failed to load resource": the
+// addresses these tests visit on purpose are forgiven for that line only (fixtures.ts).
+test.use({ allowFailedUrls: /\/r\/freq_[A-Za-z0-9_-]+$/ });
+
 const OWNER = "mzk-e2e-requests";
 test.use({ actionTimeout: 60_000 });
 
@@ -257,7 +261,7 @@ test("file requests: a request under another page's name is refused, an unknown 
   await expect(page.getByRole("heading", { name: "@mzk-e2e-editor has nothing at this link." })).toBeVisible();
   if (requests[0]) {
     await page.goto(`/@mzk-e2e-editor/r/${requests[0].record.body.id}`);
-    await expect(page.getByText("This request does not belong to @mzk-e2e-editor.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "@mzk-e2e-editor has nothing at this link." })).toBeVisible();
   }
   // Both refusals are deliberate 404 answers from the page.
   problems.splice(0, problems.length, ...problems.filter((p) => !p.includes("404")));

@@ -29,6 +29,8 @@
   max-width: 1040px;
   margin: 0 auto;
   display: grid;
+  /* One column that never grows past the screen: an implicit grid column takes its widest child's width. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 56px;
 }
 .hero {

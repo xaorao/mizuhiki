@@ -80,7 +80,8 @@ test("editor: add, edit, reorder, hide, archive, restore, undo, design, publish"
   await expect(blocks.first().getByRole("switch")).toBeDisabled();
   await blocks.first().getByLabel("Text", { exact: true }).fill("Office hours are Monday to Thursday.");
   await expect(blocks.first().getByRole("switch")).toBeEnabled();
-  await blocks.first().getByRole("switch").click();
+  // Finishing its setup switches it on by itself (QA round 2).
+  await expect(blocks.first().getByRole("switch")).toHaveAttribute("aria-checked", "true");
 
   // Reorder with the keyboard-friendly menu, then hide a block
   await blocks
@@ -150,7 +151,8 @@ test("editor: add, edit, reorder, hide, archive, restore, undo, design, publish"
   await page.getByLabel("Text colour hex").fill("#dcebc8");
   await expect(page.getByText("Text colour changed so it stays readable")).toBeVisible();
   await page.getByRole("button", { name: "Save", exact: true }).click();
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  // Saved, and said to be not live yet until the page is published (QA round 2).
+  await expect(page.getByText("Saved · not published yet")).toBeVisible();
   await page.screenshot({ path: info.outputPath("design.png") });
 
   // Publish and check what the API now serves, signature included

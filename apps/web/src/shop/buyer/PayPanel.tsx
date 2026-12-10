@@ -488,19 +488,21 @@ export function PayPanel({
           <div>
             <dt>Network fee</dt>
             <dd>
-              {method === "mizuhiki" || method === "swap" || method === "keplr" || method === "leap"
-                ? fee === "checking"
-                  ? "Working it out…"
-                  : fee && fee.fee !== null
-                    ? `About ${fromBaseUnits(fee.fee, 6)} QOR, paid by you`
-                    : method === "keplr" || method === "leap"
-                      ? "Shown once the wallet is connected"
-                      : "Shown once your wallet is unlocked"
-                : method === "qorex"
-                  ? "QoreX shows it before you approve"
-                  : method === "manual"
-                    ? "Your wallet shows it"
-                    : "Pick how to pay"}
+              <span>
+                {method === "mizuhiki" || method === "swap" || method === "keplr" || method === "leap"
+                  ? fee === "checking"
+                    ? "Working it out…"
+                    : fee && fee.fee !== null
+                      ? `About ${fromBaseUnits(fee.fee, 6)} QOR, paid by you`
+                      : method === "keplr" || method === "leap"
+                        ? "Shown once the wallet is connected"
+                        : "Shown once your wallet is unlocked"
+                  : method === "qorex"
+                    ? "QoreX shows it before you approve"
+                    : method === "manual"
+                      ? "Your wallet shows it"
+                      : "Pick how to pay"}
+              </span>
               {escrowed &&
               method !== "manual" &&
               method !== "qorex" &&

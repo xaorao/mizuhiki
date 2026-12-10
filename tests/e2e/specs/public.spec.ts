@@ -14,6 +14,10 @@ import { generateSealKeys } from "@qorechain/qoreseal";
 import { API, apiToken, ensureOwner } from "./owner";
 import { assertOwnsName, ownerOfName } from "@mizuhiki/chain";
 
+// Missing pages and items answer 404 (QA round 2), and the browser logs that answer as "Failed to load resource": the
+// addresses these tests visit on purpose are forgiven for that line only (fixtures.ts).
+test.use({ allowFailedUrls: /\/@(nobody-here-zz|mzk-e2e-editor)(\/|$)/ });
+
 const NAME = "mzk-e2e-editor";
 
 async function bytes(path: string): Promise<Uint8Array> {

@@ -6,6 +6,10 @@
 import { test, expect } from "./fixtures";
 import { ensureOwner } from "./owner";
 
+// Missing pages and items answer 404 (QA round 2), and the browser logs that answer as "Failed to load resource": the
+// addresses these tests visit on purpose are forgiven for that line only (fixtures.ts).
+test.use({ allowFailedUrls: /\/@nobody-here-zz$/ });
+
 const NAME = "mzk-e2e-editor";
 
 const TITLES: [string, string][] = [

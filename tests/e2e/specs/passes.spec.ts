@@ -296,10 +296,14 @@ test("passes: invite, accept, safety words, confirm, a visitor's message sealed 
   await h.keyboard.press("Escape");
 
   // ---- owner: bring up to date is idempotent; revoke with the honest words
-  await o.getByRole("button", { name: "Seal older items too" }).click();
-  await expect(o.getByText(/^Up to date\. The pass covers \d+ items?\.$|sealed to @/)).toBeVisible({
-    timeout: 120_000,
-  });
+  // The page counts what the holder can open (QA round 2): everything is already covered, so it says so and offers no
+  // catch-up; a count never reads 0 while items are readable.
+  await expect(o.getByText(/^They can open [1-9]\d* items?$/)).toBeVisible({ timeout: 120_000 });
+  const upToDate = o.getByText("Up to date", { exact: true });
+  const sealMore = o.getByRole("button", { name: /^Seal \d+ older items? too$/ });
+  await expect(upToDate.or(sealMore)).toBeVisible({ timeout: 120_000 });
+  if (await sealMore.isVisible()) await sealMore.click();
+  await expect(upToDate).toBeVisible({ timeout: 120_000 });
   await o.getByRole("button", { name: "Revoke" }).click();
   const revoke = o.getByRole("dialog", { name: `Revoke @${HOLDER}'s pass?` });
   await expect(

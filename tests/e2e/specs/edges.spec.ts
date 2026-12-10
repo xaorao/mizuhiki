@@ -26,7 +26,7 @@ test.describe("nothing past the right edge, 390 px wide", () => {
     await expect(product).toBeVisible({ timeout: 60_000 });
     expect(await pastRightEdge(page), "the shop").toEqual([]);
     await product.click();
-    await expect(page.getByRole("button", { name: /I want this/ })).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByRole("button", { name: /I want this/ }).first()).toBeVisible({ timeout: 60_000 });
     await page.waitForTimeout(1000);
     expect(await pastRightEdge(page), "the product").toEqual([]);
     await page
