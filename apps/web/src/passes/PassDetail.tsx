@@ -334,10 +334,21 @@ function OwnerSide({ pass, holder, onChanged }: { pass: PassView; holder: string
     }
   };
 
+  // What the pass covers now, counted here (items senders sealed to it, and copies sealed from this device).
+  const [coverage, setCoverage] = useState<{ covered: number; pending: number } | null>(null);
+  const count = useCallback(async () => {
+    if (pass.status !== "active") return;
+    const r = await bringUpToDate({ ...owner.account, token: await owner.token() }, pass, true).catch(() => null);
+    setCoverage(r ? { covered: r.covered, pending: r.pending } : null);
+  }, [owner, pass]);
+  useEffect(() => {
+    void count();
+  }, [count]);
   const catchUp = async () => {
     setCatching(true);
     try {
       const r = await bringUpToDate({ ...owner.account, token: await owner.token() }, pass);
+      setCoverage({ covered: r.covered, pending: r.pending });
       toast.show(
         r.added
           ? `${r.added} ${r.added === 1 ? "item" : "items"} sealed to ${holder}. The pass covers ${r.covered} ${r.covered === 1 ? "item" : "items"}.`
@@ -412,11 +423,21 @@ function OwnerSide({ pass, holder, onChanged }: { pass: PassView; holder: string
               </p>
               <div className={s.covered}>
                 <Chip tone="matcha" icon="lock">
-                  {pass.resealed ?? 0} older {(pass.resealed ?? 0) === 1 ? "item" : "items"} sealed to them
+                  {coverage === null
+                    ? "Counting what they can open…"
+                    : `They can open ${coverage.covered} ${coverage.covered === 1 ? "item" : "items"}`}
                 </Chip>
-                <Button variant="line" icon="undo" busy={catching} onClick={() => void catchUp()}>
-                  {catching ? "Sealing" : "Seal older items too"}
-                </Button>
+                {coverage && coverage.pending === 0 ? (
+                  <span className={s.upToDate}>Up to date</span>
+                ) : (
+                  <Button variant="line" icon="undo" busy={catching} onClick={() => void catchUp()}>
+                    {catching
+                      ? "Sealing"
+                      : coverage
+                        ? `Seal ${coverage.pending} older ${coverage.pending === 1 ? "item" : "items"} too`
+                        : "Seal older items too"}
+                  </Button>
+                )}
               </div>
             </>
           ) : scopeKind === "room" ? (
@@ -727,6 +748,8 @@ const TYPE: Record<string, { label: string; tone: "sakura" | "sora" | "matcha" |
   paynote: { label: "Payment note", tone: "matcha" },
   form: { label: "Form answer", tone: "fuji" },
   invoice: { label: "Invoice", tone: "sora" },
+  "invoice-payment": { label: "Invoice payment", tone: "matcha" },
+  filedrop: { label: "File upload", tone: "butter" },
 };
 export function titleOf(it: PassItem): string {
   if ("doc" in it) return `Invoice ${it.doc.number}`;
@@ -734,7 +757,7 @@ export function titleOf(it: PassItem): string {
 }
 function snippet(it: PassItem): string {
   if ("error" in it) return it.error;
-  if ("doc" in it) return it.doc.billTo.business || it.doc.billTo.label || "Invoice";
+  if ("doc" in it) return it.doc.billTo.business || it.doc.billTo.label || `No. ${it.doc.number}`;
   const o = it.opened;
   if (o.kind === "message")
     return (
@@ -746,7 +769,7 @@ function snippet(it: PassItem): string {
   return `${n} ${n === 1 ? "answer" : "answers"}`;
 }
 export function ItemRow({ it, onOpen }: { it: PassItem; onOpen: () => void }) {
-  const t = TYPE[it.kind] ?? { label: it.kind, tone: "sakura" as const };
+  const t = TYPE[it.kind] ?? { label: "Item", tone: "sakura" as const };
   const bad = "error" in it;
   return (
     <button type="button" className={s.itemRow} aria-disabled={bad} onClick={bad ? undefined : onOpen}>

@@ -468,14 +468,25 @@ function RefundSheet({
     },
   ];
 
+  // A payment the escrow still holds is given back by the contract, from what it holds, on your signature; the
+  // relay sends it and pays its fee (engine.ts refund). Otherwise it is your own transfer.
+  const inEscrow = (order.escrow ?? []).some((e) => e.counts && (e.status === "held" || e.status === "delivered"));
   return (
     <Sheet open onClose={onClose} title="Refund this order" dismissable={!running}>
       <div className={s.stack}>
-        <p className={s.help}>
-          On-chain payments cannot be charged back, so a refund is your own transfer back to the buyer&rsquo;s wallet (
-          {order.payer ? `${order.payer.slice(0, 12)}…` : "unknown"}), sent from your wallet with this order&rsquo;s
-          refund note. The amount and both addresses are public on QoreChain.
-        </p>
+        {inEscrow ? (
+          <p className={s.help}>
+            The escrow still holds this payment, so the contract sends the refund back to the buyer&rsquo;s refund
+            address from what it holds, once you sign it. Mizuhiki&rsquo;s relay sends it and pays the network fee;
+            nothing leaves your wallet. The amount and both addresses are public on QoreChain.
+          </p>
+        ) : (
+          <p className={s.help}>
+            On-chain payments cannot be charged back, so a refund is your own transfer back to the buyer&rsquo;s wallet
+            ({order.payer ? `${order.payer.slice(0, 12)}…` : "unknown"}), sent from your wallet with this order&rsquo;s
+            refund note. The amount and both addresses are public on QoreChain.
+          </p>
+        )}
         {stage === "idle" || stage === "failed" ? (
           <>
             <TextField
@@ -487,7 +498,9 @@ function RefundSheet({
                 setSure(false);
               }}
               error={amountErr ?? undefined}
-              hint={`They paid ${formatAmount(paid, order.token)}. The network fee is paid by you.`}
+              hint={`They paid ${formatAmount(paid, order.token)}. ${
+                inEscrow ? "Mizuhiki's relay pays the network fee." : "The network fee is paid by you."
+              }`}
             />
             <label className={s.check}>
               <input type="checkbox" checked={sure} onChange={(e) => setSure(e.target.checked)} />

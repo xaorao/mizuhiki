@@ -282,9 +282,14 @@ async function sealCopies(
  * Re-seal what the holder cannot open yet: items from before the pass, items a
  * sender's browser did not seal to the pass key, and the owner's invoices.
  */
-export async function bringUpToDate(a: Tokened, p: PassView): Promise<{ added: number; covered: number }> {
+export async function bringUpToDate(
+  a: Tokened,
+  p: PassView,
+  /** Only count: what the pass covers now, and what would still be sealed from this device. Nothing is sealed. */
+  dry = false,
+): Promise<{ added: number; covered: number; pending: number }> {
   const scope = p.invite.body.scope;
-  if (scope.kind !== "period" && scope.kind !== "form") return { added: 0, covered: 0 };
+  if (scope.kind !== "period" && scope.kind !== "form") return { added: 0, covered: 0, pending: 0 };
   const items = await api.get<ItemsView>(`/passes/${p.id}/items`, { token: a.token });
   const have = new Set(items.resealed.map((r) => r.source));
   const passKeys = scope.kind === "period" ? deriveSealKeys({ mnemonic: a.keys.phrase, index: scope.keyIndex }) : null;
@@ -341,8 +346,9 @@ export async function bringUpToDate(a: Tokened, p: PassView): Promise<{ added: n
       }
     }
   }
+  if (dry) return { added: 0, covered: items.resealed.length + direct, pending: todo.length };
   const added = await sealCopies(a, p, todo);
-  return { added, covered: items.resealed.length + added + direct };
+  return { added, covered: items.resealed.length + added + direct, pending: todo.length - added };
 }
 
 /** After an invoice is sent: a copy for each live period pass that covers invoices (best effort; "Bring up to date" repeats it). */

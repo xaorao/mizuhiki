@@ -247,10 +247,9 @@ export const pageRoutes =
           unread: sql<number>`count(*) filter (where ${envelopes.readAt} is null)::int`,
         })
         .from(envelopes)
-        // Received items only, as Insights counts them: never what the owner files for themselves.
-        .where(
-          and(eq(envelopes.owner, address), eq(envelopes.archived, false), notInArray(envelopes.kind, [...SELF_KINDS])),
-        )
+        // Received items only, archived ones included, exactly as Insights counts them: never what the owner files for
+        // themselves.
+        .where(and(eq(envelopes.owner, address), notInArray(envelopes.kind, [...SELF_KINDS])))
         .groupBy(envelopes.kind);
       const paid = await db
         .select({

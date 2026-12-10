@@ -88,7 +88,11 @@ export function ComposeSheet({
       // The owner of a name is read from QoreChain, not taken from our server.
       const owner = await ownerOfName(name);
       if (!owner) {
-        setToErr(`Nobody has @${name}. Check the spelling.`);
+        setToErr(
+          /^(qor1|0x)/i.test(raw)
+            ? `Nobody has @${name}, and it is too short to be a QoreChain address (those are 42 characters or more). Check it.`
+            : `Nobody has @${name}. Check the spelling.`,
+        );
         return null;
       }
       if (owner === account.owner.address) {

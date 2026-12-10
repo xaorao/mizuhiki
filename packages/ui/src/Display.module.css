@@ -514,3 +514,14 @@
     animation: none;
   }
 }
+
+/* A chip never pushes its container wider than the screen: a long name ends in an ellipsis instead (QA round 2). */
+.chip {
+  max-width: 100%;
+  min-width: 0;
+}
+.chip > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

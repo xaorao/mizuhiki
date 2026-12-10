@@ -47,7 +47,7 @@ const BANNER_KEY = "mzk:room-banner-seen";
 type MessageItem = Extract<Item, { type: "message" }>;
 
 function time(iso: string) {
-  return new Date(iso).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return new Date(iso).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 }
 function dayLabel(iso: string) {
   const d = new Date(iso);

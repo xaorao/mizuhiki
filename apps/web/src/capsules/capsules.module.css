@@ -246,3 +246,9 @@ form.recipientHead > button {
     transition: none;
   }
 }
+.stepProblems {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  display: grid;
+  gap: 4px;
+}

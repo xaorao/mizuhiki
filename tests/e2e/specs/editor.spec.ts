@@ -111,7 +111,7 @@ test("editor: add, edit, reorder, hide, archive, restore, undo, design, publish"
   await expect(page.locator("aside").getByText("Pay Kinari")).toHaveCount(0);
 
   // Drag to reorder with the mouse: move the last block to the top
-  const handles = page.getByRole("button", { name: /Drag to reorder/ });
+  const handles = page.getByRole("button", { name: /: drag, or use the up and down arrow keys$/ });
   const lastTitle = await blocks.last().getByLabel("Title", { exact: true }).inputValue();
   // Press on the last handle, then drag to the top edge: the page scrolls up under the pointer.
   await handles.last().scrollIntoViewIfNeeded();

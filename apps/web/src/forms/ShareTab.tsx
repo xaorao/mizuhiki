@@ -381,7 +381,9 @@ function PageButton({ def, published }: { def: FormDef; published: FormDef }) {
               ? "The button is on your page but switched off, so visitors do not see it."
               : live
                 ? `“${block.title}” is on your page and live.`
-                : `“${block.title}” is in your page draft, not published yet.`}
+                : busy
+                  ? `Putting “${block.title}” on your page…`
+                  : `“${block.title}” is in your page draft, not published yet.`}
         </p>
         <div className={s.row}>
           {block.slug !== published.slug || !block.on ? (

@@ -16,5 +16,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function Page({ params }: Props) {
   const { hash } = await params;
-  return <Certificate hash={hash.toLowerCase()} />;
+  // A fingerprint copied from a log or an explorer often comes as 0x…: the same 64 hex digits.
+  return <Certificate hash={decodeURIComponent(hash).trim().toLowerCase().replace(/^0x/, "")} />;
 }

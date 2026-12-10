@@ -18,7 +18,8 @@ import { failureText } from "@/lib/failure";
 export function when(iso: string): string {
   const d = new Date(iso);
   const now = new Date();
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (d.toDateString() === now.toDateString())
+    return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
   const days = (now.getTime() - d.getTime()) / 86_400_000;
   if (days < 6) return d.toLocaleDateString([], { weekday: "short" });
   return d.toLocaleDateString([], { day: "numeric", month: "short" });

@@ -117,7 +117,7 @@ function Result({ info, r }: { info: LieInfo; r: LieResult }) {
             <span className={s.cell}>
               <span className={s.sub}>Our server sent</span>
               <span>{row.server}</span>
-              <span className={s.chip}>
+              <span className={s.matchChip}>
                 <StatusChip status={row.match ? "ok" : "danger"}>{row.match ? "Matches" : "Differs"}</StatusChip>
               </span>
             </span>

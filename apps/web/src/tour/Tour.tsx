@@ -526,7 +526,7 @@ const CHAPTERS: Chapter[] = [
       {
         img: chain1,
         title: "Our contracts",
-        text: "Three contracts with no funds and no admin key. The code on both QoreChain nodes is the bytes of this repository's build, and every change made for an account carries its ML-DSA-87 signature and a deadline.",
+        text: "Six contracts and no admin key: none can be paused, upgraded or emptied by us; the shop escrow holds a payment only until its delivery or refund. The code on both QoreChain nodes is the bytes of this repository's build, and every change made for an account carries its ML-DSA-87 signature and a deadline.",
       },
       {
         img: chain2,

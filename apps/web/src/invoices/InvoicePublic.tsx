@@ -7,7 +7,7 @@
  * from the chain.
  */
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Icon, Musubi, Oops, Skeleton, StatusChip, Wordmark } from "@mizuhiki/ui";
+import { Button, ButtonLink, Icon, Musubi, Oops, Skeleton, StatusChip, Wordmark } from "@mizuhiki/ui";
 import { verifyRecord, type Block, type Signed } from "@mizuhiki/core";
 import { DENOMS, explorerTx, isNodesDisagree, isUnreachable, pqKeyOnChain } from "@mizuhiki/chain";
 import { api, ApiFailure } from "@/lib/api";
@@ -164,6 +164,9 @@ export function InvoicePublic({ id }: { id: string }) {
             <Musubi face="worried" size={110} />
             <h1 className={s.errTitle}>{load.title}</h1>
             <p className={s.muted}>{load.detail}</p>
+            <ButtonLink href="/" variant="ghost">
+              What is Mizuhiki?
+            </ButtonLink>
           </div>
         ) : (
           <>

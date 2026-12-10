@@ -50,6 +50,8 @@
   margin: 0 auto;
   padding: 0 24px;
   display: grid;
+  /* One column that never grows past the screen: an implicit grid column takes its widest child's width. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
 }
 .narrow {
@@ -195,6 +197,7 @@
   box-shadow: 0 1px 0 var(--ink);
 }
 .barName {
+  min-width: 0;
   font-family: var(--font-round);
   font-weight: 900;
   font-size: 17px;
@@ -209,6 +212,7 @@
   text-underline-offset: 4px;
 }
 .barRight {
+  flex-shrink: 0;
   margin-left: auto;
   display: flex;
   gap: 10px;

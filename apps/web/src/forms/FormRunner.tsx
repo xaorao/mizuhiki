@@ -249,7 +249,8 @@ export function FormRunner({
       });
       formEvent(def.id, {
         kind: "submit",
-        seconds: Math.round((Date.now() - (started.current.at || Date.now())) / 1000),
+        // The respondent's own time, start to submit, as the sealed answer records it; not the sealing and upload after.
+        seconds: Math.round((submittedAt.getTime() - (started.current.at || submittedAt.getTime())) / 1000),
       });
       try {
         localStorage.removeItem(draftKey(def));

@@ -303,7 +303,7 @@ button.startCard {
   padding: 6px 10px;
   background: var(--white);
 }
-.insertLine button {
+.insertLine > button {
   width: 26px;
   height: 26px;
   border-radius: 8px;

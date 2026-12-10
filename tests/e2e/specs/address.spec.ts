@@ -39,6 +39,9 @@ test("seal to a bare QoreChain address with ML-KEM-1024 alone; open a QoreSeal f
 }, info) => {
   test.skip(info.project.name !== "desktop", "one account's flow, once, on desktop");
   test.setTimeout(600_000);
+  // The ML-KEM-only path is for an address with no reader card (W8.2): the QoreX test wallet may have made one at /open,
+  // and a sender rightly prefers it, so it is cleared first (the reader-key run makes a new one when it needs it).
+  sqlRun(`delete from reader_cards where address = '${QX}'`);
   const owner = await ensureOwner("e2e-addr-owner", OWNER);
   await restoreInBrowser(page, owner.phrase);
   await gotoUnlocked(page, "/app/inbox");

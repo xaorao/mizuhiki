@@ -306,9 +306,12 @@ export function Onboarding({ initialName, next: after }: { initialName: string; 
               previewOwner={!draft.displayName && !draft.name}
             />
           </PhoneFrame>
-          <span className={s.previewMm}>
-            <Musubi face={mm.face} hopKey={mm.hopKey} size={110} bob />
-          </span>
+          {/* The finished screen has its own Musubi; one at a time (QA round 2). */}
+          {step !== "done" ? (
+            <span className={s.previewMm}>
+              <Musubi face={mm.face} hopKey={mm.hopKey} size={110} bob />
+            </span>
+          ) : null}
         </aside>
       </div>
     </div>

@@ -51,8 +51,12 @@ export function whoLabel(row: InboxRow, box: Box): string {
   if (box === "sent" && row.to) return `To ${row.to.name ? `@${row.to.name}` : shortAddr(row.to.address)}`;
   if (box === "sent" && row.kind === "anonreply") return "To an anonymous sender";
   if (!row.sender) return "Anonymous";
+  if (isStarterGrant(row)) return "Mizuhiki, starter QOR";
   return row.sender.name ? `@${row.sender.name}` : shortAddr(row.sender.address);
 }
+
+/** The test QOR every new account gets once (ARCHITECTURE 8h), named for what it is rather than by its sponsor's address. */
+export const isStarterGrant = (row: InboxRow): boolean => row.payment?.memo === "mzk:starter-grant";
 
 export function amountLabel(p: NonNullable<InboxRow["payment"]>): string {
   const d = denomByBase(p.denom);

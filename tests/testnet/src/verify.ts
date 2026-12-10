@@ -57,6 +57,7 @@ import {
   balanceOf,
   cardHashHex,
   checkTx,
+  committedTx,
   encodeBody,
   mizuhikiRegistryAbi,
   anchorBookAbi,
@@ -323,6 +324,16 @@ async function contractCall(label: string, hash: string, evmTx: Hex, contract: A
 }
 async function evmResult(label: string, hash: string, want: "success" | "reverted") {
   await check(`${label} ${short(hash)}`, async () => {
+    // Since W7.1 the relay sends contract calls as hybrid-signed native transactions: their hashes have no 0x, and
+    // the outcome is the committed transaction's code, read on both nodes.
+    if (/^[0-9A-Fa-f]{64}$/.test(hash)) {
+      const t = await committedTx(hash.toUpperCase());
+      if (!t) return { fail: "not found on both nodes" };
+      const ok = t.code === 0;
+      return ok === (want === "success")
+        ? `block ${t.height}, native lane, ${ok ? "recorded" : "refused by the contract"}`
+        : { fail: `block ${t.height}: code ${t.code}, the record says ${want}` };
+    }
     const r = await pub.getTransactionReceipt({ hash: hash as Hex });
     return r.status === want
       ? `block ${r.blockNumber}, ${want === "reverted" ? "refused by the contract" : "recorded"}`
@@ -398,6 +409,7 @@ const stolen = evidence("stolen-key.json") as {
   classicalPrivateKey: Hex;
   mlDsa87PublicKeySha256: string;
   registerTx: string;
+  sealing?: { kemRegisterTx?: string; cardTx?: string };
 };
 const thief = classicalKeyFromPrivate(Buffer.from(stolen.classicalPrivateKey.slice(2), "hex"), "eth_secp256k1");
 await check("the published key is this account's classical key", () =>
@@ -528,7 +540,9 @@ await check("nothing left the account: its balances did not go down", () =>
     ? `${after.qor} uqor, ${after.fusd} fUSD units`
     : { fail: `QOR ${before.qor} -> ${after.qor}, fUSD ${before.fusd} -> ${after.fusd}` },
 );
-await check("no transaction it signed ever reached a block, other than its key registration", async () => {
+// Before the key was published, the account was set up with its full hybrid keys (W7.2): its ML-DSA-87 key, its sealing
+// key and its card. Those are listed in the record; anything else would be the thief's.
+await check("no transaction it signed ever reached a block, other than its setup before publication", async () => {
   const signed = await Promise.all(
     NODES.map(async (n) => {
       const q = encodeURIComponent(`"message.sender='${stolen.address}'"`);
@@ -538,7 +552,12 @@ await check("no transaction it signed ever reached a block, other than its key r
       return (r.result?.txs ?? []).map((t) => t.hash.toUpperCase());
     }),
   );
-  const other = signed.flat().filter((h) => h !== stolen.registerTx.toUpperCase());
+  const setup = new Set(
+    [stolen.registerTx, stolen.sealing?.kemRegisterTx, stolen.sealing?.cardTx]
+      .filter((x): x is string => !!x)
+      .map((x) => x.toUpperCase()),
+  );
+  const other = [...new Set(signed.flat())].filter((h) => !setup.has(h));
   return other.length === 0 ? "searched on both nodes" : { fail: `found ${other.map(short).join(", ")}` };
 });
 

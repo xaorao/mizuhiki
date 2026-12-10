@@ -421,9 +421,23 @@ function DrillCall({ c, attempt }: { c: (typeof DRILL_CALLS)[number]; attempt: n
 /** One of the owner's own actions during the attack, read back from the chain: recorded, and sent by the relay. */
 function OwnerAction({ a, attempt }: { a: (typeof drill.ownerActions)[number]; attempt: number }) {
   const hash = a.txHash as `0x${string}`;
-  const read = useCallback(() => evmOutcome(hash), [hash]);
+  // Since W7.1 the relay sends the owner's signed call as a hybrid-signed native transaction (a hash with no 0x): read
+  // it with its signer from QoreChain's own RPC; an older record is an EVM transaction, read by its receipt.
+  const native = /^[0-9A-Fa-f]{64}$/.test(a.txHash);
+  const read = useCallback(
+    async () =>
+      native
+        ? await checkTx(a.txHash, { rpcBase: RPC }).then((t) => {
+            if (!t) throw new Error("not found");
+            return { status: t.ok ? "success" : "reverted", block: t.height, from: t.signer ?? "" };
+          })
+        : await evmOutcome(hash),
+    [a.txHash, hash, native],
+  );
   const st = useRead(read, attempt);
-  const byRelay = st.s === "ok" && st.v.from.toLowerCase() === drill.relay.evm.toLowerCase();
+  const byRelay =
+    st.s === "ok" &&
+    [drill.relay.evm.toLowerCase(), drill.relay.address.toLowerCase()].includes(st.v.from.toLowerCase());
   return (
     <li>
       <span className={s.what}>
@@ -634,8 +648,10 @@ function LiveSuite({ attempt }: { attempt: number }) {
         ))}
       </ol>
       <p className={s.note}>
-        Three throwaway accounts with real ML-DSA-87 keys: the owner, a guardian, and an attacker who signs with her own
-        key, copies signatures, replays them, changes their deadline and takes ids. Run on{" "}
+        Four throwaway accounts with real ML-DSA-87 keys: the owner, who is also a seller; a guardian, who is also a
+        buyer and a recovery contact; a delivery helper and second recovery contact; and an attacker who signs with her
+        own key, copies signatures, replays them, changes their deadline, takes ids and rewrites a paid order&apos;s
+        terms. Escrow payments are real test QOR, paid back to the buyer or out to the seller. Run on{" "}
         {new Date(live.ranAt).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" })}.{" "}
         <a href="/evidence/contracts-live.json">Every step, with the chain&apos;s answer</a> · run it yourself:{" "}
         <code>pnpm --filter @mizuhiki/testnet contracts:live</code>.
@@ -676,7 +692,7 @@ export function OnChain() {
           id="contracts"
           jp="けいやく"
           title="Our contracts"
-          lead="Three contracts on QoreChain's EVM lane. Every change made for an account, such as a name, a fingerprint, a room or a capsule, must carry that account's ML-DSA-87 signature and a deadline, which the contract checks. Your browser reads each contract's code from both QoreChain nodes and compares it with the build this repository records; pnpm --filter @mizuhiki/testnet verify:contracts rebuilds it from source and compares again."
+          lead="Six contracts on QoreChain's EVM lane. Every change made for an account, such as a name, a fingerprint, a room, a capsule, a shop delivery or a recovery, must carry that account's ML-DSA-87 signature and a deadline, which the contract checks; the few calls that need nobody's key (releasing what is due, opening a deposit address) can only pay where the contract already says. Your browser reads each contract's code from both QoreChain nodes and compares it with the build this repository records; pnpm --filter @mizuhiki/testnet verify:contracts rebuilds it from source and compares again."
         >
           <Contracts attempt={attempt} retry={retry} />
         </Section>

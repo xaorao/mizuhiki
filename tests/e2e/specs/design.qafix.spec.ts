@@ -91,7 +91,7 @@ test("leaving with unsaved changes asks; Stay, Leave without saving and Save and
   await ask.getByRole("button", { name: "Leave without saving" }).click();
   await expect(page.getByRole("heading", { name: "My page", level: 1 })).toBeVisible();
   await toDesign(page);
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^(Saved · not published yet|Published)$/)).toBeVisible();
   await expect(matcha).toHaveAttribute("aria-checked", "false");
 
   await matcha.click();
@@ -100,7 +100,7 @@ test("leaving with unsaved changes asks; Stay, Leave without saving and Save and
   await expect(page.getByRole("heading", { name: "My page", level: 1 })).toBeVisible();
   await expect(page.getByText("Design saved. Publish when you are ready.")).toBeVisible();
   await toDesign(page);
-  await expect(page.getByText("Saved", { exact: true })).toBeVisible();
+  await expect(page.getByText(/^(Saved · not published yet|Published)$/)).toBeVisible();
   await expect(matcha).toHaveAttribute("aria-checked", "true");
   await evidence(page, info, "ds06-saved");
 });

@@ -501,11 +501,17 @@
   font-weight: 800;
   font-size: 13px;
 }
+/* Below the phone, in the flow, so it never sits on the page's last block (QA round 2); left out where the screen is
+   too short to hold both. */
 .previewMm {
-  position: absolute;
-  right: 14px;
-  bottom: 18px;
+  justify-self: end;
+  margin-top: -6px;
   pointer-events: none;
+}
+@media (max-height: 860px) {
+  .previewMm {
+    display: none;
+  }
 }
 .previewFab {
   display: none;
@@ -682,6 +688,10 @@
   .page {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* Room under the last block for the floating Preview button, so it never sits on a block's controls at the end. */
+  .main {
+    padding-bottom: 120px;
+  }
   .preview {
     display: none;
   }
@@ -710,7 +720,7 @@
 }
 @media (max-width: 860px) {
   .main {
-    padding: 18px 16px 32px;
+    padding: 18px 16px 120px;
   }
   .topbar h1 {
     font-size: 28px;
@@ -786,4 +796,10 @@
   .inlineSub {
     min-height: var(--tap);
   }
+}
+.noHitLink {
+  color: var(--ink);
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }

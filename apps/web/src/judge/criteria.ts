@@ -41,7 +41,7 @@ export const CRITERIA: readonly Criterion[] = [
     weight: 25,
     check: [
       { text: "/onchain", href: "/onchain", code: true },
-      " reads our three contracts from both QoreChain nodes and compares their code with this build; ",
+      " reads our six contracts from both QoreChain nodes and compares their code with this build; ",
       { text: "pnpm verify", href: `${REPO}/tests/testnet/src/verify.ts`, code: true },
       " re-checks it all from a terminal with no wallet. Kits: QoreSeal, QoreSign, QoreChain SDK, QoreX (",
       {

@@ -37,7 +37,12 @@ export function ClaimBox({ initial = "", tone = "hero" }: { initial?: string; to
     const ctl = new AbortController();
     setCheck({ kind: "checking" });
     const t = setTimeout(() => {
-      nameAvailability(value)
+      nameAvailability(value, (suggestions) => {
+        if (!ctl.signal.aborted)
+          setCheck((c) =>
+            c.kind === "result" && c.r.name === value ? { kind: "result", r: { ...c.r, suggestions } } : c,
+          );
+      })
         .then((r) => {
           if (!ctl.signal.aborted) setCheck({ kind: "result", r });
         })

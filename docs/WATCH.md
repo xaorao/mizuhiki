@@ -10,7 +10,7 @@ Checks the deployed product the way a visitor and an owner meet it, on a schedul
 
 | Check        | What it asks                                                                                                                                                             |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `deployment` | The site's `/deployment.json` names an https API, this network and this repository's three contracts and code hashes                                                     |
+| `deployment` | The site's `/deployment.json` names an https API, this network and this repository's six contracts and code hashes                                                       |
 | `site`       | `/`, `/onchain` and the watch page load and say what they should                                                                                                         |
 | `api`        | The API named there answers `/health`                                                                                                                                    |
 | `cors`       | The API lets the site's origin read it (without this the pages load but every call from the browser fails)                                                               |

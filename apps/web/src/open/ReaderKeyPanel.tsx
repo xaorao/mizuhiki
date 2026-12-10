@@ -288,15 +288,21 @@ function RestoreReaderKey({
         autoComplete="off"
         autoCapitalize="none"
         spellCheck={false}
-        onChange={(e) => setText(e.target.value)}
-        aria-invalid={hint ? true : undefined}
+        onChange={(e) => {
+          setText(e.target.value);
+          setErr(null);
+        }}
+        aria-invalid={hint || err ? true : undefined}
         aria-describedby="reader-words-msg"
         placeholder="word word word …"
       />
-      <p id="reader-words-msg" className={hint ? s.bad : valid ? s.good : s.fine} aria-live="polite">
-        {hint ?? (valid ? "Valid words" : "Checked on this device; never sent anywhere.")}
-      </p>
-      {err ? <Oops title="Not this key">{err}</Oops> : null}
+      {err ? (
+        <Oops title="Not this key">{err}</Oops>
+      ) : (
+        <p id="reader-words-msg" className={hint ? s.bad : valid ? s.good : s.fine} aria-live="polite">
+          {hint ?? (valid ? "Real words, in a valid order" : "Checked on this device; never sent anywhere.")}
+        </p>
+      )}
       <div className={s.rowWrap}>
         <Button variant="ghost" onClick={onNew}>
           Make a new reader key

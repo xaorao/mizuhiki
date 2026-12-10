@@ -22,6 +22,21 @@ import {
   capsuleVaultAbi,
   closeWindow,
   commitAges,
+  escrowDepositAddress,
+  escrowDepositAddressesAbi,
+  escrowIdOf,
+  escrowOrderRef,
+  msgSend,
+  qorOf,
+  readAttempt,
+  recoveryAttemptId,
+  recoveryVaultAbi,
+  secretHashOf,
+  sendTx,
+  shopEscrowAbi,
+  DENOMS,
+  ZERO_ADDRESS,
+  type EscrowTerms,
   commitmentFor,
   ensureKeys,
   explainEvmError,
@@ -57,7 +72,7 @@ const record = (r: Row) => {
 };
 
 const pub = publicClient();
-type Call = { address: Address; abi: Abi; functionName: string; args: readonly unknown[] };
+type Call = { address: Address; abi: Abi; functionName: string; args: readonly unknown[]; value?: bigint };
 const registry = (functionName: string, args: readonly unknown[]): Call => ({
   address: CONTRACTS.registry,
   abi: mizuhikiRegistryAbi,
@@ -73,6 +88,31 @@ const vault = (functionName: string, args: readonly unknown[]): Call => ({
 const book = (functionName: string, args: readonly unknown[]): Call => ({
   address: CONTRACTS.anchorBook,
   abi: anchorBookAbi,
+  functionName,
+  args,
+});
+const shop = (functionName: string, args: readonly unknown[], value?: bigint): Call => ({
+  address: CONTRACTS.shopEscrow,
+  abi: shopEscrowAbi,
+  functionName,
+  args,
+  ...(value === undefined ? {} : { value }),
+});
+// depositFor calls the escrow, whose refusals (EntryExists, BadTerms...) bubble up: decode them by the escrow's errors.
+const depositAddressesWithEscrowErrors = [
+  ...escrowDepositAddressesAbi,
+  ...shopEscrowAbi.filter((x) => x.type === "error"),
+] as Abi;
+const depositAddresses = (functionName: string, args: readonly unknown[], value?: bigint): Call => ({
+  address: CONTRACTS.escrowAddresses,
+  abi: depositAddressesWithEscrowErrors,
+  functionName,
+  args,
+  ...(value === undefined ? {} : { value }),
+});
+const recovery = (functionName: string, args: readonly unknown[]): Call => ({
+  address: CONTRACTS.recoveryVault,
+  abi: recoveryVaultAbi,
   functionName,
   args,
 });
@@ -158,10 +198,15 @@ console.log(
   CONTRACTS.registry,
   CONTRACTS.vault,
   CONTRACTS.anchorBook,
+  CONTRACTS.shopEscrow,
+  CONTRACTS.escrowAddresses,
+  CONTRACTS.recoveryVault,
 );
 const aria = await setUp("aria");
 const bob = await setUp("bob");
 const mallory = await setUp("mallory");
+// The delivery helper named in bob's order, and aria's second recovery contact. Never sends: others relay her actions.
+const carol = await setUp("carol");
 
 // ---- keys, from the real precompiles ---------------------------------------------------------
 const keyStatus = await pub.readContract({
@@ -197,11 +242,18 @@ try {
   });
 }
 
-const targets = [CONTRACTS.registry, CONTRACTS.vault, CONTRACTS.anchorBook];
+const targets = [
+  CONTRACTS.registry,
+  CONTRACTS.vault,
+  CONTRACTS.anchorBook,
+  CONTRACTS.shopEscrow,
+  CONTRACTS.escrowAddresses,
+  CONTRACTS.recoveryVault,
+];
 for (const p of [aria, mallory, bob])
   console.log(
     `  ${p.label} window:`,
-    (await openWindow(p, { minutes: 40, maxTxs: 20, maxValueUqor: 3_000_000_000n, targets })).result.txHash,
+    (await openWindow(p, { minutes: 75, maxTxs: 60, maxValueUqor: 3_000_000_000n, targets })).result.txHash,
   );
 try {
   await walletFor(aria).sendTransaction({ to: mallory.evm, value: 1n, gas: 21_000n } as never);
@@ -573,6 +625,573 @@ const room = roomIdBytes32(newRoomId(aria.evm));
   );
 }
 
+// ---- shared helpers for the escrow and recovery sections -------------------------------------------------------------
+const WEI_PER_UQOR = 10n ** 12n;
+const chainTime = async () => (await snapshot()).time;
+/** Wait until the chain's latest block is past `t` (chain time, not this machine's clock). */
+async function untilAfter(t: bigint, why: string): Promise<void> {
+  console.log(`  waiting for chain time ${t} (${why})`);
+  for (;;) {
+    const { timestamp } = await pub.getBlock({ blockTag: "latest" });
+    if (timestamp > t) return;
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+}
+const balanceWei = (a: Address) => pub.getBalance({ address: a });
+const escrowEntry = (id: Hex) =>
+  pub.readContract({ address: CONTRACTS.shopEscrow, abi: shopEscrowAbi, functionName: "entry", args: [id] });
+const ESCROW_STATUS = ["none", "held", "delivered", "refunded", "released"] as const;
+const statusOf = (n: number): string => ESCROW_STATUS[n] ?? `status ${n}`;
+/** A plain bank send of QOR on the native lane, signed by `from` with both keys, as a wallet such as QoreX makes it. */
+async function bankSend(from: Persona, to: Address, uqor: bigint, memo: string) {
+  return sendTx(from, [msgSend(from.address, qorOf(to), DENOMS.QOR.denom, uqor)], memo);
+}
+const randomRef = () => escrowOrderRef(hexOf(randomBytes(11)));
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+
+// ---- shop escrow: a QOR payment held until delivery ---------------------------------------------------------------
+// bob buys from aria; carol is the delivery helper the order names; the product carries a guaranteed refund, six
+// minutes long so the run can wait it out. bob pays in one EVM call through EscrowDepositAddresses.depositFor, which
+// moves the coins into the escrow and records the entry together, so nobody can claim them in between.
+{
+  const secret = toHex(randomBytes(32));
+  const t: EscrowTerms = {
+    orderRef: randomRef(),
+    seller: aria.evm,
+    deliverer: carol.evm,
+    token: ZERO_ADDRESS,
+    amount: 50_000n,
+    deliverBy: (await chainTime()) + 86_400n,
+    refundSeconds: 360n,
+    refundTo: bob.evm,
+    buyerSecretHash: secretHashOf(secret),
+    salt: toHex(randomBytes(32)),
+  };
+  const id = escrowIdOf(t);
+  const value = t.amount * WEI_PER_UQOR;
+  const onChainId = await pub.readContract({
+    address: CONTRACTS.shopEscrow,
+    abi: shopEscrowAbi,
+    functionName: "idOf",
+    args: [t],
+  });
+  record({
+    name: "the escrow names bob's order by the hash of all its terms, as the app computes it",
+    ok: onChainId === id,
+    outcome: `id ${id}`,
+  });
+  const unheld = await pub.readContract({
+    address: CONTRACTS.shopEscrow,
+    abi: shopEscrowAbi,
+    functionName: "unheld",
+    args: [ZERO_ADDRESS],
+  });
+  await refused(
+    "a deposit claimed with no coins sent for it",
+    "NotArrived",
+    mallory,
+    shop("deposit", [{ ...t, amount: unheld + 50_000n, salt: toHex(randomBytes(32)) }]),
+  );
+  await lands(
+    "bob pays 0.05 QOR into the escrow for aria's product, delivered by carol, refundable for six minutes",
+    bob,
+    depositAddresses("depositFor", [t], value),
+  );
+  {
+    const e = await escrowEntry(id);
+    record({
+      name: "the escrow holds bob's 0.05 QOR for aria, refundable only to bob",
+      ok:
+        statusOf(e.status) === "held" &&
+        e.held === t.amount &&
+        same(e.seller, aria.evm) &&
+        same(e.refundTo, bob.evm) &&
+        e.refundUntil > 0n,
+      outcome: `${statusOf(e.status)}, ${e.held} uqor, refund until ${e.refundUntil}`,
+    });
+  }
+  await refusedOnChain(
+    "the same order paid into the escrow a second time",
+    "EntryExists",
+    bob,
+    depositAddresses("depositFor", [t], value),
+  );
+  await refusedOnChain(
+    "mallory claims bob's guaranteed refund with a guessed secret",
+    "WrongSecret",
+    mallory,
+    shop("claimRefund", [id, toHex(randomBytes(32))]),
+  );
+  await refused("paying aria before anything is delivered", "WrongState", mallory, shop("release", [id]));
+  await refused(
+    "sending bob's money back as undelivered before the promised day",
+    "NotYet",
+    mallory,
+    shop("refundUndelivered", [id]),
+  );
+  const delivery = keccak256(toBytes("mzk:live:delivery"));
+  const own = await signAs(
+    mallory,
+    mallory.evm,
+    CONTRACTS.shopEscrow,
+    shopEscrowAbi,
+    Action.escrowDeliver(id, delivery),
+  );
+  await refusedOnChain(
+    "mallory, neither seller nor named helper, records the delivery with her own key",
+    "NotSellerOrDeliverer",
+    mallory,
+    shop("deliver", [id, mallory.evm, delivery, own.deadline, own.signature]),
+  );
+  const forgedDelivery = await signAs(
+    mallory,
+    carol.evm,
+    CONTRACTS.shopEscrow,
+    shopEscrowAbi,
+    Action.escrowDeliver(id, delivery),
+  );
+  await refusedOnChain(
+    "mallory signs carol's delivery record with her own key",
+    "BadSignature",
+    mallory,
+    shop("deliver", [id, carol.evm, delivery, forgedDelivery.deadline, forgedDelivery.signature]),
+  );
+  const ownRefund = await signAs(
+    mallory,
+    mallory.evm,
+    CONTRACTS.shopEscrow,
+    shopEscrowAbi,
+    Action.escrowRefund(id, 10_000n),
+  );
+  await refused(
+    "mallory gives back part of bob's payment as if she were the seller",
+    "NotSeller",
+    mallory,
+    shop("refund", [id, mallory.evm, 10_000n, ownRefund.deadline, ownRefund.signature]),
+  );
+  const forgedRefund = await signAs(
+    mallory,
+    aria.evm,
+    CONTRACTS.shopEscrow,
+    shopEscrowAbi,
+    Action.escrowRefund(id, 10_000n),
+  );
+  await refusedOnChain(
+    "mallory signs aria's seller refund with her own key",
+    "BadSignature",
+    mallory,
+    shop("refund", [id, aria.evm, 10_000n, forgedRefund.deadline, forgedRefund.signature]),
+  );
+  const bobBefore = await balanceWei(bob.evm);
+  const partial = await signAction(
+    aria,
+    CONTRACTS.shopEscrow,
+    shopEscrowAbi as never,
+    Action.escrowRefund(id, 10_000n),
+  );
+  await lands(
+    "aria gives bob back 0.01 QOR of it, relayed by mallory",
+    mallory,
+    shop("refund", [id, aria.evm, 10_000n, partial.deadline, partial.signature]),
+  );
+  {
+    const back = (await balanceWei(bob.evm)) - bobBefore;
+    record({
+      name: "the seller's refund went to bob, the order's refund address, and nowhere else",
+      ok: back === 10_000n * WEI_PER_UQOR,
+      outcome: `bob +${back / WEI_PER_UQOR} uqor`,
+    });
+  }
+  const d = await signAction(carol, CONTRACTS.shopEscrow, shopEscrowAbi as never, Action.escrowDeliver(id, delivery));
+  await lands(
+    "carol, the helper the order names, records the delivery, relayed by bob",
+    bob,
+    shop("deliver", [id, carol.evm, delivery, d.deadline, d.signature]),
+  );
+  const again = await signAction(
+    aria,
+    CONTRACTS.shopEscrow,
+    shopEscrowAbi as never,
+    Action.escrowDeliver(id, delivery),
+  );
+  await refused(
+    "a second delivery record, by the seller",
+    "WrongState",
+    aria,
+    shop("deliver", [id, aria.evm, delivery, again.deadline, again.signature]),
+  );
+  await refusedOnChain(
+    "paying aria while bob's guaranteed refund window is still open",
+    "NotYet",
+    mallory,
+    shop("release", [id]),
+  );
+  const { refundUntil } = await escrowEntry(id);
+  await untilAfter(refundUntil, "the guaranteed refund window");
+  await refused(
+    "bob's real secret, after the guaranteed refund window",
+    "WindowClosed",
+    bob,
+    shop("claimRefund", [id, secret]),
+  );
+  const ariaBefore = await balanceWei(aria.evm);
+  await lands(
+    "anyone pays aria once delivered and the window is over: mallory sends it",
+    mallory,
+    shop("release", [id]),
+  );
+  {
+    const e = await escrowEntry(id);
+    const paid = (await balanceWei(aria.evm)) - ariaBefore;
+    record({
+      name: "aria received exactly what was left, and the entry is closed",
+      ok: statusOf(e.status) === "released" && e.held === 0n && paid === 40_000n * WEI_PER_UQOR,
+      outcome: `${statusOf(e.status)}, aria +${paid / WEI_PER_UQOR} uqor, refunded ${e.refunded} uqor`,
+    });
+  }
+  await refused("bob's refund claimed after aria was paid", "WrongState", bob, shop("claimRefund", [id, secret]));
+}
+
+// ---- one-time deposit addresses: a plain bank send, opened by anyone ------------------------------------------------
+{
+  const t: EscrowTerms = {
+    orderRef: randomRef(),
+    seller: aria.evm,
+    deliverer: ZERO_ADDRESS,
+    token: ZERO_ADDRESS,
+    amount: 30_000n,
+    deliverBy: (await chainTime()) + 240n,
+    refundSeconds: 0n,
+    refundTo: bob.evm,
+    buyerSecretHash: `0x${"00".repeat(32)}`,
+    salt: toHex(randomBytes(32)),
+  };
+  const id = escrowIdOf(t);
+  const at = escrowDepositAddress(t);
+  const atOnChain = await pub.readContract({
+    address: CONTRACTS.escrowAddresses,
+    abi: escrowDepositAddressesAbi,
+    functionName: "addressOf",
+    args: [t],
+  });
+  record({
+    name: "the one-time deposit address computed in the app is the one the contract fixes for these terms",
+    ok: same(atOnChain, at),
+    outcome: at,
+  });
+  const paid = await bankSend(bob, at, t.amount, "mzk:test:deposit-address");
+  record({
+    name: "bob pays 0.03 QOR to the order's deposit address with a plain bank send",
+    ok: (await balanceWei(at)) === t.amount * WEI_PER_UQOR,
+    outcome: `landed, native transaction ${paid.txHash}`,
+  });
+  // A stranger who learns the terms cannot point the money elsewhere: changed terms fix another address.
+  const redirected: EscrowTerms = { ...t, seller: mallory.evm, refundTo: mallory.evm };
+  const elsewhere = escrowDepositAddress(redirected);
+  const opened = await pub.simulateContract({
+    address: CONTRACTS.escrowAddresses,
+    abi: escrowDepositAddressesAbi,
+    functionName: "open",
+    args: [redirected],
+    account: mallory.evm,
+  });
+  record({
+    name: "mallory changes the seller and refund address in bob's terms to her own",
+    ok:
+      !same(elsewhere, at) &&
+      same(opened.result, elsewhere) &&
+      (await balanceWei(elsewhere)) === 0n &&
+      (await balanceWei(at)) === t.amount * WEI_PER_UQOR,
+    outcome: `refused: the changed terms fix another address, ${elsewhere}, which holds nothing`,
+  });
+  await lands(
+    "mallory opens bob's address: anyone may, the coins can only go into bob's order",
+    mallory,
+    depositAddresses("open", [t]),
+  );
+  {
+    const e = await escrowEntry(id);
+    record({
+      name: "the escrow holds bob's order and nothing is left at the address",
+      ok:
+        statusOf(e.status) === "held" &&
+        e.held === t.amount &&
+        same(e.refundTo, bob.evm) &&
+        (await balanceWei(at)) === 0n,
+      outcome: `${statusOf(e.status)}, ${e.held} uqor, address balance ${await balanceWei(at)}`,
+    });
+  }
+  await refusedOnChain(
+    "sending bob's order back as undelivered before its promised time",
+    "NotYet",
+    mallory,
+    shop("refundUndelivered", [id]),
+  );
+  // A second payment to an opened address goes back to the buyer, without the buyer's key.
+  const stray = await bankSend(bob, at, 5_000n, "mzk:test:deposit-address-again");
+  const bobBeforeSweep = await balanceWei(bob.evm);
+  await lands(
+    "a second payment to the opened address, opened again by mallory",
+    mallory,
+    depositAddresses("open", [t]),
+  );
+  {
+    const back = (await balanceWei(bob.evm)) - bobBeforeSweep;
+    record({
+      name: "that second payment went back to bob, not into the order or to the opener",
+      ok: back === 5_000n * WEI_PER_UQOR && (await balanceWei(at)) === 0n && (await escrowEntry(id)).held === t.amount,
+      outcome: `bob +${back / WEI_PER_UQOR} uqor (sent in ${stray.txHash})`,
+    });
+  }
+  await refusedOnChain(
+    "a deposit sent with one uqor less than the terms say",
+    "WrongValue",
+    mallory,
+    depositAddresses("depositFor", [{ ...t, salt: toHex(randomBytes(32)) }], (t.amount - 1n) * WEI_PER_UQOR),
+  );
+  await refused(
+    "a deposit-address deposit in fUSD",
+    "NotQor",
+    mallory,
+    depositAddresses("depositFor", [{ ...t, token: CONTRACTS.stableToken, salt: toHex(randomBytes(32)) }], 0n),
+  );
+
+  // Terms the escrow refuses (the delivery time already passed): whatever was paid goes back, and no entry is made.
+  const late: EscrowTerms = {
+    ...t,
+    orderRef: randomRef(),
+    amount: 20_000n,
+    deliverBy: (await chainTime()) - 60n,
+    salt: toHex(randomBytes(32)),
+  };
+  await refused(
+    "a deposit whose promised delivery time has already passed",
+    "BadTerms",
+    mallory,
+    depositAddresses("depositFor", [late], late.amount * WEI_PER_UQOR),
+  );
+  const lateAt = escrowDepositAddress(late);
+  const latePaid = await bankSend(bob, lateAt, late.amount, "mzk:test:deposit-address-late");
+  const bobBeforeLate = await balanceWei(bob.evm);
+  await lands(
+    "mallory opens an address bob paid for terms the escrow refuses",
+    mallory,
+    depositAddresses("open", [late]),
+  );
+  {
+    const back = (await balanceWei(bob.evm)) - bobBeforeLate;
+    const e = await escrowEntry(escrowIdOf(late));
+    record({
+      name: "the escrow made no entry, and every uqor went back to bob",
+      ok: statusOf(e.status) === "none" && back === late.amount * WEI_PER_UQOR && (await balanceWei(lateAt)) === 0n,
+      outcome: `entry ${statusOf(e.status)}, bob +${back / WEI_PER_UQOR} uqor (paid in ${latePaid.txHash}), address balance ${await balanceWei(lateAt)}`,
+    });
+  }
+
+  // Not delivered by the promised time: the seller can no longer record it, and anyone sends it all back to bob.
+  await untilAfter(t.deliverBy, "the order's promised delivery time");
+  const lateDelivery = await signAction(
+    aria,
+    CONTRACTS.shopEscrow,
+    shopEscrowAbi as never,
+    Action.escrowDeliver(id, keccak256(toBytes("mzk:live:late"))),
+  );
+  await refusedOnChain(
+    "aria records the delivery after the promised time",
+    "TooLate",
+    mallory,
+    shop("deliver", [id, aria.evm, keccak256(toBytes("mzk:live:late")), lateDelivery.deadline, lateDelivery.signature]),
+  );
+  const bobBeforeRefund = await balanceWei(bob.evm);
+  await lands("not delivered in time: mallory sends it all back to bob", mallory, shop("refundUndelivered", [id]));
+  {
+    const back = (await balanceWei(bob.evm)) - bobBeforeRefund;
+    const e = await escrowEntry(id);
+    record({
+      name: "bob got the whole 0.03 QOR back and the entry is closed",
+      ok: statusOf(e.status) === "refunded" && back === t.amount * WEI_PER_UQOR,
+      outcome: `${statusOf(e.status)}, bob +${back / WEI_PER_UQOR} uqor`,
+    });
+  }
+}
+
+// ---- recovery: contacts, an attempt, approvals, the 48-hour wait and the owner's veto ------------------------------
+{
+  const keyHash = keccak256(toBytes(`mzk:live:recovery-device:${hexOf(randomBytes(8))}`));
+  const id = recoveryAttemptId(aria.evm, keyHash);
+  const contacts = [bob.evm, carol.evm];
+  const setContacts = Action.recoverySetContacts(1, contacts, 2);
+  await refused(
+    "an attempt for aria before she has named any contacts",
+    "NoContacts",
+    mallory,
+    recovery("open", [aria.evm, keyHash]),
+  );
+  const forged = await signAs(mallory, aria.evm, CONTRACTS.recoveryVault, recoveryVaultAbi, setContacts);
+  await refusedOnChain(
+    "mallory names aria's recovery contacts with her own key",
+    "BadSignature",
+    mallory,
+    recovery("setContacts", [aria.evm, 1, contacts, 2, forged.deadline, forged.signature]),
+  );
+  const expired = await signAs(aria, aria.evm, CONTRACTS.recoveryVault, recoveryVaultAbi, setContacts, {
+    deadline: (await chainTime()) - 1n,
+  });
+  await refusedOnChain(
+    "aria's own contact list, signed with a deadline that has passed",
+    "Expired",
+    mallory,
+    recovery("setContacts", [aria.evm, 1, contacts, 2, expired.deadline, expired.signature]),
+  );
+  const self = await signAction(
+    aria,
+    CONTRACTS.recoveryVault,
+    recoveryVaultAbi as never,
+    Action.recoverySetContacts(1, [aria.evm, bob.evm], 2),
+  );
+  await refused(
+    "aria naming herself as one of her own contacts",
+    "BadSetup",
+    aria,
+    recovery("setContacts", [aria.evm, 1, [aria.evm, bob.evm], 2, self.deadline, self.signature]),
+  );
+  const good = await signAction(aria, CONTRACTS.recoveryVault, recoveryVaultAbi as never, setContacts);
+  await lands(
+    "aria names bob and carol, both needed, relayed by mallory",
+    mallory,
+    recovery("setContacts", [aria.evm, 1, contacts, 2, good.deadline, good.signature]),
+  );
+  await refused(
+    "that contact list replayed",
+    "BadSetup",
+    mallory,
+    recovery("setContacts", [aria.evm, 1, contacts, 2, good.deadline, good.signature]),
+  );
+  await lands(
+    "a new device opens a recovery attempt for aria, bound to its one-time key (needs no key: bob sends it)",
+    bob,
+    recovery("open", [aria.evm, keyHash]),
+  );
+  await refused("the same attempt opened again", "AttemptExists", mallory, recovery("open", [aria.evm, keyHash]));
+  const malloryOwn = await signAction(
+    mallory,
+    CONTRACTS.recoveryVault,
+    recoveryVaultAbi as never,
+    Action.recoveryApprove(id, keyHash),
+  );
+  await refusedOnChain(
+    "mallory, not a contact, approves the attempt with her own key",
+    "NotContact",
+    mallory,
+    recovery("approve", [id, mallory.evm, malloryOwn.deadline, malloryOwn.signature]),
+  );
+  const forgedApproval = await signAs(
+    mallory,
+    bob.evm,
+    CONTRACTS.recoveryVault,
+    recoveryVaultAbi,
+    Action.recoveryApprove(id, keyHash),
+  );
+  await refusedOnChain(
+    "mallory signs bob's approval with her own key",
+    "BadSignature",
+    mallory,
+    recovery("approve", [id, bob.evm, forgedApproval.deadline, forgedApproval.signature]),
+  );
+  const b = await signAction(
+    bob,
+    CONTRACTS.recoveryVault,
+    recoveryVaultAbi as never,
+    Action.recoveryApprove(id, keyHash),
+  );
+  await lands(
+    "bob approves after comparing the six words",
+    bob,
+    recovery("approve", [id, bob.evm, b.deadline, b.signature]),
+  );
+  const b2 = await signAction(
+    bob,
+    CONTRACTS.recoveryVault,
+    recoveryVaultAbi as never,
+    Action.recoveryApprove(id, keyHash),
+  );
+  await refused(
+    "bob approving the same attempt twice",
+    "AlreadyApproved",
+    bob,
+    recovery("approve", [id, bob.evm, b2.deadline, b2.signature]),
+  );
+  await refused("recording the release with one of two approvals", "WrongState", mallory, recovery("finalize", [id]));
+  const c = await signAction(
+    carol,
+    CONTRACTS.recoveryVault,
+    recoveryVaultAbi as never,
+    Action.recoveryApprove(id, keyHash),
+  );
+  await lands(
+    "carol approves, the second of two: the 48-hour wait starts (relayed by bob)",
+    bob,
+    recovery("approve", [id, carol.evm, c.deadline, c.signature]),
+  );
+  {
+    const a = await readAttempt(id);
+    record({
+      name: "the attempt waits 48 hours from the last approval, read on both nodes",
+      ok: a.status === "waiting" && a.approvals === 2 && a.releasesAt === a.waitFrom + 48n * 3600n,
+      outcome: `${a.status}, ${a.approvals} approvals, releases at ${a.releasesAt}`,
+    });
+  }
+  await refusedOnChain(
+    "recording the release before the 48 hours are up",
+    "NotYet",
+    mallory,
+    recovery("finalize", [id]),
+  );
+  const ownVeto = await signAction(
+    mallory,
+    CONTRACTS.recoveryVault,
+    recoveryVaultAbi as never,
+    Action.recoveryVeto(id),
+  );
+  await refused(
+    "mallory vetoes aria's attempt as herself",
+    "NotOwner",
+    mallory,
+    recovery("veto", [id, mallory.evm, ownVeto.deadline, ownVeto.signature]),
+  );
+  const forgedVeto = await signAs(
+    mallory,
+    aria.evm,
+    CONTRACTS.recoveryVault,
+    recoveryVaultAbi,
+    Action.recoveryVeto(id),
+  );
+  await refusedOnChain(
+    "mallory signs aria's veto with her own key",
+    "BadSignature",
+    mallory,
+    recovery("veto", [id, aria.evm, forgedVeto.deadline, forgedVeto.signature]),
+  );
+  const v = await signAction(aria, CONTRACTS.recoveryVault, recoveryVaultAbi as never, Action.recoveryVeto(id));
+  await lands(
+    "aria stops the attempt with one signed veto, relayed by mallory",
+    mallory,
+    recovery("veto", [id, aria.evm, v.deadline, v.signature]),
+  );
+  record({
+    name: "the attempt is vetoed, read on both nodes",
+    ok: (await readAttempt(id)).status === "vetoed",
+    outcome: (await readAttempt(id)).status,
+  });
+  await refused("recording the release of a vetoed attempt", "WrongState", mallory, recovery("finalize", [id]));
+  await refused(
+    "aria's veto replayed",
+    "WrongState",
+    mallory,
+    recovery("veto", [id, aria.evm, v.deadline, v.signature]),
+  );
+}
+
 for (const p of [aria, mallory, bob]) await closeWindow(p).catch(() => undefined);
 const failed = rows.filter((x) => !x.ok);
 const report = {
@@ -580,9 +1199,16 @@ const report = {
   ranAt: startedAt.toISOString(),
   network: NETWORK.chainId,
   evmChainId: NETWORK.evmChainId,
-  contracts: { registry: CONTRACTS.registry, vault: CONTRACTS.vault, anchorBook: CONTRACTS.anchorBook },
+  contracts: {
+    registry: CONTRACTS.registry,
+    vault: CONTRACTS.vault,
+    anchorBook: CONTRACTS.anchorBook,
+    shopEscrow: CONTRACTS.shopEscrow,
+    escrowAddresses: CONTRACTS.escrowAddresses,
+    recoveryVault: CONTRACTS.recoveryVault,
+  },
   runtimeCodeHash: CONTRACTS.runtimeCodeHash,
-  accounts: { aria: aria.address, bob: bob.address, mallory: mallory.address },
+  accounts: { aria: aria.address, bob: bob.address, mallory: mallory.address, carol: carol.address },
   passed: rows.length - failed.length,
   total: rows.length,
   attacks: rows.filter((r) => r.outcome.startsWith("refused") || r.outcome.startsWith("reverted")).length,

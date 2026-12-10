@@ -382,7 +382,10 @@ export function MessageSheet({
                 onClick={() => input.current?.click()}
               >
                 <Icon name="upload" size={18} />
-                <span>Drop or tap to add files · up to {fmtBytes(maxBytes)} each</span>
+                <span>
+                  Drop or tap to add files ·{" "}
+                  <span style={{ whiteSpace: "nowrap" }}>up to {fmtBytes(maxBytes)} each</span>
+                </span>
               </button>
               <input
                 ref={input}

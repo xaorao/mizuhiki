@@ -1,7 +1,9 @@
 # Audit notes: the post-quantum design of our contracts
 
-Mizuhiki's three contracts (`contracts/src`, deployed on `qorechain-diana`; addresses in the [README](../README.md#contracts-on-qorechain-testnet))
-take authority from an account's ML-DSA-87 signature, never from the EVM sender. This page maps every call to
+Mizuhiki's six contracts (`contracts/src`, deployed on `qorechain-diana`; addresses in the [README](../README.md#contracts-on-qorechain-testnet))
+take authority from an account's ML-DSA-87 signature, never from the EVM sender; the one with no signed calls,
+EscrowDepositAddresses, can only move what reached a one-time address into the escrow entry its terms fix, or back to the
+buyer. This page maps every call to
 QoreChain's PQC precompiles to what it protects and the tests that cover it, as the fest FAQ asks. The full review,
 with every finding of four independent review rounds, Slither, mutation testing and the QoreChain Dashboard auditor,
 is in [SECURITY_REVIEW.md](../SECURITY_REVIEW.md). Every algorithm the code uses, with the file and line, is in the
@@ -20,18 +22,22 @@ cryptography bill of materials ([docs/cbom](cbom/README.md): a CycloneDX 1.6 CBO
 `_authorise` is called by every function that acts for an account: in
 [MizuhikiRegistry](../contracts/src/MizuhikiRegistry.sol) (claim, release, primary name, card, register, create room,
 rotate room, set role, transfer room, close room, publish), [CapsuleVault](../contracts/src/CapsuleVault.sol) (create,
-guardians, check-in, reject, release now, cancel, request) and [AnchorBook](../contracts/src/AnchorBook.sol) (anchor).
-Only `commit` (a name reservation that names its owner inside a hash) and `finalize` (which releases on time alone and
-pays no one) need no signature.
+guardians, check-in, reject, release now, cancel, request), [AnchorBook](../contracts/src/AnchorBook.sol) (anchor),
+[ShopEscrow](../contracts/src/ShopEscrow.sol) (deliver, refund) and [RecoveryVault](../contracts/src/RecoveryVault.sol)
+(set contacts, approve, veto). Calls that need no signature can only do what the stored state already fixes: `commit` (a
+name reservation that names its owner inside a hash), CapsuleVault's and RecoveryVault's `finalize` (on time alone,
+paying no one), ShopEscrow's `deposit` (the payer's own coins), `release`, `refundUndelivered` and `claimRefund` (paid
+only to the seller or the buyer's refund address the entry names; a guaranteed refund needs the buyer's secret), and
+RecoveryVault's `open` (an attempt the contacts must still approve and the owner can veto).
 
 ## How it is tested
 
-- 166 Foundry tests and 10 invariants (`pnpm test:contracts`), all also run with real ML-DSA-87 keys and signatures made
+- 407 Foundry tests, 22 of them invariants (`pnpm test:contracts`); the other 385 also run with real ML-DSA-87 keys and signatures made
   by QoreSign through `vm.ffi` (`pnpm test:contracts:realsig`), and a deep profile at 20,000 fuzz runs.
 - Mutation testing: every mutant that was not equivalent is caught; the score and each class of survivor are in
   SECURITY_REVIEW.md.
 - On chain: `pnpm --filter @mizuhiki/testnet contracts:live` attacks the deployed contracts with real keys against the
-  real precompiles (43 checks, 27 attacks refused, 9 as real transactions), and `pnpm verify` checks the deployed code
+  real precompiles (102 checks across all six contracts, 61 attacks refused, 24 as real transactions), and `pnpm verify` checks the deployed code
   byte for byte against this source on both QoreChain nodes.
 
 ## The Dashboard auditor (QCAI)

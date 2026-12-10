@@ -216,12 +216,36 @@ export function displayUrl(u: URL): string {
 }
 
 /** A readable button title from a URL: "www.youtube.com" becomes "Youtube", "bücher.example" becomes "Bücher". */
+/** Sites whose names are not just a capital first letter (QA round 2: "Github"). */
+const BRAND_NAMES: Record<string, string> = {
+  github: "GitHub",
+  gitlab: "GitLab",
+  youtube: "YouTube",
+  linkedin: "LinkedIn",
+  tiktok: "TikTok",
+  soundcloud: "SoundCloud",
+  paypal: "PayPal",
+  deviantart: "DeviantArt",
+  artstation: "ArtStation",
+  wordpress: "WordPress",
+  substack: "Substack",
+  x: "X",
+  "ko-fi": "Ko-fi",
+  bandcamp: "Bandcamp",
+  onlyfans: "OnlyFans",
+  dribbble: "Dribbble",
+  behance: "Behance",
+  qorechain: "QoreChain",
+};
+
 export function titleFromUrl(u: URL): string {
   if (u.protocol === "mailto:") return "Email me";
   const host = displayHost(u).replace(/^www\./, "");
   const label = host.split(".")[0] || host;
   // A label that would not decode stays in its ASCII form; capitalising it would print "Xn--…".
   if (/^xn--/i.test(label)) return host;
+  const brand = BRAND_NAMES[label.toLowerCase()];
+  if (brand) return brand;
   const first = firstGrapheme(label);
   return first.toLocaleUpperCase() + label.slice(first.length);
 }

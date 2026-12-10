@@ -16,6 +16,13 @@ describe("titleFromUrl: the button title made from a pasted link", () => {
     expect(title("https://日本語.example/パス?q=<b>x</b>")).toBe("日本語");
   });
 
+  it("known sites keep their own spelling", () => {
+    expect(title("https://github.com/aria")).toBe("GitHub");
+    expect(title("youtube.com/@aria")).toBe("YouTube");
+    expect(title("https://www.linkedin.com/in/aria")).toBe("LinkedIn");
+    expect(title("https://ko-fi.com/aria")).toBe("Ko-fi");
+  });
+
   it("other scripts and an accented label read as typed", () => {
     expect(title("https://bücher.example")).toBe("Bücher");
     expect(title("пример.рф")).toBe("Пример");
@@ -23,7 +30,7 @@ describe("titleFromUrl: the button title made from a pasted link", () => {
   });
 
   it("plain hosts keep the old behaviour", () => {
-    expect(title("https://www.youtube.com/@x")).toBe("Youtube");
+    expect(title("https://www.youtube.com/@x")).toBe("YouTube");
     expect(title("example.com")).toBe("Example");
   });
 });

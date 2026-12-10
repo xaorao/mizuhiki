@@ -83,6 +83,22 @@
   display: grid;
   gap: 8px;
 }
+.list > li > .earlier {
+  flex-basis: 100%;
+}
+.earlier {
+  display: grid;
+  gap: 8px;
+}
+.earlier textarea {
+  font: inherit;
+  font-size: 15px;
+  padding: 10px 12px;
+  border: var(--line) solid var(--ink);
+  border-radius: var(--r-md);
+  background: var(--white);
+  resize: vertical;
+}
 .reader > :first-child,
 .reader > .link {
   justify-self: start;
@@ -121,6 +137,7 @@
     flex: 1;
   }
   .list > li > .opened,
+  .list > li > .earlier,
   .list > li > p {
     flex-basis: auto;
   }

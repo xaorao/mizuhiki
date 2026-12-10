@@ -16,7 +16,14 @@ export interface Availability {
   owner?: string;
 }
 
-export async function nameAvailability(raw: string): Promise<Availability> {
+/**
+ * With `onSuggestions`, a taken name is answered as soon as QoreChain says so, and the free suggestions (which take a
+ * few more reads) arrive through the callback; without it, they come with the answer.
+ */
+export async function nameAvailability(
+  raw: string,
+  onSuggestions?: (suggestions: string[]) => void,
+): Promise<Availability> {
   const name = normalizeNameInput(raw);
   const problem = nameProblem(name);
   if (problem)
@@ -28,13 +35,14 @@ export async function nameAvailability(raw: string): Promise<Availability> {
     };
   const { owner } = await resolveOnChain(name);
   if (!owner) return { name, available: true, message: "It's available" };
-  return {
-    name,
-    available: false,
-    message: "That's taken.",
-    owner: parseAddress(owner).bech32,
-    suggestions: await freeSuggestions(name),
-  };
+  const taken = { name, available: false, message: "That's taken.", owner: parseAddress(owner).bech32 };
+  if (onSuggestions) {
+    void freeSuggestions(name)
+      .then(onSuggestions)
+      .catch(() => undefined);
+    return taken;
+  }
+  return { ...taken, suggestions: await freeSuggestions(name) };
 }
 
 /** Up to three suggestions that QoreChain shows nobody holds: taken ones are skipped for the next in line. */

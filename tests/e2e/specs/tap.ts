@@ -105,3 +105,28 @@ export async function smallTargets(page: Page, min = TAP): Promise<SmallTarget[]
 
 /** The targets as one line each, for a failure message. */
 export const describeTargets = (t: SmallTarget[]) => t.map((x) => `${x.tag} ${x.width}x${x.height} "${x.name}"`);
+
+/**
+ * Elements that run past the right edge of the screen. A page can clip its own overflow (overflow-x: clip), so the
+ * document's width stays the screen's and nothing scrolls sideways, while cards and buttons are still cut off: this
+ * looks at every visible element instead (QA round 2 found the shop's pages cut off this way).
+ */
+export async function pastRightEdge(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const out: string[] = [];
+    const w = document.documentElement.clientWidth;
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>("body *"))) {
+      const b = el.getBoundingClientRect();
+      if (b.width === 0 || b.height === 0) continue;
+      const cs = getComputedStyle(el);
+      if (cs.visibility === "hidden" || cs.position === "fixed") continue;
+      // Decorations meant to bleed (aria-hidden art) are not content.
+      if (el.closest("[aria-hidden='true']")) continue;
+      // A marquee scrolls past the edge on purpose, inside its own clipped strip.
+      if (el.closest("[data-marquee]")) continue;
+      if (b.right > w + 1)
+        out.push(`${el.tagName.toLowerCase()}.${el.className.split(" ")[0] ?? ""} ends at ${Math.round(b.right)}`);
+    }
+    return out.slice(0, 10);
+  });
+}

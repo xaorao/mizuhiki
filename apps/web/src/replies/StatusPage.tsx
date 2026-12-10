@@ -6,7 +6,7 @@
  * while the owner allows it) and the owner's replies, and looks again every few seconds while it is open.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Chip, Icon, Musubi, Skeleton, StatusChip, Wordmark } from "@mizuhiki/ui";
+import { ButtonLink, Chip, Icon, Musubi, Skeleton, StatusChip, Wordmark } from "@mizuhiki/ui";
 import { isNodesDisagree, isUnreachable } from "@mizuhiki/chain";
 import { ApiFailure } from "@/lib/api";
 import { failureText } from "@/lib/failure";
@@ -156,8 +156,11 @@ export function StatusPage({ id }: { id: string }) {
         ) : load.s === "error" ? (
           <div className={[s.paper, s.center].join(" ")} role="alert">
             <Musubi face="worried" size={110} />
-            <h1>{load.title}</h1>
+            <h1 className={s.errTitle}>{load.title}</h1>
             <p className={s.muted}>{load.detail}</p>
+            <ButtonLink href="/" variant="ghost">
+              What is Mizuhiki?
+            </ButtonLink>
           </div>
         ) : (
           <StatusView load={load} />
@@ -175,7 +178,10 @@ function StatusView({ load }: { load: Extract<Load, { s: "ok" }> }) {
     ? { on: false, title: "Opened: not shown", detail: `${Who} keeps this private. Replies still arrive here.` }
     : status.opened
       ? { on: true, title: "Opened", detail: `${Who} opened it${status.openedAt ? ` ${when(status.openedAt)}` : ""}.` }
-      : { on: false, title: "Not opened yet", detail: `You will see it here once ${who} opens it.` };
+      : status.replies.length > 0
+        ? // A reply shows it was read, even when it was opened while "opened" was not being shared.
+          { on: true, title: "Replied", detail: `${Who} read it and replied below.` }
+        : { on: false, title: "Not opened yet", detail: `You will see it here once ${who} opens it.` };
   return (
     <>
       <div className={s.paper}>

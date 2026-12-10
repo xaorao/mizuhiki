@@ -1445,6 +1445,9 @@ export async function lookupPerson(input: string): Promise<{ address: string; na
   if (!/^[a-z0-9._-]{3,30}$/.test(name)) return null;
   // Read from MizuhikiRegistry on QoreChain, never from our server's word for it (THREAT_MODEL A1).
   const owner = await ownerOfName(name);
+  // QoreChain just said this address owns the name: show it by that name at once, rather than by its address until
+  // the server's suggestion is checked again (QA round 2).
+  if (owner) nameCache.set(owner, { at: Date.now(), p: Promise.resolve(name) });
   return owner ? { address: owner, name } : null;
 }
 

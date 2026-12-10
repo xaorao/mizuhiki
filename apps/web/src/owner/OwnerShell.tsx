@@ -109,7 +109,7 @@ function Frame({ children }: { children: ReactNode }) {
         <div className={s.list}>
           {groups.map((g, i) => (
             <div key={i} className={s.group}>
-              {g.title ? <h4>{g.title}</h4> : null}
+              {g.title ? <p className={s.groupTitle}>{g.title}</p> : null}
               {g.items.map((it) => (
                 <Link
                   key={it.href}
@@ -184,7 +184,7 @@ function Frame({ children }: { children: ReactNode }) {
         <nav className={s.moreNav} aria-label="All sections">
           {groups.map((g, i) => (
             <div key={i}>
-              {g.title ? <h4>{g.title}</h4> : null}
+              {g.title ? <p className={s.groupTitle}>{g.title}</p> : null}
               {g.items.map((it) => (
                 <Link
                   key={it.href}

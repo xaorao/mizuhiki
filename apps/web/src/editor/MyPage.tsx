@@ -91,8 +91,14 @@ export function MyPage() {
         toast.show("Link copied");
       }
       o.edit((x) => markChecklist(x, "share", "done"));
-    } catch {
-      // the person closed the share sheet; nothing to do
+    } catch (e) {
+      // Closing the share sheet is not a failure. A clipboard the browser refuses is: say so and show the link, so it
+      // can still be copied by hand (QA round 2).
+      if ((e as Error).name === "AbortError") return;
+      toast.show(`This browser would not copy the link. Your page is at ${url.replace(/^https?:\/\//, "")}`, {
+        tone: "error",
+        ms: 9000,
+      });
     }
   }, [d, o, toast]);
 
@@ -177,16 +183,9 @@ export function MyPage() {
 
   const checklist = checklistState(d, o.stats);
   const items = o.stats?.items ?? {};
-  const sealedCount = Object.entries(items)
-    .filter(([k]) => k !== "form")
-    .reduce((n, [, v]) => n + v.count, 0);
-  const sealedLine = kindsLine(
-    Object.fromEntries(
-      Object.entries(items)
-        .filter(([k]) => k !== "form")
-        .map(([k, v]) => [k, v.count]),
-    ),
-  );
+  // Every sealed item received, form answers included: the same count, under the same label, as Insights (QA round 2).
+  const sealedCount = Object.values(items).reduce((n, v) => n + v.count, 0);
+  const sealedLine = kindsLine(Object.fromEntries(Object.entries(items).map(([k, v]) => [k, v.count])));
   const views = o.stats?.views ?? { week: 0, previousWeek: 0 };
   const change =
     views.previousWeek > 0 ? Math.round(((views.week - views.previousWeek) / views.previousWeek) * 100) : null;
@@ -354,8 +353,16 @@ export function MyPage() {
                   open={openId === b.id}
                   onOpen={(v) => setOpenId(v ? b.id : null)}
                   onChange={(patch, coalesce) => {
-                    o.edit((x) => updateBlock(x, b.id, patch), coalesce ? { coalesce } : undefined);
-                    if (patch.on !== undefined) mm.react(patch.on ? "wink" : "normal", 900);
+                    // A new block starts switched off because it is not set up yet; the edit that finishes its setup
+                    // switches it on, so it does not stay silently missing from the page (QA round 2).
+                    const finished =
+                      patch.on === undefined &&
+                      !b.on &&
+                      !!blockProblem(b) &&
+                      !blockProblem({ ...b, ...patch } as typeof b);
+                    const p2 = finished ? { ...patch, on: true } : patch;
+                    o.edit((x) => updateBlock(x, b.id, p2), coalesce ? { coalesce } : undefined);
+                    if (p2.on !== undefined) mm.react(p2.on ? "wink" : "normal", 900);
                   }}
                   onMove={(to) => o.edit((x) => moveBlock(x, b.id, to))}
                   onArchive={() => {
@@ -464,7 +471,7 @@ export function MyPage() {
           <PageView manifest={d.manifest} compact pending={d.pending.map((p) => ({ key: p.key, title: p.title }))} />
         </PhoneFrame>
         <span className={s.previewMm}>
-          <Musubi face={mm.face} hopKey={mm.hopKey} size={104} bob />
+          <Musubi face={mm.face} hopKey={mm.hopKey} size={72} bob />
         </span>
       </aside>
 

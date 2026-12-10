@@ -323,7 +323,9 @@ function ClaimSheet({
     let live = true;
     setCheck({ loading: true });
     const t = setTimeout(() => {
-      nameAvailability(name).then(
+      nameAvailability(name, (suggestions) => {
+        if (live) setCheck((c) => (c.result?.name === name ? { ...c, result: { ...c.result, suggestions } } : c));
+      }).then(
         (result) => live && setCheck({ loading: false, result }),
         (e: unknown) =>
           live && setCheck({ loading: false, error: failureText(e, "Could not check that name right now.") }),

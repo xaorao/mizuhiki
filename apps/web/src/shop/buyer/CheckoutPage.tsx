@@ -83,7 +83,7 @@ export function CheckoutPage({ name, seller }: { name: string; seller: { display
         : priced && !priced.ok
           ? priced.problem
           : !seal
-            ? "Choose who it is sealed to."
+            ? "Choose who it is sealed to above. Sealing it to your Mizuhiki account needs it unlocked first."
             : null;
 
   const obtain = async (): Promise<OrderView> => {

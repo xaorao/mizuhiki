@@ -221,3 +221,8 @@
     animation: none;
   }
 }
+
+/* The same message as an invoice link with nothing behind it, at the same size. */
+.paper h1.errTitle {
+  font-size: 26px;
+}

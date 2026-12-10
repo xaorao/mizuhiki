@@ -62,7 +62,7 @@ sender's message is on top, scroll until you find yours; do not open theirs.
 
 **Do:** Window A, open `/onchain`. Wait for the first **Verified in your browser**. Scroll to **Our contracts**, then to
 **A stolen classical key cannot act**.
-**Say:** "Nothing on this page comes from our servers. My browser reads our three contracts from both QoreChain nodes
+**Say:** "Nothing on this page comes from our servers. My browser reads our six contracts from both QoreChain nodes
 and compares their code with this repository's build. Every change on them needs the account's ML-DSA-87 signature,
 which the contract checks itself. Below: the Q-Day Drill, a thief holding only the classical key, refused every time."
 **You see:** `Proof on QoreChain`, `Verified in your browser`, `Our contracts`, `A stolen classical key cannot act`

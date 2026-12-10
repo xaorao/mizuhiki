@@ -9,7 +9,7 @@ import { api } from "@/lib/api";
 import { HashDrop, type Hashed } from "./HashDrop";
 import { ProveSheet } from "./ProveSheet";
 import { certificatePath, readLabels, type ProofLabel } from "./proof";
-import type { AnchorRecord } from "@mizuhiki/chain";
+import { ANCHOR_KINDS, type AnchorRecord } from "@mizuhiki/chain";
 import { fmtBytes } from "@/public/MessageSheet";
 import s from "./proof.module.css";
 import { failureText } from "@/lib/failure";
@@ -43,7 +43,9 @@ export function MyProofs() {
         api.get<{ proofs: ProofRow[] }>(`/proofs?by=${account.owner.address}`),
         readLabels(account, t),
       ]);
-      setRows(r.proofs);
+      // Only the account's own document anchors: other kinds on the same book (made by tools and tests) are not
+      // documents this page can label, and listing them as "Unlabelled document" confused owners (QA round 2).
+      setRows(r.proofs.filter((p) => (ANCHOR_KINDS as readonly string[]).includes(p.kind)));
       setLabels(l);
       setError(null);
       return r.proofs;

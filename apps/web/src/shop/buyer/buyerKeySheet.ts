@@ -125,8 +125,8 @@ export async function buildBuyerKeySheet(input: {
   (r
     ? [
         `1. On any device, open ${input.site}/open and sign in with QoreX as this address.`,
-        "2. Choose Use my 12 words and type them in order. What was sealed to you opens there; nothing is sent.",
-        "3. Making a new reader key later? Keep this sheet: older items stay sealed to these words.",
+        "2. When it asks for your reader key, type these words in order. What was sealed to you opens there.",
+        "3. Made a new reader key since? Keep this sheet: on an older item, choose Open with earlier words.",
       ]
     : [
         `1. On any device, open ${input.site}/library and choose Open with my 12 words.`,

@@ -30,7 +30,7 @@ import { TYPE_LABEL, openRow, purposeFor, type InboxRow, type Opened } from "./m
 import { AddReaderSheet } from "@/passes/AddReaderSheet";
 import { nameOf, readSummaries } from "@/rooms/engine";
 import type { Box, OpenState, SenderCheck } from "./useInbox";
-import { TYPE_TONE, amountLabel, shortAddr, when, whoLabel } from "./Inbox";
+import { TYPE_TONE, amountLabel, isStarterGrant, shortAddr, when, whoLabel } from "./Inbox";
 import { ComposeSheet, type ComposeMode } from "./ComposeSheet";
 import { AnonReplySheet, AnonThread } from "./AnonReply";
 import { fmtBytes } from "@/public/MessageSheet";
@@ -129,7 +129,11 @@ function SenderPanel({
       </div>
     );
   }
-  const name = row.sender.name ? `@${row.sender.name}` : shortAddr(row.sender.address);
+  const name = isStarterGrant(row)
+    ? "Mizuhiki, starter QOR"
+    : row.sender.name
+      ? `@${row.sender.name}`
+      : shortAddr(row.sender.address);
   if (check === "checking")
     return (
       <div className={s.who}>

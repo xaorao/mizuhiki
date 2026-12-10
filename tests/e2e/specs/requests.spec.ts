@@ -254,7 +254,7 @@ test("file requests: a request under another page's name is refused, an unknown 
   const { requests } = (await call<{ requests: { record: { body: { id: string } } }[] }>("/owner/file-requests", token))
     .body;
   await page.goto("/@mzk-e2e-editor/r/freq_doesnotexist1");
-  await expect(page.getByText(/does not exist|isn't available/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "@mzk-e2e-editor has nothing at this link." })).toBeVisible();
   if (requests[0]) {
     await page.goto(`/@mzk-e2e-editor/r/${requests[0].record.body.id}`);
     await expect(page.getByText("This request does not belong to @mzk-e2e-editor.")).toBeVisible();

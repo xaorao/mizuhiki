@@ -453,10 +453,11 @@
 .compare .cell > span {
   display: block;
 }
-.compare .cell > .chip {
+.compare .cell > .matchChip {
   margin-top: 4px;
 }
-.compare .sub {
+/* The column names repeat inside each cell only where the head row is hidden (a phone). */
+.compare .cell > .sub {
   display: none;
   color: var(--ink-muted);
   font-family: var(--font-round);
@@ -579,10 +580,10 @@
   .compare .cell > span {
     display: inline;
   }
-  .compare .cell > .chip {
+  .compare .cell > .matchChip {
     display: block;
   }
-  .compare .sub {
+  .compare .cell > .sub {
     display: inline;
     margin-right: 6px;
   }

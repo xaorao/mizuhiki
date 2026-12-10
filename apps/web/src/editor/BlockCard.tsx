@@ -42,8 +42,19 @@ export function BlockCard(p: BlockCardProps) {
         <button
           type="button"
           className={s.grip}
-          aria-label={`Drag to reorder ${b.title}`}
+          aria-label={`Move ${b.title}: drag, or use the up and down arrow keys`}
+          aria-keyshortcuts="ArrowUp ArrowDown"
           onPointerDown={p.onDragStart}
+          onKeyDown={(e) => {
+            // The keyboard way to reorder, on the same handle (QA round 2): one place up or down per key press.
+            if (e.key === "ArrowUp" && p.index > 0) {
+              e.preventDefault();
+              p.onMove(p.index - 1);
+            } else if (e.key === "ArrowDown" && p.index < p.count - 1) {
+              e.preventDefault();
+              p.onMove(p.index + 1);
+            }
+          }}
         >
           <Icon name="grip" />
         </button>

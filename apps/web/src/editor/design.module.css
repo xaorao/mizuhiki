@@ -271,3 +271,9 @@
   justify-content: flex-end;
   flex-wrap: wrap;
 }
+.colorErr {
+  grid-column: 1 / -1;
+  color: var(--danger, var(--cord));
+  font-size: 12px;
+  font-weight: 700;
+}

@@ -38,8 +38,15 @@ test("visitor: page verifies, info and share sheets, report, missing and unknown
   await page.getByRole("button", { name: "Send report" }).click();
   await expect(page.getByText("Thank you. We will look at this page.")).toBeVisible();
 
-  await page.goto("/@nobody-here-zz");
-  await expect(page.getByRole("heading", { name: "This page isn't available." })).toBeVisible();
+  const missing = await page.goto("/@nobody-here-zz");
+  expect(missing?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: "There is no page at @nobody-here-zz." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "See if @nobody-here-zz is free" })).toBeVisible();
+  // An item the page does not have: 404, pointing back to the page, never offering a taken name.
+  const noItem = await page.goto(`/@${NAME}/p/no-such-product`);
+  expect(noItem?.status()).toBe(404);
+  await expect(page.getByRole("heading", { name: `@${NAME} has nothing at this link.` })).toBeVisible();
+  await expect(page.getByRole("link", { name: `Go to @${NAME}` })).toBeVisible();
   await page.goto(`/@${NAME}/nothing/here`);
   await expect(page.getByText("That link has nothing behind it")).toBeVisible();
 });
@@ -155,7 +162,7 @@ test("visitor: a manifest changed on the server is refused; unpublished pages va
   await ensureOwner("e2e-editor", NAME);
   await fetch(`${API}/pages/unpublish`, { method: "POST", headers: { authorization: `Bearer ${token}` } });
   await page.goto(`/@${NAME}`);
-  await expect(page.getByRole("heading", { name: "This page isn't available." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `There is no page at @${NAME}.` })).toBeVisible();
   await ensureOwner("e2e-editor", NAME);
   await page.goto(`/@${NAME}`);
   await expect(page.getByText(/checked on QoreChain/)).toBeVisible();

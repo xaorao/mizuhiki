@@ -458,6 +458,25 @@ function Stepper({
   setNames: (fn: (n: Record<string, string | null>) => Record<string, string | null>) => void;
 }) {
   const [open, setOpen] = useState<number>(armed ? -1 : 0);
+  // What a step still needs, said when Next is pressed on it rather than only at Confirm (QA round 2).
+  const [stepErr, setStepErr] = useState<{ i: number; list: string[] } | null>(null);
+  const stepProblems = (i: number): string[] => {
+    if (armed) return [];
+    if (i === 0) {
+      const out: string[] = [];
+      if (!draft.label.trim()) out.push("Give the capsule a name its guardians and recipients will see.");
+      if (draft.recipients.length === 0) out.push("Choose at least one recipient.");
+      for (const r of draft.recipients)
+        if (!r.message.trim() && r.files.length === 0)
+          out.push(`Give ${r.name ? `@${r.name}` : "each recipient"} a message or a file.`);
+      return out;
+    }
+    if (i === 1 && draft.mode === "at-time") {
+      const t = releaseTimeProblem(draft.releaseAt);
+      return t ? [t] : [];
+    }
+    return [];
+  };
   const guardians = (row?.guardians ?? []).filter((g) => g.status !== "removed" && g.status !== "declined");
   const confirmed = guardians.filter((g) => g.status === "confirmed").map((g) => g.guardian);
   const whoDone =
@@ -544,9 +563,26 @@ function Stepper({
                   reload={reload}
                 />
               ) : null}
+              {stepErr?.i === i && stepErr.list.length > 0 ? (
+                <Oops title="Before the next step">
+                  <ul className={s.stepProblems}>
+                    {stepErr.list.map((x) => (
+                      <li key={x}>{x}</li>
+                    ))}
+                  </ul>
+                </Oops>
+              ) : null}
               {i < 3 ? (
                 <div className={p.actions}>
-                  <Button variant="cord" iconRight="arrow" onClick={() => go(i + 1)}>
+                  <Button
+                    variant="cord"
+                    iconRight="arrow"
+                    onClick={() => {
+                      const list = stepProblems(i);
+                      setStepErr({ i, list });
+                      if (list.length === 0) go(i + 1);
+                    }}
+                  >
                     Next
                   </Button>
                 </div>
@@ -1181,11 +1217,13 @@ function ConfirmPlan({
         QoreChain has no time lock of its own, so this is a wait guarded by people and the chain.
       </p>
       {problems.length ? (
-        <ul className={p.hint}>
-          {problems.map((x) => (
-            <li key={x}>{x}</li>
-          ))}
-        </ul>
+        <Oops title="Before it can be set">
+          <ul className={s.stepProblems}>
+            {problems.map((x) => (
+              <li key={x}>{x}</li>
+            ))}
+          </ul>
+        </Oops>
       ) : null}
       <div className={p.actions}>
         {!prior ? (

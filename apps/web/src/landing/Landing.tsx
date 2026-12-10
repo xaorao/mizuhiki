@@ -48,6 +48,7 @@ const NAV: [string, string][] = [
   ["#security", "Security"],
   ["#faq", "Questions"],
   ["/tour", "Tour"],
+  ["/judge", "Check it yourself"],
 ];
 
 const MARQUEE: [string, string][] = [
@@ -584,7 +585,7 @@ export function Landing() {
         </section>
 
         {/* 4. Marquee */}
-        <div className={s.marq} aria-label="Things people seal with Mizuhiki">
+        <div className={s.marq} aria-label="Things people seal with Mizuhiki" data-marquee>
           <ul className={s.track}>
             {[...MARQUEE, ...MARQUEE].map(([k, w], i) => (
               <li key={`${w}-${i}`} aria-hidden={i >= MARQUEE.length ? true : undefined}>

@@ -96,7 +96,7 @@ test("settings: names on chain, security behind re-auth, notifications, a defaul
   await page.getByRole("button", { name: "Unlock" }).click();
   const win = page.locator("#window");
   await expect(win.getByRole("heading", { name: "On-chain actions" })).toBeVisible({ timeout: 60_000 });
-  await expect(win.getByText(/^Today: \d+ of 100 actions$/)).toBeVisible({ timeout: 60_000 });
+  await expect(win.getByText(/^Today: \d+ of \d+ actions$/)).toBeVisible({ timeout: 60_000 });
   const used = Number(/Today: (\d+)/.exec((await win.getByText(/^Today:/).textContent()) ?? "")?.[1]);
   // a name claimed, moved twice and released: four signed actions at least (the name's reservation is counted in
   // the relay's separate budget for unsigned calls)

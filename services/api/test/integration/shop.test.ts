@@ -35,6 +35,7 @@ import {
   toHex,
   utf8,
   type Content,
+  type Discount,
   type OrderRequest,
   type ProductDef,
   type RecipientCard,
@@ -545,6 +546,69 @@ describe("shop: discounts, call slots and a commission", () => {
     expect(ok.total).toBe(QOR("0.01").toString());
   });
 
+  it("an order made free by a 100% code is delivered with no payment to read (QA round 2)", async () => {
+    const p = await publishProduct(
+      { slug: "free-presets" },
+      { v: 1, pages: [{ id: "pageone", title: "", blocks: [{ t: "text", text: "Free presets" }] }] },
+    );
+    await app.inject({
+      method: "PUT",
+      url: "/owner/discounts",
+      headers: await auth(seller),
+      payload: {
+        id: "discfree01",
+        code: "gift",
+        percent: 100,
+        amountOff: null,
+        token: null,
+        productIds: [],
+        maxUses: 5,
+        expiresAt: null,
+      },
+    });
+    const { discount } = (
+      await app.inject({
+        method: "POST",
+        url: "/discounts/check",
+        payload: { seller: seller.address, code: "GIFT", token: "QOR" },
+      })
+    ).json<{ discount: Discount }>();
+    const req = request([line(p)], { discountCode: "GIFT" });
+    const placed = (await app.inject({ method: "POST", url: "/orders", payload: { request: req } })).json<{
+      ref: string;
+      total: string;
+    }>();
+    expect(placed.total).toBe("0");
+    const o = (await app.inject({ url: `/orders/${placed.ref}` })).json<DeliverableOrder & { status: string }>();
+    expect(o.status).toBe("paid");
+    const { envelope, escrow } = await prepareDelivery({
+      order: o,
+      products: [p.def],
+      keys: new Map([[p.def.id, { key: p.key, content: p.def.content }]]),
+      discount,
+      cardOf,
+    });
+    expect(escrow).toEqual([]);
+    const h = await put(envelope);
+    const r = await app.inject({
+      method: "POST",
+      url: `/orders/${placed.ref}/deliver`,
+      headers: await auth(seller),
+      payload: { envelope: h },
+    });
+    expect(r.statusCode, r.body).toBe(200);
+    // Without the code the same order is not free, and is refused until paid.
+    await expect(
+      prepareDelivery({
+        order: o,
+        products: [p.def],
+        keys: new Map([[p.def.id, { key: p.key, content: p.def.content }]]),
+        discount: null,
+        cardOf,
+      }),
+    ).rejects.toThrow(DeliveryRefused);
+  }, 240_000);
+
   it("one call slot can be booked once", async () => {
     const p = await publishProduct(
       {
@@ -890,13 +954,22 @@ describe("shop: payments held by the escrow (ARCHITECTURE 8s, W7.4)", () => {
     });
     expect(escrow).toEqual([id]);
     const h = await put(envelope);
-    await app.inject({
-      method: "POST",
-      url: `/orders/${placed.ref}/deliver`,
-      headers: await auth(seller),
-      payload: { envelope: h },
-    });
+    const deliver = async () =>
+      app.inject({
+        method: "POST",
+        url: `/orders/${placed.ref}/deliver`,
+        headers: await auth(seller),
+        payload: { envelope: h },
+      });
+    // Not delivered while the contract still holds the payment without this delivery recorded (QA round 2).
+    const early = await deliver();
+    expect(early.json<{ error: { code: string } }>().error.code).toBe("ESCROW_NOT_RECORDED");
+    expect((await order(placed.ref)).status).toBe("paid");
     await recordEscrowDelivery(asOwner(seller), id, `0x${h}`);
+    const ok = await deliver();
+    expect(ok.statusCode, ok.body).toBe(200);
+    expect((await order(placed.ref)).status).toBe("delivered");
+    expect((await order(placed.ref)).escrow).toEqual([expect.objectContaining({ status: "delivered" })]);
     const delivered = await readEscrowEntry(id);
     expect(delivered.status).toBe("delivered");
     expect(delivered.deliveryHash).toBe(`0x${h}`);

@@ -1,27 +1,34 @@
 {
   "title": "Mizuhiki's contracts on QoreChain testnet, attacked with real keys",
-  "ranAt": "2026-11-30T06:08:41.863Z",
+  "ranAt": "2026-12-10T04:50:33.453Z",
   "network": "qorechain-diana",
   "evmChainId": 9800,
   "contracts": {
     "registry": "0xe5b4e1c95ff9b37aeb6bc33db72a009cd65ba000",
     "vault": "0x0f68158b5a1f2998c502e5aef3c9f8ea9fc89850",
-    "anchorBook": "0x993cd2b615810bd3cd879d2f4b589114ebb06fd0"
+    "anchorBook": "0x993cd2b615810bd3cd879d2f4b589114ebb06fd0",
+    "shopEscrow": "0x3d3045ab651025a40fc1b042669d582a6cc2f670",
+    "escrowAddresses": "0x2741d40e82e95604f11f3d612b2831f001923c8a",
+    "recoveryVault": "0x2072bbcc6feed42ce1c92a0d54769b6794eadb38"
   },
   "runtimeCodeHash": {
     "registry": "0x55c66d779b0bbcf8a81a4ebf60f428903386c5c5448f82aae787349342235da4",
     "vault": "0xc8d548dc0f25ba75c9a0fefa7eaadc395dc48ac0a378635f5f77c83480aa08d0",
-    "anchorBook": "0xaf3dacb429fdd246fd04c95953de8f1057e9ce1c58d176b97eb9c22f20b35206"
+    "anchorBook": "0xaf3dacb429fdd246fd04c95953de8f1057e9ce1c58d176b97eb9c22f20b35206",
+    "shopEscrow": "0x7da8fbbe0264c98950fbc40f4ca47d2fe11f6f6fa7fa4611974407adaef7ba61",
+    "escrowAddresses": "0x3d94c428bd53353ec0016b0de3e7c928f1bf80318bcf4f0ae88431a4a05c1cbd",
+    "recoveryVault": "0xfac116b541c10039fc9894953c6392b807882261778a8c9144220d32d6987371"
   },
   "accounts": {
-    "aria": "qor1kcxnrqhxfkrgekkslagvsfuwwlzly5yhmanu0t",
-    "bob": "qor1teayukvsdk7vhr23e2sgdxxqcgt0lage7rc0q9",
-    "mallory": "qor1qzj34ghqu4cnchy4yj6738tlkusffj79qux7lf"
+    "aria": "qor1wtdn2cnu7tydrxg2mf37plgc0fj4g0ufd8hlmz",
+    "bob": "qor14mvnrwp39rvjlcyk9jw5vmkk42ddvfce7vjafy",
+    "mallory": "qor16fy88gny2j4ayw63amvf7vunrmx2g0epnuphrw",
+    "carol": "qor1m808e3c95ge007nsx3zss0r79d2g3yxgrvcnsh"
   },
-  "passed": 43,
-  "total": 43,
-  "attacks": 27,
-  "onChainRefusals": 9,
+  "passed": 102,
+  "total": 102,
+  "attacks": 61,
+  "onChainRefusals": 24,
   "rows": [
     {
       "name": "the key-status precompile reports aria's ML-DSA-87 key, with proof of possession",
@@ -31,19 +38,19 @@
     {
       "name": "a classical key alone, with no window, cannot send",
       "ok": true,
-      "outcome": "failed to broadcast transaction: account qor1kcxnrqhxfkrgekkslagvsfuwwlzly5yhmanu0t has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed"
+      "outcome": "failed to broadcast transaction: account qor1wtdn2cnu7tydrxg2mf37plgc0fj4g0ufd8hlmz has no open EVM authorisation window; open one with MsgOpenEVMWindow, signed"
     },
     {
       "name": "a scoped window refuses any other target",
       "ok": true,
-      "outcome": "failed to broadcast transaction: the EVM authorisation window for qor1kcxnrqhxfkrgekkslagvsfuwwlzly5yhmanu0t does not admit this transaction: the window does no"
+      "outcome": "failed to broadcast transaction: the EVM authorisation window for qor1wtdn2cnu7tydrxg2mf37plgc0fj4g0ufd8hlmz does not admit this transaction: the window does no"
     },
     {
       "name": "reserve the name (commit)",
       "ok": true,
       "outcome": "landed, gas 46239",
-      "txHash": "0xd138fa5de2adbd5635da56bba017e9bdf52700dbb8022235926c4a55aec4d400",
-      "block": "11012622"
+      "txHash": "0xcc04395739c0ea12b3f92cbe94e45b67e83ce3f3ed1534d87c54f2ee254c9db1",
+      "block": "11603349"
     },
     {
       "name": "a claim before the reservation is two minutes old",
@@ -59,8 +66,8 @@
       "name": "mallory signs aria's name claim with her own key",
       "ok": true,
       "outcome": "reverted on chain: BadSignature",
-      "txHash": "0x72b27ecc11f5e8cff08adca096ea3f67de7ab0ee658d837eac781d7ca2b51e23",
-      "block": "11012710"
+      "txHash": "0xbc0d0b6828919f6c71920f0d421bf2bd51f9699a979207f59a38c7348875c35c",
+      "block": "11603433"
     },
     {
       "name": "aria's own key over the bare digest, without the signed prefix",
@@ -91,8 +98,8 @@
       "name": "aria's own signature after its deadline",
       "ok": true,
       "outcome": "reverted on chain: Expired",
-      "txHash": "0x5cb9e25367977fb76e4532cd8f0e3e6bcc57491b2150d68640f78c6d1c79bf62",
-      "block": "11012717"
+      "txHash": "0xc1108a1ff3d3791430237bfd651d5d8b2aa8d020ef32615c5938c0445048a43a",
+      "block": "11603441"
     },
     {
       "name": "aria's own signature with a deadline two hours ahead",
@@ -107,56 +114,56 @@
     {
       "name": "aria's name claim, relayed by mallory",
       "ok": true,
-      "outcome": "landed, gas 298917",
-      "txHash": "0x44a44b580683873e99e39b24ed5f52257b866282a9a3172f4d828d4aafe94651",
-      "block": "11012722"
+      "outcome": "landed, gas 298854",
+      "txHash": "0x00c78e847dddd5b05ffd45669467450106bf28f463ed28842d63093701cf5450",
+      "block": "11603445"
     },
     {
       "name": "the name is aria's, with aria's card",
       "ok": true,
-      "outcome": "@aria9ddf0a -> 0xB60d3182E64d868cdaD0ff50C8278E77c5f25097"
+      "outcome": "@ariabdbb9b -> 0x72dB35627cF2c8D1990ADA63E0fD187a65543F89"
     },
     {
       "name": "the same signed claim sent again",
       "ok": true,
       "outcome": "reverted on chain: NameTaken",
-      "txHash": "0x94037a64fc9d1762dbfb80567522cde4497c8fc3f4f0fc82e478a8be33dc72db",
-      "block": "11012724"
+      "txHash": "0x4c6410cf9e58343f23f85565d4bd7039acf75cadabd98d31044fbc23520d0a59",
+      "block": "11603447"
     },
     {
       "name": "aria changes her card",
       "ok": true,
-      "outcome": "landed, gas 208840",
-      "txHash": "0x25880fef7e214868d76418e746cbdbc871f2d74636ea5e405833249c1917dbee",
-      "block": "11012727"
+      "outcome": "landed, gas 208768",
+      "txHash": "0x14d1546c727ab50676ed86ecac13fa631e23d9379e1bd71fecabbd518dc88668",
+      "block": "11603451"
     },
     {
       "name": "that card change replayed",
       "ok": true,
       "outcome": "reverted on chain: BadSignature",
-      "txHash": "0xbaa26263c96a854da6cea3a7c3530a3d2fa9ace99c41380fdc40f5976f5be0e9",
-      "block": "11012729"
+      "txHash": "0x7b3f1f3d833d5e1c80ce8c65e01a91132ae695db368385a0f88240c470b2084f",
+      "block": "11603453"
     },
     {
       "name": "mallory cannot take a room id that starts with aria's address",
       "ok": true,
       "outcome": "reverted on chain: BadId",
-      "txHash": "0xbf823095f669b949399e38d047a2ad265a26f90118a51c63223e86ac64a891f1",
-      "block": "11012733"
+      "txHash": "0x25448f3d66a15c7f3d4d8fc56063d4c3830a3affea7aa272570215489a6ad918",
+      "block": "11603457"
     },
     {
       "name": "aria creates a room",
       "ok": true,
-      "outcome": "landed, gas 301708",
-      "txHash": "0x8fb52b0863fd3f807127961e8ad8c07b0e4da07fbbdbd6f591a4761ddd573ee8",
-      "block": "11012735"
+      "outcome": "landed, gas 301876",
+      "txHash": "0x685716e049d93eca6690825eae3c6dbb21b793143329d6b7e751c5f77883e80a",
+      "block": "11603459"
     },
     {
       "name": "mallory rotates aria's room with her own key",
       "ok": true,
       "outcome": "reverted on chain: BadSignature",
-      "txHash": "0x5636277dadccd871fe0892286b4d7ae15e2b7f11bd8728fb53d1a288f4c3c7f4",
-      "block": "11012738"
+      "txHash": "0x0bed32c007b7187633b0342edea274f128dcda36c0da82b7ffab66fed2aa5bff",
+      "block": "11603462"
     },
     {
       "name": "mallory rotates aria's room as herself",
@@ -177,29 +184,29 @@
       "name": "mallory cannot take aria's capsule id with her own signature",
       "ok": true,
       "outcome": "reverted on chain: BadId",
-      "txHash": "0x8ae962ada58785a9051a7f6d0acf013c778fe71b14c776c27d295795bb9e8643",
-      "block": "11012745"
+      "txHash": "0x7e2bf4567eb32081ea49b47d99563dbcb24460e3b1c6301f36b1fb0810acbd5c",
+      "block": "11603469"
     },
     {
       "name": "aria creates a capsule that opens an hour after a guardian asks",
       "ok": true,
-      "outcome": "landed, gas 369965",
-      "txHash": "0xf12ee25fe74f996a5f47bf563706603285208c97af7a1986aa7f3d2cc3e2d80e",
-      "block": "11012749"
+      "outcome": "landed, gas 369917",
+      "txHash": "0xc2179aadf711c87e8cf957c92d839ceb3e0f0f76924b25ed9f625a65342e862d",
+      "block": "11603472"
     },
     {
       "name": "mallory releases aria's capsule with her own key",
       "ok": true,
       "outcome": "reverted on chain: BadSignature",
-      "txHash": "0xbd9991b711698de0e8dc2aad45e5e71b23d739e103abade35d6a5eb8302c08fc",
-      "block": "11012752"
+      "txHash": "0x36602f7dc339113813219137a47493fdf7757232a2e37049447a89591c382ea5",
+      "block": "11603475"
     },
     {
       "name": "bob, the guardian, asks for the release",
       "ok": true,
-      "outcome": "landed, gas 275391",
-      "txHash": "0x0b84a8a1542a033497698db3b3fb6a4ed62d756d44e8da9be3158a333ed06838",
-      "block": "11012755"
+      "outcome": "landed, gas 275715",
+      "txHash": "0x2d9b793a84cbb4bf19f52377472deee922d8df0e458014f167c9e6a3e3b8e700",
+      "block": "11603478"
     },
     {
       "name": "finalising before the hour is up",
@@ -219,16 +226,16 @@
     {
       "name": "aria turns the request down",
       "ok": true,
-      "outcome": "landed, gas 209653",
-      "txHash": "0x5c1ba523cdd523f5dfc4cb3c2f01a5df694e2fb5319f4b257503e2b52357e8b3",
-      "block": "11012761"
+      "outcome": "landed, gas 209641",
+      "txHash": "0x017012aa695f66b9659546c1227c8ba0c921e3552c68fe0321fcd40249fd2c79",
+      "block": "11603484"
     },
     {
       "name": "aria cancels the capsule",
       "ok": true,
-      "outcome": "landed, gas 209154",
-      "txHash": "0x37f47c38182153804ab1c9d2fe4d926a68d1b02977b15119a7e27c01e92b34ce",
-      "block": "11012764"
+      "outcome": "landed, gas 209166",
+      "txHash": "0x3e0bfc2aa1022ef531a4fec166d065e7e8d1b14afb3881f30179e5d5545330f6",
+      "block": "11603487"
     },
     {
       "name": "nothing opens a cancelled capsule, not even its owner",
@@ -238,16 +245,16 @@
     {
       "name": "aria creates a capsule that opens at a time ninety seconds away",
       "ok": true,
-      "outcome": "landed, gas 352762",
-      "txHash": "0xbc595750572d7606dc26c7644edfe2b92db2b40c10d481bb9beb72930a403261",
-      "block": "11012768"
+      "outcome": "landed, gas 352702",
+      "txHash": "0xc51c9b9b40491ca72902bf698336b509f9c5c8b6c5138e14eb599ea81fc8cc6e",
+      "block": "11603491"
     },
     {
       "name": "finalise with too little gas left for the key check",
       "ok": true,
       "outcome": "reverted on chain: NeedsGas",
-      "txHash": "0x60965b489285b34f5faf030f6415262e5976ffcc7e81e4a0d5d93b9f2968c159",
-      "block": "11012829"
+      "txHash": "0x8c9aea1ee10658a8d2235d46c4d30eed60d38595b6ec8426be4db2be5a0dff3d",
+      "block": "11603550"
     },
     {
       "name": "a starved finalise recorded no outage",
@@ -258,8 +265,8 @@
       "name": "finalise with just enough gas releases it: the probe is not starved at the floor",
       "ok": true,
       "outcome": "success, gas used 90573, status 3",
-      "txHash": "0x98fedf058b8ee4232a29a0b8279dab7fdf7652ccfeb16cb05907115cc4940728",
-      "block": "11012831"
+      "txHash": "0xeb5cf87c45e74cdc6eac196de91ba435b85162ab0b3209ff04034d7e23060731",
+      "block": "11603552"
     },
     {
       "name": "mallory anchors a document in aria's name",
@@ -269,14 +276,365 @@
     {
       "name": "aria anchors a document",
       "ok": true,
-      "outcome": "landed, gas 310752",
-      "txHash": "0x31ae5943603e702388978d9839dbf902cfd46ab6db7d0102338a54f09efefd15",
-      "block": "11012835"
+      "outcome": "landed, gas 310596",
+      "txHash": "0x2c9a773a636e269fcd7289c616ba807a7e62357f485a4021bec88a9c31ccb091",
+      "block": "11603557"
     },
     {
       "name": "aria anchors the same document twice",
       "ok": true,
       "outcome": "refused: AlreadyAnchored"
+    },
+    {
+      "name": "the escrow names bob's order by the hash of all its terms, as the app computes it",
+      "ok": true,
+      "outcome": "id 0x7f587bf0302b1a24a25235bb92ec10c06bd77d94d2b868cbd53047d6b82b82fb"
+    },
+    {
+      "name": "a deposit claimed with no coins sent for it",
+      "ok": true,
+      "outcome": "refused: NotArrived"
+    },
+    {
+      "name": "bob pays 0.05 QOR into the escrow for aria's product, delivered by carol, refundable for six minutes",
+      "ok": true,
+      "outcome": "landed, gas 213235",
+      "txHash": "0xdd8719803a9aa763fe2d33ba3b459dda8d6bf54f4ed9bfc906f4919aac3a0979",
+      "block": "11603561"
+    },
+    {
+      "name": "the escrow holds bob's 0.05 QOR for aria, refundable only to bob",
+      "ok": true,
+      "outcome": "held, 50000 uqor, refund until 1796878993"
+    },
+    {
+      "name": "the same order paid into the escrow a second time",
+      "ok": true,
+      "outcome": "reverted on chain: EntryExists",
+      "txHash": "0x0b097b473e83e253b404e2c7ba3634ac5ac28e913dd58ad44b554967a5f7efdf",
+      "block": "11603563"
+    },
+    {
+      "name": "mallory claims bob's guaranteed refund with a guessed secret",
+      "ok": true,
+      "outcome": "reverted on chain: WrongSecret",
+      "txHash": "0xa0bcba17acaf59803cd90b44957eda2c85231b1e0967b906203bd191bc6cd816",
+      "block": "11603565"
+    },
+    {
+      "name": "paying aria before anything is delivered",
+      "ok": true,
+      "outcome": "refused: WrongState"
+    },
+    {
+      "name": "sending bob's money back as undelivered before the promised day",
+      "ok": true,
+      "outcome": "refused: NotYet"
+    },
+    {
+      "name": "mallory, neither seller nor named helper, records the delivery with her own key",
+      "ok": true,
+      "outcome": "reverted on chain: NotSellerOrDeliverer",
+      "txHash": "0x72928cc904ad3db7df55772f455eab1a44e385242e7f2ca0b26a898c29d8366b",
+      "block": "11603569"
+    },
+    {
+      "name": "mallory signs carol's delivery record with her own key",
+      "ok": true,
+      "outcome": "reverted on chain: BadSignature",
+      "txHash": "0xe43db1607303be2f89a804d35fb0b1457a92fefaf344485488c7af93b3aac32e",
+      "block": "11603572"
+    },
+    {
+      "name": "mallory gives back part of bob's payment as if she were the seller",
+      "ok": true,
+      "outcome": "refused: NotSeller"
+    },
+    {
+      "name": "mallory signs aria's seller refund with her own key",
+      "ok": true,
+      "outcome": "reverted on chain: BadSignature",
+      "txHash": "0x8ed43825c80673538089603e894864603afe0b923c266d98df33e81b0ceb2db7",
+      "block": "11603577"
+    },
+    {
+      "name": "aria gives bob back 0.01 QOR of it, relayed by mallory",
+      "ok": true,
+      "outcome": "landed, gas 272732",
+      "txHash": "0xd503d27c0e9425b565a2eeecbb0718b2dc067480cb71c7424139782a84d50876",
+      "block": "11603580"
+    },
+    {
+      "name": "the seller's refund went to bob, the order's refund address, and nowhere else",
+      "ok": true,
+      "outcome": "bob +10000 uqor"
+    },
+    {
+      "name": "carol, the helper the order names, records the delivery, relayed by bob",
+      "ok": true,
+      "outcome": "landed, gas 256640",
+      "txHash": "0x3e747f5d5a8463d6d94d28fb6ab7d5943782bd16fa0ae066976e281ed93432e5",
+      "block": "11603584"
+    },
+    {
+      "name": "a second delivery record, by the seller",
+      "ok": true,
+      "outcome": "refused: WrongState"
+    },
+    {
+      "name": "paying aria while bob's guaranteed refund window is still open",
+      "ok": true,
+      "outcome": "reverted on chain: NotYet",
+      "txHash": "0xeb0aa5285f3e5835768b927d24cc36001af9177265efe62836e0656f9a96c9c0",
+      "block": "11603587"
+    },
+    {
+      "name": "bob's real secret, after the guaranteed refund window",
+      "ok": true,
+      "outcome": "refused: WindowClosed"
+    },
+    {
+      "name": "anyone pays aria once delivered and the window is over: mallory sends it",
+      "ok": true,
+      "outcome": "landed, gas 60819",
+      "txHash": "0x6fab183b5269876314102a99eb3de327ea40cc6cea5ed285017572756a23e82b",
+      "block": "11603802"
+    },
+    {
+      "name": "aria received exactly what was left, and the entry is closed",
+      "ok": true,
+      "outcome": "released, aria +40000 uqor, refunded 10000 uqor"
+    },
+    {
+      "name": "bob's refund claimed after aria was paid",
+      "ok": true,
+      "outcome": "refused: WrongState"
+    },
+    {
+      "name": "the one-time deposit address computed in the app is the one the contract fixes for these terms",
+      "ok": true,
+      "outcome": "0xDA86710c88dBae08D30723C622bbA2c3AF3a87bB"
+    },
+    {
+      "name": "bob pays 0.03 QOR to the order's deposit address with a plain bank send",
+      "ok": true,
+      "outcome": "landed, native transaction 8A64BDC0BF5AD1975766EC08F35B81D8B631A8A057670F7EA1BA77BDEAFDBF7F"
+    },
+    {
+      "name": "mallory changes the seller and refund address in bob's terms to her own",
+      "ok": true,
+      "outcome": "refused: the changed terms fix another address, 0x8d35D62d19F330C299C616BbB6995C921e7f4A73, which holds nothing"
+    },
+    {
+      "name": "mallory opens bob's address: anyone may, the coins can only go into bob's order",
+      "ok": true,
+      "outcome": "landed, gas 331842",
+      "txHash": "0xf98f7efe9f2259beaf4c967a7ca38a072114137da16b2144874d183b724d2adf",
+      "block": "11603810"
+    },
+    {
+      "name": "the escrow holds bob's order and nothing is left at the address",
+      "ok": true,
+      "outcome": "held, 30000 uqor, address balance 0"
+    },
+    {
+      "name": "sending bob's order back as undelivered before its promised time",
+      "ok": true,
+      "outcome": "reverted on chain: NotYet",
+      "txHash": "0x5e0cfb41396b0c41fc22435e8d8205b29b4d124a2791863d636771b3d157b7c0",
+      "block": "11603813"
+    },
+    {
+      "name": "a second payment to the opened address, opened again by mallory",
+      "ok": true,
+      "outcome": "landed, gas 47938",
+      "txHash": "0xf4fcb2abaaaae9c39b9906414eca9865bb9646e875498dc5d0a19e77a9fa4eac",
+      "block": "11603819"
+    },
+    {
+      "name": "that second payment went back to bob, not into the order or to the opener",
+      "ok": true,
+      "outcome": "bob +5000 uqor (sent in 6148AE671F912A09928927500CB1B83B4A14A33C9719667254E2C439F8DB1B4D)"
+    },
+    {
+      "name": "a deposit sent with one uqor less than the terms say",
+      "ok": true,
+      "outcome": "reverted on chain: WrongValue",
+      "txHash": "0x1dffad2c432b105b341f97a855e5a1d8d48bb7054543c03cabe7758f16fc3d33",
+      "block": "11603821"
+    },
+    {
+      "name": "a deposit-address deposit in fUSD",
+      "ok": true,
+      "outcome": "refused: NotQor"
+    },
+    {
+      "name": "a deposit whose promised delivery time has already passed",
+      "ok": true,
+      "outcome": "refused: BadTerms"
+    },
+    {
+      "name": "mallory opens an address bob paid for terms the escrow refuses",
+      "ok": true,
+      "outcome": "landed, gas 245798",
+      "txHash": "0xb85a83ee3f844a162b920aa4fad64357d9e5869295982413e26c4177914a3899",
+      "block": "11603828"
+    },
+    {
+      "name": "the escrow made no entry, and every uqor went back to bob",
+      "ok": true,
+      "outcome": "entry none, bob +20000 uqor (paid in E409C9FA868AA0C9B5D8F0AA7F085B0BCDA19F1AF768DCBF2624244A6464184F), address balance 0"
+    },
+    {
+      "name": "aria records the delivery after the promised time",
+      "ok": true,
+      "outcome": "reverted on chain: TooLate",
+      "txHash": "0xe954c0983e41d6fc3e1e3c151c863da92120776106ceebeee12ddda1dca932ab",
+      "block": "11603966"
+    },
+    {
+      "name": "not delivered in time: mallory sends it all back to bob",
+      "ok": true,
+      "outcome": "landed, gas 80273",
+      "txHash": "0x2318ed12485a6fd9602f15bb580f1c347b24429f98dbc63f23a7f2e5342c4046",
+      "block": "11603969"
+    },
+    {
+      "name": "bob got the whole 0.03 QOR back and the entry is closed",
+      "ok": true,
+      "outcome": "refunded, bob +30000 uqor"
+    },
+    {
+      "name": "an attempt for aria before she has named any contacts",
+      "ok": true,
+      "outcome": "refused: NoContacts"
+    },
+    {
+      "name": "mallory names aria's recovery contacts with her own key",
+      "ok": true,
+      "outcome": "reverted on chain: BadSignature",
+      "txHash": "0xa6ec8b7066b7eb6ae925888cb5297fd16827efb0a345327f70f01a253418b7cc",
+      "block": "11603973"
+    },
+    {
+      "name": "aria's own contact list, signed with a deadline that has passed",
+      "ok": true,
+      "outcome": "reverted on chain: Expired",
+      "txHash": "0x4c3dec6c61585432b2c1ae2b40794ed960bb3ac2891feab93877590029177424",
+      "block": "11603977"
+    },
+    {
+      "name": "aria naming herself as one of her own contacts",
+      "ok": true,
+      "outcome": "refused: BadSetup"
+    },
+    {
+      "name": "aria names bob and carol, both needed, relayed by mallory",
+      "ok": true,
+      "outcome": "landed, gas 360077",
+      "txHash": "0x8a56c5e3635d3c9911eee9db57a548917270be1584e294ac07d88b28e3044218",
+      "block": "11603982"
+    },
+    {
+      "name": "that contact list replayed",
+      "ok": true,
+      "outcome": "refused: BadSetup"
+    },
+    {
+      "name": "a new device opens a recovery attempt for aria, bound to its one-time key (needs no key: bob sends it)",
+      "ok": true,
+      "outcome": "landed, gas 95243",
+      "txHash": "0x52d813aef7430dc79d89e892a4a7e04603dd603644eec2aed880d200651a4bf5",
+      "block": "11603984"
+    },
+    {
+      "name": "the same attempt opened again",
+      "ok": true,
+      "outcome": "refused: AttemptExists"
+    },
+    {
+      "name": "mallory, not a contact, approves the attempt with her own key",
+      "ok": true,
+      "outcome": "reverted on chain: NotContact",
+      "txHash": "0x90563fa0f03a14e8173a8c04b3937c9e3669d765a7ad537a5aac64a14f02006d",
+      "block": "11603987"
+    },
+    {
+      "name": "mallory signs bob's approval with her own key",
+      "ok": true,
+      "outcome": "reverted on chain: BadSignature",
+      "txHash": "0xec3b86351675e35a0fb4b24e56700134623e399b61d6aa3491dead3bc26d03e3",
+      "block": "11603990"
+    },
+    {
+      "name": "bob approves after comparing the six words",
+      "ok": true,
+      "outcome": "landed, gas 258277",
+      "txHash": "0x5f4aea93da01e34b9da5360c6b34a0068a6d3cca0d682c80a06d7e3c749d8de4",
+      "block": "11603993"
+    },
+    {
+      "name": "bob approving the same attempt twice",
+      "ok": true,
+      "outcome": "refused: AlreadyApproved"
+    },
+    {
+      "name": "recording the release with one of two approvals",
+      "ok": true,
+      "outcome": "refused: WrongState"
+    },
+    {
+      "name": "carol approves, the second of two: the 48-hour wait starts (relayed by bob)",
+      "ok": true,
+      "outcome": "landed, gas 263446",
+      "txHash": "0x73a4096b330aaabe0531a03803d3a93e3016011ba98a6d8f2f14161353333e77",
+      "block": "11603997"
+    },
+    {
+      "name": "the attempt waits 48 hours from the last approval, read on both nodes",
+      "ok": true,
+      "outcome": "waiting, 2 approvals, releases at 1797052094"
+    },
+    {
+      "name": "recording the release before the 48 hours are up",
+      "ok": true,
+      "outcome": "reverted on chain: NotYet",
+      "txHash": "0x09362f14e398ba680470cb15882e348d3e8f985eecb5a111ffdfe6c3ccaf1538",
+      "block": "11604000"
+    },
+    {
+      "name": "mallory vetoes aria's attempt as herself",
+      "ok": true,
+      "outcome": "refused: NotOwner"
+    },
+    {
+      "name": "mallory signs aria's veto with her own key",
+      "ok": true,
+      "outcome": "reverted on chain: BadSignature",
+      "txHash": "0x8bd43a9a6d362023d0d3baeff89f70042cd6d9daec1d170ba93ce1bb119f8f78",
+      "block": "11604004"
+    },
+    {
+      "name": "aria stops the attempt with one signed veto, relayed by mallory",
+      "ok": true,
+      "outcome": "landed, gas 209157",
+      "txHash": "0x6b393aa8d47c37f63231c721913c8c75e67f10b08be0e06f3c44c88561a5734e",
+      "block": "11604007"
+    },
+    {
+      "name": "the attempt is vetoed, read on both nodes",
+      "ok": true,
+      "outcome": "vetoed"
+    },
+    {
+      "name": "recording the release of a vetoed attempt",
+      "ok": true,
+      "outcome": "refused: WrongState"
+    },
+    {
+      "name": "aria's veto replayed",
+      "ok": true,
+      "outcome": "refused: WrongState"
     }
   ]
 }

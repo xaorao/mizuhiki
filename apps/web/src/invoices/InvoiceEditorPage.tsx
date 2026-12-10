@@ -25,24 +25,29 @@ export function InvoiceEditorPage({ id }: { id: string }) {
   if (inv.error)
     return (
       <div className={s.listPage}>
+        <h1 className="sr-only">Invoice</h1>
         <LoadFailed onRetry={() => inv.reload()}>{inv.error}</LoadFailed>
       </div>
     );
   if (inv.items === null || !m)
     return (
       <div className={s.listPage}>
+        {/* The page keeps its heading while it loads, as every owner screen does. */}
+        <h1 className="sr-only">Invoice</h1>
         <Skeleton lines={6} />
       </div>
     );
   if (id !== "new" && !found)
     return (
       <div className={s.listPage}>
+        <h1 className="sr-only">Invoice</h1>
         <Oops title="No such draft">It may have been sent or deleted. Nothing changed.</Oops>
       </div>
     );
   if (found && !found.copy)
     return (
       <div className={s.listPage}>
+        <h1 className="sr-only">Invoice</h1>
         <Oops title="Not opened">{found.error}</Oops>
       </div>
     );

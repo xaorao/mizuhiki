@@ -424,7 +424,8 @@ export function PayPanel({
         </div>
       )}
 
-      {(method === "mizuhiki" || method === "swap") && acct.status === "locked" && !self ? (
+      {/* While the order is still blocked (the sealing choice above has its own unlock), one passphrase field is enough. */}
+      {(method === "mizuhiki" || method === "swap") && acct.status === "locked" && !self && !blocked ? (
         <form
           className={s.unlockRow}
           onSubmit={(e) => {
@@ -500,6 +501,17 @@ export function PayPanel({
                   : method === "manual"
                     ? "Your wallet shows it"
                     : "Pick how to pay"}
+              {escrowed &&
+              method !== "manual" &&
+              method !== "qorex" &&
+              fee &&
+              fee !== "checking" &&
+              fee.fee !== null ? (
+                <small className={s.sumNote}>
+                  Set by the work, not the price: an escrow payment is two steps in one transaction (the coins in, then
+                  the deposit the contract checks), each with its post-quantum signature.
+                </small>
+              ) : null}
             </dd>
           </div>
         )}

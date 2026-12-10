@@ -53,7 +53,11 @@ export function SealMoment({
       <small className={s.sub}>
         {note ?? (
           <>
-            <span lang="ja">ちょっと待ってね</span> · on your device, nothing sent yet
+            <span lang="ja">ちょっと待ってね</span> ·{" "}
+            {/* Only the first step happens on the device alone; after it, something may already be on its way. */}
+            {steps.indexOf(current as (typeof steps)[number]) <= 0 && !steps.some((x) => x.state === "done")
+              ? "on your device, nothing sent yet"
+              : "keep this page open until it is done"}
           </>
         )}
       </small>
@@ -114,11 +118,14 @@ export function Receipt({
         <span>{when}</span>
       </div>
       <h3>{title}</h3>
-      <div className={s.stamp}>
-        <Hanko size={58} rotate={-8}>
-          {stamp}
-        </Hanko>
-      </div>
+      {/* An empty stamp leaves the hanko off: a refunded receipt is not stamped as settled. */}
+      {stamp ? (
+        <div className={s.stamp}>
+          <Hanko size={58} rotate={-8}>
+            {stamp}
+          </Hanko>
+        </div>
+      ) : null}
       <p className={s.tiny}>Tied on this device, opened only by its readers.</p>
       <dl>
         {lines.map((l) => (

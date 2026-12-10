@@ -22,7 +22,7 @@ import {
   useToast,
 } from "@mizuhiki/ui";
 import { canonicalJson, formatAmount, sha256Hex, utf8, type ProductDef } from "@mizuhiki/core";
-import { explorerTx } from "@mizuhiki/chain";
+import { CONTRACTS, explorerAddress, explorerTx } from "@mizuhiki/chain";
 import { useAccount } from "@/account/AccountProvider";
 import { ApiFailure, mediaUrl } from "@/lib/api";
 import { SEND_STEP_LABEL, SendFailure, sendSealed, type SendStep } from "@/lib/send";
@@ -130,9 +130,9 @@ function ReceiptBody({
   return (
     <div className={s.receiptWrap}>
       <Receipt
-        title={paid ? `Paid @${name}` : "Not paid"}
+        title={o.status === "refunded" ? `Refunded by @${name}` : paid ? `Paid @${name}` : "Not paid"}
         when={when(o.paidAt ?? o.createdAt)}
-        stamp="済"
+        stamp={o.status === "refunded" ? "" : "済"}
         foot="Keep this to show what you bought and when. It holds no part of what was sealed to you."
         lines={[
           { term: "Order", value: <code className={s.mono}>{o.ref}</code> },
@@ -194,11 +194,11 @@ function ReceiptBody({
           ))}
         </ul>
         {first?.receipt.message ? <RichText text={first.receipt.message} className={s.thanks} /> : null}
-        {o.status === "delivered" || o.status === "refunded" ? (
+        {o.status === "delivered" || (o.status === "refunded" && o.delivery) ? (
           <ButtonLink variant="cord" size="lg" full href={`/library/${o.ref}`} icon="download">
             {first?.receipt.button ?? "View content"}
           </ButtonLink>
-        ) : paid ? (
+        ) : paid && o.status !== "refunded" ? (
           <ButtonLink variant="line" full href={`/library/${o.ref}`}>
             See where it is
           </ButtonLink>
@@ -234,6 +234,16 @@ function ReceiptBody({
               <dd>
                 <a href={explorerTx(o.refundTx)} target="_blank" rel="noreferrer" className={s.txLink}>
                   <Icon name="link" size={13} /> {o.refundTx}
+                </a>
+              </dd>
+            </div>
+          ) : null}
+          {!o.refundTx && o.status === "refunded" && (o.escrow ?? []).some((e) => e.counts) ? (
+            <div>
+              <dt>Refund</dt>
+              <dd>
+                <a href={explorerAddress(CONTRACTS.shopEscrow)} target="_blank" rel="noreferrer" className={s.txLink}>
+                  <Icon name="link" size={13} /> Paid back by the escrow contract
                 </a>
               </dd>
             </div>

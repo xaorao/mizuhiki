@@ -113,13 +113,13 @@ const checks: Record<CheckId, Check> = {
     if (typeof d.api !== "string" || !d.api.startsWith("https://")) throw new Error("it names no https API");
     if (d.network !== NETWORK.chainId || d.evmChainId !== NETWORK.evmChainId)
       throw new Error(`it names network ${String(d.network)}, this build is ${NETWORK.chainId}`);
-    for (const k of ["registry", "vault", "anchorBook"] as const) {
+    for (const k of ["registry", "vault", "anchorBook", "shopEscrow", "recoveryVault", "escrowAddresses"] as const) {
       if (lc(d.contracts?.[k] ?? "") !== lc(CONTRACTS[k])) throw new Error(`it names another ${k} contract`);
       if (lc(d.runtimeCodeHash?.[k] ?? "") !== lc(CONTRACTS.runtimeCodeHash[k]))
         throw new Error(`it expects other code for the ${k}`);
     }
     run.api = d.api.replace(/\/+$/, "");
-    return `names ${new URL(run.api).host}, and this repository's three contracts and code hashes`;
+    return `names ${new URL(run.api).host}, and this repository's six contracts and code hashes`;
   },
 
   async site(run) {
@@ -168,7 +168,7 @@ const checks: Record<CheckId, Check> = {
   async contracts(run) {
     const snap = run.snap;
     if (!snap) throw new Skip("the chain check did not get both nodes at one block");
-    for (const k of ["registry", "vault", "anchorBook"] as const) {
+    for (const k of ["registry", "vault", "anchorBook", "shopEscrow", "recoveryVault", "escrowAddresses"] as const) {
       const code = await snap.code(CONTRACTS[k]);
       if (code === "0x") throw new Error(`no ${k} contract at ${CONTRACTS[k]}`);
       if (lc(keccak256(code)) !== lc(CONTRACTS.runtimeCodeHash[k]))

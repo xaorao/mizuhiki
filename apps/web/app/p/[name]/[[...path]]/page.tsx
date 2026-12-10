@@ -8,6 +8,7 @@ import { FormPage } from "@/forms/FormPage";
 import { SITE_URL, pageUrl } from "@/lib/site";
 import { ProductPage } from "@/shop/buyer/ProductPage";
 import { CheckoutPage } from "@/shop/buyer/CheckoutPage";
+import { notFound } from "next/navigation";
 import { PublicPage, PageUnavailable } from "@/public/PublicPage";
 import { parseDeepLink } from "@/public/deeplink";
 
@@ -113,12 +114,14 @@ export default async function Page({ params, searchParams }: Props) {
   const sp = (await searchParams) ?? {};
   const name = normalizeNameInput(decodeURIComponent(raw));
   const page = await lookupPage(name);
+  // A name with no page, and an item the page does not have, answer 404 (not-found.tsx here says which, from the URL).
+  if (page.state === "missing") notFound();
   if (page.state !== "ok") return <PageUnavailable state={page.state} message={page.message} name={name} />;
   const link = parseDeepLink(path ?? []);
   if (link.kind === "form") {
     const f = await lookupForm(name, link.slug);
-    if (f.state !== "ok")
-      return <PageUnavailable state={f.state === "missing" ? "missing" : "error"} message={f.message} name={name} />;
+    if (f.state === "missing") notFound();
+    if (f.state !== "ok") return <PageUnavailable state="error" message={f.message} name={name} />;
     return (
       <FormPage
         name={name}
@@ -132,10 +135,8 @@ export default async function Page({ params, searchParams }: Props) {
   }
   if (link.kind === "request") {
     const r = await lookupFileRequest(link.id);
-    if (r.state !== "ok")
-      return <PageUnavailable state={r.state === "missing" ? "missing" : "error"} message={r.message} name={name} />;
-    if (r.record.signer !== page.registry.owner)
-      return <PageUnavailable state="missing" message={`This request does not belong to @${name}.`} name={name} />;
+    if (r.state === "missing" || (r.state === "ok" && r.record.signer !== page.registry.owner)) notFound();
+    if (r.state !== "ok") return <PageUnavailable state="error" message={r.message} name={name} />;
     return (
       <RequestPage name={name} page={page.record} card={page.card} owner={page.registry.owner} request={r.record} />
     );
@@ -144,8 +145,8 @@ export default async function Page({ params, searchParams }: Props) {
   const seller = { displayName: m.displayName, avatar: m.avatar, owner: page.registry.owner };
   if (link.kind === "product") {
     const p = await lookupProduct(name, link.slug);
-    if (p.state !== "ok")
-      return <PageUnavailable state={p.state === "missing" ? "missing" : "error"} message={p.message} name={name} />;
+    if (p.state === "missing") notFound();
+    if (p.state !== "ok") return <PageUnavailable state="error" message={p.message} name={name} />;
     const line = typeof sp.line === "string" && /^\d{1,2}$/.test(sp.line) ? Number(sp.line) : undefined;
     return <ProductPage name={name} slug={link.slug} seller={seller} line={line} />;
   }

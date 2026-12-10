@@ -5,7 +5,7 @@
  * own undo and an explicit Save ("Unsaved changes"). A cross-setting guard
  * keeps text readable and says what it changed, with Undo.
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   Button,
@@ -232,10 +232,13 @@ export function Design() {
       <div className={s.wrap}>
         <header className={s.top}>
           <h1>Design</h1>
+          {/* Saving keeps the draft on this account; visitors see it only once the page is published (QA round 2). */}
           {unsaved ? (
             <StatusChip status="wait">Unsaved changes</StatusChip>
+          ) : o.dirty ? (
+            <StatusChip status="wait">Saved · not published yet</StatusChip>
           ) : (
-            <StatusChip status="ok">Saved</StatusChip>
+            <StatusChip status="ok">Published</StatusChip>
           )}
           <div className={s.actions}>
             <IconButton
@@ -257,6 +260,23 @@ export function Design() {
             <Button size="sm" variant="line" disabled={!unsaved} onClick={() => setLook(saved)}>
               Discard
             </Button>
+            {!unsaved && o.dirty ? (
+              <Button
+                size="sm"
+                variant="cord"
+                icon="send"
+                busy={o.publishing}
+                onClick={() => {
+                  o.publish()
+                    .then(() => toast.show("Published. Visitors see the new look now."))
+                    .catch((e: unknown) =>
+                      toast.show(failureText(e, "Not published. Your changes are still saved."), { tone: "error" }),
+                    );
+                }}
+              >
+                Publish
+              </Button>
+            ) : null}
             <Button size="sm" variant="cord" disabled={!unsaved} onClick={save}>
               Save
             </Button>
@@ -578,7 +598,10 @@ export function Design() {
 
 function ColorField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   const [text, setText] = useState(value);
+  const [touched, setTouched] = useState(false);
+  const id = useId();
   useEffect(() => setText(value), [value]);
+  const bad = touched && !/^#[0-9a-fA-F]{6}$/.test(text);
   return (
     <label className={s.color}>
       <span>{label}</span>
@@ -588,12 +611,23 @@ function ColorField({ label, value, onChange }: { label: string; value: string; 
           value={text}
           maxLength={7}
           aria-label={`${label} hex`}
+          aria-invalid={bad || undefined}
+          aria-describedby={bad ? `${id}-err` : undefined}
           onChange={(e) => {
             setText(e.target.value);
             if (/^#[0-9a-fA-F]{6}$/.test(e.target.value)) onChange(e.target.value.toLowerCase());
           }}
+          // A colour left half-typed goes back to the one in use, with a word about why.
+          onBlur={() => {
+            if (!/^#[0-9a-fA-F]{6}$/.test(text)) setTouched(true);
+          }}
         />
       </span>
+      {bad ? (
+        <small id={`${id}-err`} className={s.colorErr} role="alert">
+          Use # and six letters or digits, like #e2483d. The colour stays {value}.
+        </small>
+      ) : null}
     </label>
   );
 }

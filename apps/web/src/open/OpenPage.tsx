@@ -15,8 +15,17 @@ import type { MessageSignature } from "@qorechain/qoresign";
 import { FileItem } from "@/inbox/Detail";
 import { openRowWith, type Opened } from "@/inbox/model";
 import { ReaderKeyPanel } from "./ReaderKeyPanel";
-import { holds, readerCardOf, readerKeyOf, type ReaderKey } from "./readerKey";
-import { Purpose, envelopeFacts, openItem, verifyRecord, type Signed } from "@mizuhiki/core";
+import { holds, readerCardOf, readerKeyFrom, readerKeyOf, type ReaderKey } from "./readerKey";
+import type { SealKeyPair } from "@qorechain/qoreseal";
+import {
+  Purpose,
+  envelopeFacts,
+  isValidPhrase,
+  normalizePhrase,
+  openItem,
+  verifyRecord,
+  type Signed,
+} from "@mizuhiki/core";
 import { getQorexNative } from "@qorechain/qorex-types";
 import { api } from "@/lib/api";
 import { cardOrNull } from "@/lib/send";
@@ -129,8 +138,13 @@ function SignIn({ onSigned }: { onSigned: (s: SignedIn) => void }) {
       </Button>
       {wallet === false ? (
         <p className={o.hint}>
-          QoreX was not found in this browser. Install it from QoreChain, or open this page in the QoreX app&rsquo;s
-          browser. A Mizuhiki account reads its items in its{" "}
+          QoreX was not found in this browser.{" "}
+          <a href="https://qorechain.io/help/qorex" target="_blank" rel="noreferrer" className={o.link}>
+            Get QoreX
+          </a>{" "}
+          for Chrome, Firefox or Safari, or open this page in the QoreX app&rsquo;s browser. Keplr and Leap sign with
+          the classical key only, and this sign-in also needs the post-quantum half QoreChain checks, so they cannot
+          sign in here. A Mizuhiki account reads its items in its{" "}
           <Link href="/login" className={o.link}>
             inbox
           </Link>
@@ -196,6 +210,8 @@ function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
   const [reader, setReader] = useState<{ card: ReaderCard | null; local: ReaderKey | null } | null>(null);
   const [readerErr, setReaderErr] = useState<string | null>(null);
   const [opened, setOpened] = useState<Record<string, OpenState>>({});
+  // Items sealed to an earlier reader key open with that key's 12 words, typed here and kept nowhere.
+  const [earlier, setEarlier] = useState<Record<string, boolean>>({});
   const loadReader = useCallback(() => {
     setReaderErr(null);
     Promise.all([readerCardOf(signed.address), readerKeyOf(signed.address)])
@@ -334,9 +350,7 @@ function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
                   {(r.size / 1024).toFixed(1)} KB
                   {senderLine(r, signed.address, checks[r.id])}
                   {ready && modes[r.id] === "mlkem" ? " · sealed to your on-chain key: save it to open" : ""}
-                  {ready && modes[r.id] === "older"
-                    ? " · sealed to an earlier reader key: save it; it opens with that key's 12 words in QoreSeal"
-                    : ""}
+                  {ready && modes[r.id] === "older" ? " · sealed to an earlier reader key" : ""}
                 </small>
               </span>
               <span className={o.actions}>
@@ -351,6 +365,16 @@ function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
                     Open
                   </Button>
                 ) : null}
+                {ready && modes[r.id] === "older" && opened[r.id]?.s !== "open" && !earlier[r.id] ? (
+                  <Button
+                    variant="line"
+                    size="sm"
+                    icon="key"
+                    onClick={() => setEarlier((x) => ({ ...x, [r.id]: true }))}
+                  >
+                    Open with earlier words
+                  </Button>
+                ) : null}
                 <Button
                   variant="line"
                   size="sm"
@@ -361,6 +385,15 @@ function Waiting({ signed, onOut }: { signed: SignedIn; onOut: () => void }) {
                   Save sealed file
                 </Button>
               </span>
+              {earlier[r.id] && opened[r.id]?.s !== "open" ? (
+                <EarlierWords
+                  onCancel={() => setEarlier((x) => ({ ...x, [r.id]: false }))}
+                  open={async (keys) => {
+                    const item = await openRowWith(keys, { ...r, kind: "message" });
+                    setOpened((x) => ({ ...x, [r.id]: { s: "open", item } }));
+                  }}
+                />
+              ) : null}
               {((st) =>
                 st?.s === "open" ? (
                   <OpenedItem item={st.item} />
@@ -410,5 +443,54 @@ function OpenedItem({ item }: { item: Opened }) {
         </ul>
       ) : null}
     </div>
+  );
+}
+
+/** The 12 words of an earlier reader key, for one item: checked here, used once, kept nowhere. */
+function EarlierWords({ open, onCancel }: { open: (keys: SealKeyPair) => Promise<void>; onCancel: () => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const valid = normalizePhrase(text).split(" ").length === 12 && isValidPhrase(text);
+  return (
+    <form
+      className={o.earlier}
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!valid) return;
+        setBusy(true);
+        setErr(null);
+        open(readerKeyFrom(text).keys)
+          .catch(() => setErr("These words do not open this item. It was sealed to another key."))
+          .finally(() => setBusy(false));
+      }}
+    >
+      <label htmlFor="earlier-words" className={o.hint}>
+        The 12 words of the reader key you had when this was sent. They stay on this page and are not kept.
+      </label>
+      <textarea
+        id="earlier-words"
+        rows={2}
+        value={text}
+        autoComplete="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="word word word …"
+      />
+      {err ? (
+        <p className={o.hint} role="alert">
+          {err}
+        </p>
+      ) : null}
+      <span className={o.actions}>
+        <Button variant="ghost" size="sm" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button type="submit" variant="cord" size="sm" icon="eye" busy={busy} disabled={!valid}>
+          Open
+        </Button>
+      </span>
+    </form>
   );
 }

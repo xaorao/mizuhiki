@@ -546,3 +546,9 @@
     display: none;
   }
 }
+.upToDate {
+  font-family: var(--font-round);
+  font-weight: 800;
+  font-size: 13px;
+  color: var(--ink-muted);
+}

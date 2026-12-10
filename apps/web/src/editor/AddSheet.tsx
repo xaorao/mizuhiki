@@ -5,6 +5,7 @@
  * it straight into a Link block.
  */
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { Icon, Sheet } from "@mizuhiki/ui";
 import { newId, type Block } from "@mizuhiki/core";
 import { CATALOG, CATEGORIES, displayHost, displayUrl, linkFromPaste, titleFromUrl, type Category } from "./blocks";
@@ -135,10 +136,37 @@ export function AddSheet({
             </li>
           ))}
           {list.length === 0 && !pasted ? (
-            <li className={s.noHit}>Nothing matches “{q}”. Try another word, or paste a link.</li>
+            <li className={s.noHit}>
+              {elsewhere(q) ? (
+                <>
+                  {elsewhere(q)?.what} are made in{" "}
+                  <Link href={elsewhere(q)?.href ?? "/app"} className={s.noHitLink}>
+                    {elsewhere(q)?.page}
+                  </Link>
+                  ; each one can then be added to your page from there.
+                </>
+              ) : (
+                <>Nothing matches “{q}”. Try another word, or paste a link.</>
+              )}
+            </li>
           ) : null}
         </ul>
       </div>
     </Sheet>
   );
+}
+
+/** Things with a page of their own in the app: a search for them points there rather than to nothing (QA round 2). */
+function elsewhere(q: string): { what: string; page: string; href: string } | null {
+  const w = q.trim().toLowerCase();
+  if (w.length < 3) return null;
+  const places = [
+    { words: ["form", "survey", "question"], what: "Forms", page: "Forms", href: "/app/forms" },
+    { words: ["invoice", "bill"], what: "Invoices", page: "Invoices", href: "/app/invoices" },
+    { words: ["room", "group", "chat"], what: "Rooms", page: "Rooms", href: "/app/rooms" },
+    { words: ["shop", "product", "store", "sell"], what: "Products", page: "Shop", href: "/app/shop" },
+    { words: ["request", "upload"], what: "File requests", page: "File requests", href: "/app/requests" },
+    { words: ["capsule"], what: "Capsules", page: "Capsules", href: "/app/capsules" },
+  ];
+  return places.find((p) => p.words.some((x) => x.startsWith(w) || w.startsWith(x))) ?? null;
 }

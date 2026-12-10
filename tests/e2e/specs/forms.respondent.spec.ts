@@ -314,7 +314,7 @@ test("closed and forged forms are refused", async ({ page }, info) => {
     for (const c of await page.locator(sel).evaluateAll((els) => els.map((e) => e.getAttribute("content") ?? "")))
       expect(c, sel).not.toContain("Send us your password");
   await page.goto(`/@${NAME}/f/no-such-form`);
-  await expect(page.getByRole("heading", { name: "This form isn't available." })).toBeVisible();
+  await expect(page.getByRole("heading", { name: `@${NAME} has nothing at this link.` })).toBeVisible();
 });
 
 test("a form on a phone fits and moves with the keyboard buttons", async ({ page }, info) => {

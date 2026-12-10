@@ -2,7 +2,7 @@
   "$schema": "http://cyclonedx.org/schema/bom-1.6.schema.json",
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
-  "serialNumber": "urn:uuid:c7416837-4cc5-52c9-ac8f-7ad5b8ef4d20",
+  "serialNumber": "urn:uuid:8e6f62b1-86d1-51c5-b2d7-fef9a00e5783",
   "version": 1,
   "metadata": {
     "timestamp": "2026-12-10T02:57:14Z",
@@ -1001,25 +1001,85 @@
           },
           {
             "location": "tests/testnet/src/contracts.live.ts",
-            "line": 219,
+            "line": 271,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
           {
             "location": "tests/testnet/src/contracts.live.ts",
-            "line": 220,
+            "line": 272,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
           {
             "location": "tests/testnet/src/contracts.live.ts",
-            "line": 303,
+            "line": 355,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
           {
             "location": "tests/testnet/src/contracts.live.ts",
-            "line": 410,
+            "line": 462,
+            "symbol": "randomBytes(",
+            "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 649,
+            "symbol": "randomBytes(",
+            "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 657,
+            "symbol": "randomBytes(",
+            "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 668,
+            "symbol": "randomBytes(",
+            "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 693,
+            "symbol": "randomBytes(",
+            "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 723,
+            "symbol": "randomBytes(",
+            "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 867,
+            "symbol": "randomBytes(",
+            "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 950,
+            "symbol": "randomBytes(",
+            "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 956,
+            "symbol": "randomBytes(",
+            "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 965,
+            "symbol": "randomBytes(",
+            "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 1020,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
@@ -1049,13 +1109,13 @@
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 453,
+            "line": 465,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 510,
+            "line": 522,
             "symbol": "randomBytes(",
             "additionalContext": "throwaway keys, secrets and signatures for tests and the Q-Day Drill"
           }
@@ -1402,7 +1462,7 @@
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 446,
+            "line": 458,
             "symbol": "signHybrid(",
             "additionalContext": "the classical half of every native-lane transaction signature"
           },
@@ -1450,7 +1510,7 @@
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 484,
+            "line": 496,
             "symbol": "privateKeyToAccount(",
             "additionalContext": "EVM-lane transactions are ECDSA secp256k1 signed by the sending account; the relay sends contract actions, so a user's account opens no EVM window"
           },
@@ -1534,7 +1594,7 @@
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 404,
+            "line": 416,
             "symbol": "addressFromPublicKey(",
             "additionalContext": "the /judge page and `pnpm verify` derive the published stolen key's address to show it holds only a classical key"
           },
@@ -2546,37 +2606,7 @@
           },
           {
             "location": "tests/testnet/src/contracts.live.ts",
-            "line": 221,
-            "symbol": "keccak256(",
-            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
-          },
-          {
-            "location": "tests/testnet/src/contracts.live.ts",
-            "line": 351,
-            "symbol": "keccak256(",
-            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
-          },
-          {
-            "location": "tests/testnet/src/contracts.live.ts",
-            "line": 366,
-            "symbol": "keccak256(",
-            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
-          },
-          {
-            "location": "tests/testnet/src/contracts.live.ts",
-            "line": 367,
-            "symbol": "keccak256(",
-            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
-          },
-          {
-            "location": "tests/testnet/src/contracts.live.ts",
-            "line": 377,
-            "symbol": "keccak256(",
-            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
-          },
-          {
-            "location": "tests/testnet/src/contracts.live.ts",
-            "line": 387,
+            "line": 273,
             "symbol": "keccak256(",
             "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
           },
@@ -2588,19 +2618,73 @@
           },
           {
             "location": "tests/testnet/src/contracts.live.ts",
-            "line": 423,
+            "line": 418,
             "symbol": "keccak256(",
             "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
           },
           {
             "location": "tests/testnet/src/contracts.live.ts",
-            "line": 498,
+            "line": 419,
             "symbol": "keccak256(",
             "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
           },
           {
             "location": "tests/testnet/src/contracts.live.ts",
-            "line": 556,
+            "line": 429,
+            "symbol": "keccak256(",
+            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 439,
+            "symbol": "keccak256(",
+            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 455,
+            "symbol": "keccak256(",
+            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 475,
+            "symbol": "keccak256(",
+            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 550,
+            "symbol": "keccak256(",
+            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 608,
+            "symbol": "keccak256(",
+            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 732,
+            "symbol": "keccak256(",
+            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 997,
+            "symbol": "keccak256(",
+            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 1003,
+            "symbol": "keccak256(",
+            "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
+          },
+          {
+            "location": "tests/testnet/src/contracts.live.ts",
+            "line": 1020,
             "symbol": "keccak256(",
             "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
           },
@@ -2636,13 +2720,13 @@
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 183,
+            "line": 184,
             "symbol": "keccak256(",
             "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 510,
+            "line": 522,
             "symbol": "keccak256(",
             "additionalContext": "deploy, verification and live-test scripts: code hashes and test digests"
           },
@@ -2885,13 +2969,13 @@
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 446,
+            "line": 458,
             "symbol": "signHybrid(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 453,
+            "line": 465,
             "symbol": "pqKeyFromSeed(",
             "additionalContext": "native-lane QoreChain transactions carry a hybrid secp256k1 + ML-DSA-87 signature (QoreSign)"
           },
@@ -3017,7 +3101,7 @@
           },
           {
             "location": "tests/testnet/src/contracts.live.ts",
-            "line": 146,
+            "line": 186,
             "symbol": "pqSign(",
             "additionalContext": "the live contract suite signs real actions with real ML-DSA-87 keys"
           }
@@ -3178,13 +3262,13 @@
           },
           {
             "location": "apps/web/src/passes/engine.ts",
-            "line": 290,
+            "line": 295,
             "symbol": "deriveSealKeys(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
           {
             "location": "apps/web/src/passes/engine.ts",
-            "line": 398,
+            "line": 404,
             "symbol": "sealKeysFromSeed(",
             "additionalContext": "a reader's ML-KEM-1024 and X25519 key pair derived from a seed or recovery phrase (QoreSeal, HKDF-SHA-256)"
           },
@@ -6511,6 +6595,12 @@
             "additionalContext": "imported here"
           },
           {
+            "location": "apps/web/src/open/OpenPage.tsx",
+            "line": 19,
+            "symbol": "@qorechain/qoreseal",
+            "additionalContext": "imported here"
+          },
+          {
             "location": "apps/web/src/open/readerKey.ts",
             "line": 7,
             "symbol": "@qorechain/qoreseal",
@@ -7009,7 +7099,7 @@
           },
           {
             "location": "tests/testnet/src/contracts.live.ts",
-            "line": 41,
+            "line": 56,
             "symbol": "@qorechain/qoresign",
             "additionalContext": "imported here"
           },
@@ -7952,7 +8042,7 @@
           },
           {
             "location": "services/api/src/routes/shop.ts",
-            "line": 50,
+            "line": 51,
             "symbol": "viem",
             "additionalContext": "imported here"
           },
@@ -7964,7 +8054,7 @@
           },
           {
             "location": "tests/testnet/src/contracts.live.ts",
-            "line": 40,
+            "line": 55,
             "symbol": "viem",
             "additionalContext": "imported here"
           },
@@ -8256,13 +8346,13 @@
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 453,
+            "line": 465,
             "symbol": "randomBytes(",
             "additionalContext": "a node:crypto call"
           },
           {
             "location": "tests/testnet/src/verify.ts",
-            "line": 510,
+            "line": 522,
             "symbol": "randomBytes(",
             "additionalContext": "a node:crypto call"
           },

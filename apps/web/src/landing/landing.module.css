@@ -281,6 +281,15 @@
   pointer-events: none;
   animation: fall 10s linear infinite;
 }
+/* On a phone the hero text fills the width, so the petals pass behind it faintly; in high contrast they step aside. */
+@media (max-width: 600px) {
+  .petals svg {
+    opacity: 0.3;
+  }
+}
+:global([data-theme="contrast"]) .petals {
+  display: none;
+}
 @keyframes fall {
   0% {
     transform: translate(0, -40px) rotate(0);

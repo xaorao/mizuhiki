@@ -1,6 +1,6 @@
 "use client";
 /**
- * What this page talks to, read from QoreChain now: the network, the block both nodes agree on, and our three contracts
+ * What this page talks to, read from QoreChain now: the network, the block both nodes agree on, and our six contracts
  * with explorer links. The block is the one every check on the page is read at, so a judge sees the chain move.
  */
 import { useCallback } from "react";
@@ -28,6 +28,9 @@ export function ChainStrip({ attempt, retry }: { attempt: number; retry: () => v
     ["Registry", CONTRACTS.registry],
     ["Vault", CONTRACTS.vault],
     ["AnchorBook", CONTRACTS.anchorBook],
+    ["ShopEscrow", CONTRACTS.shopEscrow],
+    ["RecoveryVault", CONTRACTS.recoveryVault],
+    ["Deposit addresses", CONTRACTS.escrowAddresses],
   ] as const;
   return (
     <aside className={s.strip} aria-label="What this page talks to" data-testid="chain-strip">
@@ -74,7 +77,7 @@ export function ChainStrip({ attempt, retry }: { attempt: number; retry: () => v
         </Button>
       )}
       <p className={s.small}>
-        The three contracts are compared with this repository&apos;s build on <a href="/onchain">/onchain</a>.
+        The six contracts are compared with this repository&apos;s build on <a href="/onchain">/onchain</a>.
       </p>
     </aside>
   );

@@ -214,17 +214,21 @@ export async function prepareDelivery(args: {
     throw new DeliveryRefused("This order is for another seller. Nothing was sealed.");
   const token = order.request.token;
   const total = orderTotal(order.request, args.products, args.discount);
-  if (!order.depositTx) throw new DeliveryRefused("No payment for this order is known yet.");
+  // Nothing due now (a 100% discount, recomputed here from the signed records and the discount): no payment to read.
+  const free = total.dueNow === 0n;
+  if (!free && !order.depositTx) throw new DeliveryRefused("No payment for this order is known yet.");
   const plan = escrowPlanFor(order.request, args.products);
   const via = (order.viaAddress ?? []).map(escrowTermsFromJson);
   // A payment may have come in parts: each transaction is read from the chain and the parts are added up.
-  const deposit = await paidInParts(
-    order.paymentTxs?.now.length ? order.paymentTxs.now : [order.depositTx],
-    order.seller,
-    token,
-    order.ref,
-    { plan, due: total.dueNow, viaAddress: via },
-  );
+  const deposit: OrderPayment = free
+    ? { sum: 0n, at: null }
+    : await paidInParts(
+        order.paymentTxs?.now.length ? order.paymentTxs.now : [order.depositTx ?? ""],
+        order.seller,
+        token,
+        order.ref,
+        { plan, due: total.dueNow, viaAddress: via },
+      );
   if (deposit.sum < total.dueNow)
     throw new DeliveryRefused(
       deposit.refused

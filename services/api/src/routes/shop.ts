@@ -38,6 +38,7 @@ import {
   escrowTermsFromJson,
   escrowTermsToJson,
   evmAddressOf,
+  readEscrowEntry,
   getTx,
   qorOf,
   shopEscrowAbi,
@@ -227,7 +228,12 @@ export const shopRoutes =
       if (deps.length > 0 && deps.every((d) => d.row.status === "refunded")) {
         const [row] = await db
           .update(orders)
-          .set({ status: "refunded", refundTx: o.refundTx ?? deps[0]?.row.txHash ?? null })
+          // The contract paid it back (the buyer's own call, or the keeper's): no refund transaction of the seller's,
+          // so none is named; everything the escrow held for the order went back.
+          .set({
+            status: "refunded",
+            refunded: deps.reduce((n, d) => n + BigInt(d.row.amount), 0n).toString(),
+          })
           .where(eq(orders.ref, o.ref))
           .returning();
         if (o.status !== "refunded") await notify("order", o.seller);
@@ -905,7 +911,7 @@ export const shopRoutes =
             reply,
             400,
             "NO_ACCOUNT",
-            "That wallet has not set up a Mizuhiki key, so nothing can be sealed to it. Nothing was charged.",
+            "The account this is sealed to has no sealing card on Mizuhiki yet, so nothing can be sealed to it. If it is yours, open Mizuhiki on your device once and try again. Nothing was charged.",
             "nothing-stored",
           );
       }
@@ -1300,6 +1306,45 @@ export const shopRoutes =
           "The sealed delivery did not arrive. Nothing was delivered.",
           "nothing-stored",
         );
+      // An order paid into the escrow is delivered only once the contract has this delivery recorded, read on both
+      // nodes: otherwise the order would say delivered while the contract still holds the money, so the seller is never
+      // paid and the buyer can take back what they already have (QA round 2).
+      const held = (await Promise.all([depositsOf(o, o.ref), depositsOf(o, balanceRef(o.ref))]))
+        .flat()
+        .filter((d) => d.counts && ["held", "delivered", "released"].includes(d.row.status));
+      for (const d of held) {
+        let entry: Awaited<ReturnType<typeof readEscrowEntry>>;
+        try {
+          entry = await readEscrowEntry(d.row.entryId as `0x${string}`, { oneNode: "never" });
+        } catch {
+          return fail(
+            reply,
+            503,
+            "CHAIN_UNREACHABLE",
+            "QoreChain could not be read just now to check the escrow. Nothing was delivered; try again.",
+            "nothing-stored",
+          );
+        }
+        if (entry.status === "held")
+          return fail(
+            reply,
+            409,
+            "ESCROW_NOT_RECORDED",
+            "The escrow does not have this delivery recorded on QoreChain yet. Nothing was delivered; it is tried again.",
+            "nothing-stored",
+          );
+        if (entry.deliveryHash.toLowerCase() !== `0x${b.data.envelope}`)
+          return fail(
+            reply,
+            409,
+            "ESCROW_OTHER_DELIVERY",
+            "The escrow has a different delivery recorded for this order. Nothing was delivered.",
+            "nothing-stored",
+          );
+      }
+      // Store what the contract now says, so the order and the seller's sales show it at once, not at the next keeper
+      // pass.
+      for (const d of held) await refreshDeposit(db, d.row).catch(() => undefined);
       // What the buyer bought stays as long as the order does, even if the seller later deletes the product
       // or the page: the delivery and the content of every product in the order are held for the order.
       const content = await db
@@ -1359,11 +1404,13 @@ export const shopRoutes =
         const x = await waitCrossVmTx(b.data.txHash.toUpperCase(), 20_000).catch(() => null);
         const call = x?.code === 0 && x.messages.length === 1 ? x.messages[0]?.call : undefined;
         let ok = false;
+        let amount = 0n;
         if (call && call.to.toLowerCase() === CONTRACTS.shopEscrow.toLowerCase()) {
           try {
             const d = decodeFunctionData({ abi: shopEscrowAbi, data: call.data });
             if (d.functionName === "refund") {
-              const [id, seller] = d.args;
+              const [id, seller, amt] = d.args;
+              amount = amt;
               ok =
                 seller.toLowerCase() === evmAddressOf(me).toLowerCase() &&
                 escrowed.some((e) => e.row.entryId === id.toLowerCase());
@@ -1380,9 +1427,15 @@ export const shopRoutes =
             "QoreChain does not show that refund (from the escrow, signed by you, for this order). Nothing changed.",
           );
         for (const e of escrowed) await refreshDeposit(db, e.row);
-        const fresh = await refresh(o);
-        if (fresh.status !== "refunded")
-          await db.update(orders).set({ refundTx: b.data.txHash.toUpperCase() }).where(eq(orders.ref, ref));
+        // What was given back, counted once per transaction: a report of the same refund again adds nothing.
+        const hash = b.data.txHash.toUpperCase();
+        if (hash !== o.refundTx)
+          await db
+            .update(orders)
+            .set({ refundTx: hash, refunded: (BigInt(o.refunded) + amount).toString() })
+            .where(eq(orders.ref, ref));
+        const [cur] = await db.select().from(orders).where(eq(orders.ref, ref));
+        const fresh = await refresh(cur ?? o);
         if (o.recipientAddress) await notify("order", o.recipientAddress);
         return { ok: true, status: fresh.status };
       }
