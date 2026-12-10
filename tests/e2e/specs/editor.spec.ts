@@ -157,6 +157,8 @@ test("editor: add, edit, reorder, hide, archive, restore, undo, design, publish"
 
   // Publish and check what the API now serves, signature included
   await page.getByRole("link", { name: "Blocks" }).click();
+  // The Design page has a Publish button of its own now: wait for Blocks before pressing the one there.
+  await expect(page.getByRole("heading", { name: "My page", level: 1 })).toBeVisible();
   await page.getByRole("button", { name: "Publish" }).click();
   await expect(page.getByText(/Published to/)).toBeVisible();
   const res = (await (await fetch(`${API}/pages/${NAME}`)).json()) as { record: Signed<Manifest> };

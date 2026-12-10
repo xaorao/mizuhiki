@@ -268,7 +268,10 @@ export function Design() {
                 busy={o.publishing}
                 onClick={() => {
                   o.publish()
-                    .then(() => toast.show("Published. Visitors see the new look now."))
+                    // The same words as publishing from Blocks: one action, one message.
+                    .then(() =>
+                      toast.show(`Published to ${pageUrl(o.draft?.manifest.name ?? "").replace(/^https?:\/\//, "")}`),
+                    )
                     .catch((e: unknown) =>
                       toast.show(failureText(e, "Not published. Your changes are still saved."), { tone: "error" }),
                     );
